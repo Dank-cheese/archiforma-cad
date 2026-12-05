@@ -177,8 +177,12 @@ export interface WallEntity extends BaseEntity {
   start: Point;
   end: Point;
   thickness: number; // inches (computed from WallType layers if wallTypeId is set)
-  height: number;    // inches (default 108" = 9'-0")
+  height: number;    // inches (default 108" = 9'-0"; used when topLevelId is unset)
   baseOffset: number; // inches (default 0)
+  /** Revit Top Constraint: level ID the wall top connects to (e.g. 'level-2' or 'level-roof') */
+  topLevelId?: string;
+  /** Offset in inches above/below topLevelId (default 0) */
+  topOffset?: number;
   justification: WallJustification;
   // ---- Facade ----
   exteriorFinish?: ExteriorFinish;     // finish on the exterior face (default from wall type)
@@ -425,13 +429,16 @@ export type StarterComponentKind =
 export type BlockCategory =
   | 'Furniture'
   | 'Plumbing'
+  | 'Electrical'
+  | 'HVAC'
   | 'Kitchen'
   | 'Architecture'
   | 'Site'
   | 'Custom'
   | 'Cabin & Living'
   | 'Kitchen & Bath'
-  | 'Stairs, Porches & Site';
+  | 'Stairs, Porches & Site'
+  | 'Parking & Landscaping';
 
 export interface BlockDefinition {
   id: string;
@@ -921,7 +928,37 @@ export interface StructureJoinSettings {
   switched: string[];       // pair keys whose join order is switched (the default cut element cuts the other)
 }
 
+export type MepDiscipline = 'plumbing' | 'electrical' | 'hvac';
+
+export type MepSystemType =
+  | 'cold-water'
+  | 'hot-water'
+  | 'sanitary'
+  | 'gas'
+  | 'power'
+  | 'lighting'
+  | 'data'
+  | 'supply-air'
+  | 'return-air'
+  | 'exhaust';
+
+export interface MepRunEntity extends BaseEntity {
+  type: 'meprun';
+  discipline: MepDiscipline;
+  systemType: MepSystemType;
+  path: Point[];
+  shape: 'round' | 'rectangular';
+  /** Outer diameter (round) or width (rectangular) in inches */
+  size: number;
+  /** Duct height in inches when shape === 'rectangular' */
+  height?: number;
+  /** Centerline elevation above the host level in inches */
+  elevationOffset: number;
+  label?: string;
+}
+
 export type ArchEntity =
+  | MepRunEntity
   | LineEntity
   | PolylineEntity
   | RectangleEntity
@@ -1188,9 +1225,18 @@ export type ToolId =
   | 'truss'
   | 'kneebrace'
   | 'roofframing'
+  | 'pipe'
+  | 'plumbingfixture'
+  | 'conduit'
+  | 'electricaldevice'
+  | 'duct'
+  | 'hvacunit'
+  | 'parkinglot'
+  | 'landscape'
+  | 'wallsection'
   | 'camera';
 
-export type ViewMode = '2d' | '3d' | 'split' | 'schedules' | 'sheets' | 'elevation' | 'section' | 'roofplan' | 'foundationplan' | 'framingplan' | 'stsection';
+export type ViewMode = '2d' | '3d' | 'split' | 'schedules' | 'sheets' | 'elevation' | 'section' | 'roofplan' | 'foundationplan' | 'framingplan' | 'stsection' | 'wallsection';
 
 export type OsnapType =
   | 'Endpoint'

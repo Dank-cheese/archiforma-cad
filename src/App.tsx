@@ -1,4 +1,29 @@
-import { finishDef, isCurtainWall, paintWallBand, wallFinishBands, wallProfile } from './engine/facade';
+import {
+  connectWallsToLevelAndRoof,
+  finishDef,
+  isCurtainWall,
+  paintWallBand,
+  wallFinishBands,
+  wallProfile,
+  wallSpansLevel,
+  wallTopElevation,
+} from './engine/facade';
+import {
+  createMepRunEntity,
+  DEFAULT_MEP_TOOL,
+  isMepDeviceTool,
+  isMepPathTool,
+  mepDeviceBlocksForDiscipline,
+  mepDisciplineForTool,
+  type MepToolState,
+} from './engine/mep';
+import {
+  generateParkingLotEntities,
+  generatePerimeterLandscapeEntities,
+  isSiteParkingTool,
+  siteBlocksForTool,
+  type ParkingLotGeneratorOpts,
+} from './engine/siteParking';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   ArchEntity,
@@ -115,7 +140,7 @@ import {
   getToolStepHint,
 } from './engine/commands';
 import { TopBar } from './components/TopBar';
-import { LeftToolbar } from './components/LeftToolbar';
+import { RibbonUI, RibbonTabId } from './components/RibbonUI';
 import { RightPanel } from './components/RightPanel';
 import { CommandLine } from './components/CommandLine';
 import { HelpModal } from './components/HelpModal';
@@ -126,6 +151,7 @@ import {
   VisibilityModal,
   WallTypeEditorModal,
 } from './components/BimModals';
+import { UiPreferencesModal } from './components/UiPreferencesModal';
 import { Canvas2D } from './components/Canvas2D';
 import { Canvas3D, Canvas3DHandle } from './components/Canvas3D';
 import { CameraViewsList } from './components/CameraViews';
@@ -138,6 +164,12 @@ import { SheetsView } from './components/SheetsView';
 import { FacadeElevationView } from './components/FacadeElevationView';
 import { RoofPlanView } from './components/RoofPlanView';
 import { StructuralView } from './components/StructuralViews';
+import { WallSectionView } from './components/WallSectionView';
+import {
+  addFloorSlabFromAccessibleWalls,
+  connectRoofToTopOfParapet,
+  isWallAccessibleOnLevel,
+} from './engine/wallSection';
 import { syncStairFloorOpenings } from './engine/stairs';
 import { StructureOptionsBar } from './components/StructureOptionsBar';
 import type { StructuralAction } from './components/StructuralProperties';
@@ -166,6 +198,7 @@ import {
   ToastItem,
   ToastVariant,
 } from './components/OnboardingAndOverlays';
+import { AiFloorPlanDrawer } from './components/AiFloorPlanDrawer';
 
 const STORAGE_KEY = 'archiforma_project_v1';
 const STRUCT_NOTE = '(Design visualization and coordination only — not a substitute for engineering by a licensed structural engineer.)';
@@ -250,16 +283,23 @@ export default function App() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [drawingPoints, setDrawingPoints] = useState<Point[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>('2d');
+  const [mepTool, setMepTool] = useState<MepToolState>(DEFAULT_MEP_TOOL);
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [dimStyleOpen, setDimStyleOpen] = useState<boolean>(false);
   const [blockEditorOpen, setBlockEditorOpen] = useState<boolean>(false);
   const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
 
-  // Mobile collapsing tabs ('commands' | 'properties' | 'none') & Desktop sidebar collapse state
+  // Mobile collapsing tabs ('commands' | 'properties' | 'none'), Ribbon UI state & Left Properties sidebar state
   const [mobileActiveTab, setMobileActiveTab] = useState<'none' | 'commands' | 'properties'>('none');
-  const [desktopLeftCollapsed, setDesktopLeftCollapsed] = useState<boolean>(false);
+  const [ribbonTab, setRibbonTab] = useState<RibbonTabId>('build');
+  const [ribbonCollapsed, setRibbonCollapsed] = useState<boolean>(false);
+  const [ribbonCompact, setRibbonCompact] = useState<boolean>(false);
+  const [activeScheduleTab, setActiveScheduleTab] = useState<string>('rooms');
   const [desktopRightCollapsed, setDesktopRightCollapsed] = useState<boolean>(false);
+  const [leftSidebarTab, setLeftSidebarTab] = useState<'properties' | 'layers' | 'views'>('properties');
+  const [uiPreferencesOpen, setUiPreferencesOpen] = useState<boolean>(false);
+  const [aiDrawerOpen, setAiDrawerOpen] = useState<boolean>(false);
 
   // Beginner / Pro UI Mode + First-run Guided Tour + Shortcut Cheat Sheet + Toasts
   const [uiMode, setUiMode] = useState<'beginner' | 'pro'>(() => {
@@ -368,7 +408,6 @@ export default function App() {
   const [tempHiddenIds, setTempHiddenIds] = useState<string[]>([]);
   const [tempIsolatedIds, setTempIsolatedIds] = useState<string[]>([]);
 
-  const [leftTab, setLeftTab] = useState<'tools' | 'library'>('tools');
   const [activeInsertBlockId, setActiveInsertBlockId] = useState<string>('blk-bed');
   const [insertRotation, setInsertRotation] = useState<number>(0);
   const [insertScale, setInsertScale] = useState<number>(1);
@@ -708,6 +747,14 @@ export default function App() {
         }
         logMessage('CAMERA (CAM): click the camera position, aim, then widen the view. Wheel = field of view, type 35mm for a lens.', 'info');
       }
+      if (tool === 'wallsection') {
+        setViewMode('wallsection');
+        logMessage(
+          'WALL SECTION (WSEC): Opened interactive Detailed Wall Section view (foundation footing -> compound wall assembly -> 2nd floor slab -> top of parapet / roof eave).',
+          'result'
+        );
+        return;
+      }
 
       // STRUCTURE: tools that act on the current selection first (FT / PC under selected columns or grids,
       // WF under selected walls, CN between two selected members)
@@ -758,6 +805,34 @@ export default function App() {
         railing: 'RAILING (RAIL): Click the path points, then press Enter. Choose Balusters or Glass in the options bar.',
       };
       if (facadeHints[tool]) logMessage(facadeHints[tool]!, 'info');
+
+      if (isMepDeviceTool(tool)) {
+        const disc = mepDisciplineForTool(tool);
+        const list = mepDeviceBlocksForDiscipline(model.blocks ?? [], disc);
+        if (list.length > 0 && !list.some((b) => b.id === activeInsertBlockId)) {
+          setActiveInsertBlockId(list[0].id);
+        }
+        logMessage(
+          `${tool.toUpperCase()}: Pick equipment in the options bar, press R to rotate 90°, and click in plan to place (placed on ${disc === 'plumbing' ? 'P-PIPE' : disc === 'electrical' ? 'E-POWR' : 'M-HVAC'}).`,
+          'info'
+        );
+      } else if (isMepPathTool(tool)) {
+        logMessage(
+          `${tool.toUpperCase()}: Configure system & size in the options bar, click route vertices, then press Enter to finish.`,
+          'info'
+        );
+      } else if (isSiteParkingTool(tool)) {
+        const list = siteBlocksForTool(model.blocks ?? [], tool);
+        if (list.length > 0 && !list.some((b) => b.id === activeInsertBlockId)) {
+          setActiveInsertBlockId(list[0].id);
+        }
+        logMessage(
+          tool === 'parkinglot'
+            ? 'PARKING LOT (PK): Pick a stall, ADA bay, drive aisle, EV charger or island in the options bar, press R to rotate, and click in plan to place — or click "Place Full Parking Lot" (L-SITE-PARK).'
+            : 'LANDSCAPING (LS): Pick a tree, shrub, flower bed, paver walkway, lawn turf or bench in the options bar, press R to rotate, and click in plan to place — or click "Auto-Landscape Site" (L-PLNT).',
+          'info'
+        );
+      }
 
       if (tool === 'room') {
         logMessage(
@@ -898,10 +973,11 @@ export default function App() {
           'info'
         );
       } else if (tool === 'insert') {
-        setLeftTab('library');
+        setRibbonTab('library');
+        setRibbonCollapsed(false);
         const blk = (model.blocks ?? []).find((b) => b.id === activeInsertBlockId) || (model.blocks ?? [])[0];
         logMessage(
-          `INSERT / COMPONENT (I / CM): Placing "${blk?.name ?? 'Component'}". Click on canvas to place (press R to rotate 90°, or pick another block in the Library tab).`,
+          `INSERT / COMPONENT (I / CM): Placing "${blk?.name ?? 'Component'}". Click on canvas to place (press R to rotate 90°, or pick another block in the Library ribbon tab).`,
           'info'
         );
       } else if (tool === 'bedit') {
@@ -1628,20 +1704,24 @@ export default function App() {
     redo: handleRedo,
     zoomExtents: handleZoomExtents,
     openLayersPanel: () => {
+      setDesktopRightCollapsed(false);
       setLayersExpanded(true);
-      logMessage('LAYERS (LA): Layers panel expanded.', 'info');
+      setLeftSidebarTab('layers');
+      logMessage('LAYERS (LA): Switched left sidebar to Layers tab.', 'info');
     },
     openPropertiesPanel: () => {
       if (viewMode === 'schedules' || viewMode === 'sheets') {
         setViewMode('2d');
       }
       setLayersExpanded(false);
+      setLeftSidebarTab('properties');
       let activeSelCount = selectedIds.length;
       if (activeSelCount === 0 && model.entities.length > 0) {
         const lastEnt = model.entities[model.entities.length - 1];
         setSelectedIds([lastEnt.id]);
         activeSelCount = 1;
       }
+      setDesktopRightCollapsed(false);
       setTimeout(() => {
         const panel = document.querySelector('aside[aria-label*="Properties" i], aside');
         if (panel instanceof HTMLElement) {
@@ -1660,7 +1740,10 @@ export default function App() {
     },
     openHelpModal: () => setHelpOpen(true),
     openDimStyleModal: () => setDimStyleOpen(true),
-    openLibraryTab: () => setLeftTab('library'),
+    openLibraryTab: () => {
+      setRibbonTab('library');
+      setRibbonCollapsed(false);
+    },
     openBlockEditor: (blockId?: string) => {
       const selEnt = model.entities.find(
         (e) => selectedIds.includes(e.id) && e.type === 'block'
@@ -1809,7 +1892,7 @@ export default function App() {
       if (activeTool === 'room') {
         const walls = model.entities.filter(
           (e): e is WallEntity =>
-            e.type === 'wall' && (e.levelId || 'level-1') === activeLevelId
+            e.type === 'wall' && isWallAccessibleOnLevel(model, e, activeLevelId, true)
         );
         const enclosed = findEnclosedRoomAtPoint(pt, walls);
         if (enclosed) {
@@ -1854,6 +1937,11 @@ export default function App() {
             const wtThickness = activeWallType
               ? getWallTypeTotalThickness(activeWallType)
               : 6;
+            const sortedLvls = [...(model.levels ?? [])].sort((a, b) => a.elevation - b.elevation);
+            const curLvlIdx = sortedLvls.findIndex((l) => l.id === activeLevelId);
+            const curLvlElev = curLvlIdx >= 0 ? sortedLvls[curLvlIdx].elevation : 0;
+            const nextLvl = curLvlIdx >= 0 && curLvlIdx + 1 < sortedLvls.length ? sortedLvls[curLvlIdx + 1] : null;
+            const wallHeight = nextLvl ? Math.max(12, nextLvl.elevation - curLvlElev) : 108;
             const newWall: WallEntity = {
               id: `wall-${Date.now()}`,
               type: 'wall',
@@ -1863,8 +1951,9 @@ export default function App() {
               start: prevPt,
               end: pt,
               thickness: isCW ? 4 : wtThickness,
-              height: 108,
+              height: wallHeight,
               baseOffset: 0,
+              ...(nextLvl ? { topLevelId: nextLvl.id, topOffset: 0 } : {}),
               justification: 'center',
               ...(isCW
                 ? { curtain: { hSpacing: facadeTool.cwHSpacing, vSpacing: facadeTool.cwVSpacing, mullionSize: 2.5, mullionColor: '#334155' } }
@@ -2101,7 +2190,7 @@ export default function App() {
 
     const levelWalls = model.entities.filter(
       (e): e is WallEntity =>
-        e.type === 'wall' && (e.levelId || 'level-1') === activeLevelId
+        e.type === 'wall' && wallSpansLevel(model, e, activeLevelId)
     );
     const allWalls =
       levelWalls.length > 0
@@ -2133,7 +2222,7 @@ export default function App() {
     } else {
       logMessage('FLOOR (SB): Draw walls first or click 3+ points to sketch a floor boundary.', 'error');
     }
-  }, [activeLevelId, drawingPoints, logMessage, model.entities, model.floorTypes, model.settings.units, updateEntities]);
+  }, [activeLevelId, drawingPoints, logMessage, model, updateEntities]);
 
   /** Revit "Attach Top": selected walls follow the underside of the roof above them. */
   const attachWallsToRoof = useCallback(
@@ -2175,9 +2264,15 @@ export default function App() {
   );
 
   const createRoofFromSketchOrWalls = useCallback(() => {
-    const levelWalls = model.entities.filter(
-      (e): e is WallEntity => e.type === 'wall' && (e.levelId || 'level-1') === activeLevelId
+    const spanningWalls = model.entities.filter(
+      (e): e is WallEntity => e.type === 'wall' && wallSpansLevel(model, e, activeLevelId)
     );
+    const levelWalls =
+      spanningWalls.length > 0
+        ? spanningWalls
+        : model.entities.filter(
+            (e): e is WallEntity => e.type === 'wall' && (e.levelId || 'level-1') === 'level-1'
+          );
     let footprint: Point[] = [];
     let wallIds: string[] = [];
     let source = '';
@@ -2213,12 +2308,18 @@ export default function App() {
       return;
     }
     const norm = normalizeFootprint(footprint);
-    const plate = wallIds.length
-      ? Math.max(...levelWalls.filter((w) => wallIds.includes(w.id)).map((w) => (w.baseOffset || 0) + (w.height || 108)))
-      : Math.max(108, ...levelWalls.map((w) => (w.baseOffset || 0) + (w.height || 108)));
+    const activeLvlElev = (model.levels ?? []).find((l) => l.id === activeLevelId)?.elevation ?? 0;
+    const supportWalls = wallIds.length
+      ? levelWalls.filter((w) => wallIds.includes(w.id))
+      : levelWalls;
+    const maxWallTopZ = supportWalls.length
+      ? Math.max(...supportWalls.map((w) => wallTopElevation(model, w)))
+      : activeLvlElev + 108;
+    const plate = Math.max(0, maxWallTopZ - activeLvlElev);
     const style = roofTool.style;
+    const newRoofId = `roof-${Date.now()}`;
     const newRoof: RoofEntity = {
-      id: `roof-${Date.now()}`,
+      id: newRoofId,
       type: 'roof',
       layer: 'A-ROOF',
       levelId: activeLevelId,
@@ -2229,23 +2330,32 @@ export default function App() {
       slope: style === 'flat' ? 0 : roofTool.slope,
       thickness: 8,
       overhang: style === 'flat' ? 6 : 18,
-      baseOffset: Number.isFinite(plate) ? plate : 108,
+      baseOffset: Number.isFinite(plate) ? plate : 0,
       fasciaDepth: 8,
       gutter: style !== 'flat',
       material: style === 'flat' ? 'membrane' : 'asphalt-shingle',
       parapetHeight: style === 'flat' ? 30 : 0,
       wallIds,
     };
-    updateEntities([...model.entities, newRoof], `Create ${style[0].toUpperCase()}${style.slice(1)} Roof`);
+    const attachSet = new Set(wallIds);
+    const nextEntities = [
+      ...model.entities.map((ent) =>
+        ent.type === 'wall' && attachSet.has(ent.id)
+          ? { ...ent, attachedRoofId: newRoofId }
+          : ent
+      ),
+      newRoof,
+    ];
+    updateEntities(nextEntities, `Create ${style[0].toUpperCase()}${style.slice(1)} Roof`);
     setSelectedIds([newRoof.id]);
     setDrawingPoints([]);
     setRoofTool((r) => ({ ...r, pickedWallIds: [] }));
     setActiveTool('select');
     logMessage(
-      `Created ${style} roof from ${source} (${style === 'flat' ? 'flat' : formatSlope(newRoof.slope)}, ${formatLength(newRoof.overhang, model.settings.units)} overhang). Edit edges' "Defines slope", material and slope in Properties; select gable walls → "Attach to roof".`,
+      `Created ${style} roof from ${source} (${style === 'flat' ? 'flat' : formatSlope(newRoof.slope)}, ${formatLength(newRoof.overhang, model.settings.units)} overhang) and connected supporting walls to the roof underside.`,
       'result'
     );
-  }, [activeLevelId, drawingPoints, logMessage, model.entities, model.settings.units, roofTool, updateEntities]);
+  }, [activeLevelId, drawingPoints, logMessage, model, roofTool, updateEntities]);
 
   const createRailingFromPath = useCallback(() => {
     if (drawingPoints.length < 2) {
@@ -2268,6 +2378,148 @@ export default function App() {
     setDrawingPoints([]);
     logMessage(`Created ${facadeTool.railingStyle === 'glass' ? 'glass' : 'baluster'} railing (${drawingPoints.length - 1} segments).`, 'result');
   }, [activeLevelId, drawingPoints, facadeTool.railingHeight, facadeTool.railingStyle, logMessage, model.entities, updateEntities]);
+
+  const createMepRunFromPath = useCallback(() => {
+    if (!isMepPathTool(activeTool)) return;
+    if (drawingPoints.length < 2) {
+      logMessage(`${activeTool.toUpperCase()}: Click at least 2 path points, then press Enter.`, 'error');
+      return;
+    }
+    const run = createMepRunEntity(
+      activeTool as 'pipe' | 'conduit' | 'duct',
+      drawingPoints,
+      activeLevelId,
+      mepTool
+    );
+    updateEntities([...model.entities, run], `Create ${run.label || activeTool}`);
+    setSelectedIds([run.id]);
+    setDrawingPoints([]);
+    logMessage(
+      `Created ${run.discipline.toUpperCase()} run "${run.label}" on layer ${run.layer} (${drawingPoints.length - 1} segments).`,
+      'result'
+    );
+  }, [activeLevelId, activeTool, drawingPoints, logMessage, mepTool, model.entities, updateEntities]);
+
+  const handleSelectLevelPlan = useCallback(
+    (levelId: string) => {
+      commitModel({ ...model, activeLevelId: levelId }, 'Switch Active Level Plan');
+      setSelectedIds([]);
+      setDrawingPoints([]);
+      if (viewMode !== '2d' && viewMode !== 'split') {
+        setViewMode('2d');
+      }
+      const lvl = (model.levels ?? []).find((l) => l.id === levelId);
+      logMessage(
+        `Opened ${lvl?.name ?? levelId} Plan (Elev: ${formatLength(lvl?.elevation ?? 0, model.settings.units)}).`,
+        'info'
+      );
+    },
+    [commitModel, logMessage, model, viewMode]
+  );
+
+  const handleConnectFloor1Walls = useCallback(
+    (targetLevelId: 'level-2' | 'level-roof') => {
+      const selectedWallIds = selectedIds.filter((id) => {
+        const ent = model.entities.find((e) => e.id === id);
+        return ent?.type === 'wall';
+      });
+      const res = connectWallsToLevelAndRoof(model, targetLevelId, {
+        sourceLevelId: 'level-1',
+        wallIds: selectedWallIds.length > 0 ? selectedWallIds : undefined,
+        attachToRoof: targetLevelId === 'level-roof',
+      });
+      if (res.updatedCount === 0) {
+        logMessage('No Floor 1 walls found to connect.', 'info');
+        return;
+      }
+      const targetName =
+        (model.levels ?? []).find((l) => l.id === targetLevelId)?.name ?? targetLevelId;
+      updateEntities(res.entities, `Connect Walls to ${targetName}`);
+      logMessage(
+        `Connected ${res.updatedCount} wall(s) to ${targetName}${
+          res.attachedRoofCount > 0 ? ` and attached ${res.attachedRoofCount} to the roof underside` : ''
+        }.`,
+        'result'
+      );
+    },
+    [logMessage, model, selectedIds, updateEntities]
+  );
+
+  const handleAddUpperFloorSlab = useCallback(
+    (targetLevelId: string = activeLevelId === 'level-1' ? 'level-2' : activeLevelId) => {
+      const selectedWallIds = selectedIds.filter((id) =>
+        model.entities.some((e) => e.id === id && e.type === 'wall')
+      );
+      const res = addFloorSlabFromAccessibleWalls(model, targetLevelId, {
+        wallIds: selectedWallIds.length >= 3 ? selectedWallIds : undefined,
+      });
+      if (!res.slab) {
+        logMessage('Could not generate floor slab: need at least 3 walls forming a footprint.', 'error');
+        return;
+      }
+      const lvlName =
+        (model.levels ?? []).find((l) => l.id === targetLevelId)?.name ?? targetLevelId;
+      updateEntities(res.entities, `Add ${lvlName} Slab from Floor 1 Walls`);
+      setSelectedIds([res.slab.id]);
+      const areaStr = formatArea(
+        polygonArea(res.slab.polygon),
+        model.settings.units
+      );
+      logMessage(
+        `Added ${lvlName} Slab (${areaStr}) from accessible Floor 1 walls and connected ${res.connectedWallsCount} wall(s) to ${lvlName}.`,
+        'result'
+      );
+      addToast(`Added ${lvlName} Slab (${areaStr}).`, 'success');
+    },
+    [activeLevelId, addToast, logMessage, model, selectedIds, updateEntities]
+  );
+
+  const handleConnectRoofToParapet = useCallback(
+    (parapetHeightInches: number = 36) => {
+      const selectedWallIds = selectedIds.filter((id) =>
+        model.entities.some((e) => e.id === id && e.type === 'wall')
+      );
+      const res = connectRoofToTopOfParapet(model, {
+        parapetHeight: parapetHeightInches,
+        wallIds: selectedWallIds.length > 0 ? selectedWallIds : undefined,
+      });
+      if (res.updatedWallCount === 0) {
+        logMessage('No Floor 1 walls found to connect to the top of parapet.', 'error');
+        return;
+      }
+      updateEntities(res.entities, `Connect Roof to Top of Parapet (+${parapetHeightInches}")`);
+      logMessage(
+        `Connected ${res.updatedWallCount} Floor 1 wall(s) through the Roof plan to Top of Parapet (+${formatLength(
+          res.parapetHeight,
+          model.settings.units
+        )} above Roof Deck).`,
+        'result'
+      );
+      addToast(
+        `Connected ${res.updatedWallCount} wall(s) & roof to top of parapet (+${formatLength(
+          res.parapetHeight,
+          model.settings.units
+        )}).`,
+        'success'
+      );
+    },
+    [addToast, logMessage, model, selectedIds, updateEntities]
+  );
+
+  const handleOpenWallSection = useCallback(
+    (wallId?: string) => {
+      if (wallId) {
+        setSelectedIds([wallId]);
+      }
+      setViewMode('wallsection');
+      setActiveTool('wallsection');
+      logMessage(
+        'Opened Detailed Wall Section view (WSEC). Inspect foundation footing, wall assembly layers, 2nd floor slab, and top of parapet or roof eave.',
+        'info'
+      );
+    },
+    [logMessage]
+  );
 
   // ---- CAMERA (CAM) ----------------------------------------------------------------------
   const cameras = useMemo(() => model.entities.filter((e): e is CameraEntity => e.type === 'camera'), [model.entities]);
@@ -2494,6 +2746,10 @@ export default function App() {
         createRailingFromPath();
         return;
       }
+      if (isMepPathTool(activeTool)) {
+        createMepRunFromPath();
+        return;
+      }
       if (activeTool === 'trim') {
         if (modifySubStep === 1) {
           setModifySubStep(2);
@@ -2605,7 +2861,8 @@ export default function App() {
         );
         setSelectedIds([instance.id]);
         setActiveInsertBlockId(blockDef.id);
-        setLeftTab('library');
+        setRibbonTab('library');
+        setRibbonCollapsed(false);
         setDrawingPoints([]);
         setActiveTool('select');
         logMessage(
@@ -2905,7 +3162,8 @@ export default function App() {
       );
       setSelectedIds([instance.id]);
       setActiveInsertBlockId(blockDef.id);
-      setLeftTab('library');
+      setRibbonTab('library');
+      setRibbonCollapsed(false);
       setDrawingPoints([]);
       setActiveTool('select');
       logMessage(
@@ -3275,6 +3533,10 @@ export default function App() {
         }
         if (wallTypeModalOpen) {
           setWallTypeModalOpen(false);
+          return;
+        }
+        if (uiPreferencesOpen) {
+          setUiPreferencesOpen(false);
           return;
         }
         if (visibilityModalOpen) {
@@ -3746,49 +4008,282 @@ export default function App() {
         onToggleUiMode={handleToggleUiMode}
         onOpenShortcuts={() => setShortcutSheetOpen(true)}
         onStartTour={handleStartTour}
+        onOpenUiPreferences={() => setUiPreferencesOpen(true)}
+        ribbonCollapsed={ribbonCollapsed}
+        onToggleRibbonCollapsed={() => setRibbonCollapsed((v) => !v)}
+        propertiesCollapsed={desktopRightCollapsed}
+        onTogglePropertiesCollapsed={() => setDesktopRightCollapsed((v) => !v)}
+        viewCubeOn={viewCubeOn}
+        onToggleViewCube={() => setViewCube(!viewCubeOn)}
+        aiDrawerOpen={aiDrawerOpen}
+        onToggleAiDrawer={() => setAiDrawerOpen((v) => !v)}
       />
 
-      {/* 2. MIDDLE WORKSPACE (Left Toolbar + Center 2D/3D/Split/Schedules/Sheets Viewport + Right Properties/Layers) */}
+      {/* 1B. UNIFIED RIBBON UI (Tools + Library + Schedules, Sheets & Elevations) */}
+      <RibbonUI
+        activeTab={ribbonTab}
+        onChangeTab={setRibbonTab}
+        collapsed={ribbonCollapsed}
+        onToggleCollapsed={() => setRibbonCollapsed((v) => !v)}
+        compact={ribbonCompact}
+        onToggleCompact={() => setRibbonCompact((v) => !v)}
+        activeTool={activeTool}
+        onSelectTool={(tool) => {
+          handleActivateTool(tool);
+        }}
+        onDeleteAction={handleDeleteSelectionOrStartErase}
+        blocks={model.blocks ?? []}
+        activeInsertBlockId={activeInsertBlockId}
+        onSelectInsertBlock={(id) => {
+          setActiveInsertBlockId(id);
+        }}
+        insertRotation={insertRotation}
+        onChangeInsertRotation={setInsertRotation}
+        insertScale={insertScale}
+        onChangeInsertScale={setInsertScale}
+        onOpenBlockEditor={(blockId) => {
+          setEditingBlockId(blockId || activeInsertBlockId);
+          setBlockEditorOpen(true);
+        }}
+        viewMode={viewMode}
+        onChangeViewMode={(nextMode) => {
+          setActiveCameraId(null);
+          setViewMode(nextMode);
+          if (nextMode === 'split') {
+            setViewTransform({ panX: 70, panY: 165, zoom: 1.05 });
+          } else if (nextMode === '2d') {
+            setViewTransform({ panX: 180, panY: 130, zoom: 1.5 });
+          }
+        }}
+        elevationDir={elevationDir}
+        onOpenElevation={(d) => {
+          setElevationDir(d);
+          setViewMode('elevation');
+          logMessage(
+            `Opened ${d} elevation. Use PAINT (PT), SPLIT FACE (SF), TAG (TG) or DIMENSION (DI) here; click curtain-wall cells to change panels.`,
+            'info'
+          );
+        }}
+        onOpenRoofPlan={() => {
+          setViewMode('roofplan');
+          logMessage('Opened Roof Plan.', 'info');
+        }}
+        onOpenStructuralView={openStructuralView}
+        sections={model.entities
+          .filter((e) => e.type === 'section')
+          .map((e) => ({ id: e.id, name: (e as { name: string }).name }))}
+        activeScheduleTab={activeScheduleTab}
+        onOpenScheduleTab={(tab) => {
+          setActiveScheduleTab(tab);
+          setViewMode('schedules');
+          logMessage(`Opened ${tab} schedule.`, 'info');
+        }}
+        onExportPdf={handleExportPdf}
+        onOpenLevelModal={() => setLevelModalOpen(true)}
+        onOpenVisibilityModal={() => setVisibilityModalOpen(true)}
+        viewCubeOn={viewCubeOn}
+        onToggleViewCube={() => setViewCube(!viewCubeOn)}
+        units={model.settings.units}
+        darkMode={darkMode}
+        uiMode={uiMode}
+        mobileOpen={mobileActiveTab === 'commands'}
+        onMobileClose={() => setMobileActiveTab('none')}
+      />
+
+      {/* 2. MIDDLE WORKSPACE (Left Properties/Layers Sidebar + Expansive Center Viewport) */}
       <main className="flex-1 flex min-h-0 overflow-hidden relative">
-        {(viewMode === '2d' || viewMode === '3d' || viewMode === 'split' || viewMode === 'elevation' || viewMode === 'roofplan' || viewMode === 'foundationplan' || viewMode === 'framingplan' || viewMode === 'stsection') && (
+        {/* Left-Hand Properties, Views & Layers Panel */}
+        {(viewMode === '2d' || viewMode === '3d' || viewMode === 'split' || viewMode === 'elevation' || viewMode === 'roofplan' || viewMode === 'wallsection' || viewMode === 'foundationplan' || viewMode === 'framingplan' || viewMode === 'stsection') && (
           <>
-            <LeftToolbar
-              activeTool={activeTool}
-              onSelectTool={(tool) => {
-                handleActivateTool(tool);
+            <RightPanel
+              side="left"
+              activeSidebarTab={leftSidebarTab}
+              onChangeSidebarTab={setLeftSidebarTab}
+              structureJoins={model.structureJoins}
+              onStructuralAction={handleStructuralAction}
+              onOpenCamera={openCamera}
+              viewsSlot={
+                <CameraViewsList
+                  cameras={cameras}
+                  thumbs={cameraThumbs}
+                  activeCameraId={viewMode === '3d' ? activeCameraId : null}
+                  darkMode={darkMode}
+                  onOpen={openCamera}
+                  onRename={(id, name) => {
+                    const c = cameras.find((x) => x.id === id);
+                    if (c) updateCamera({ ...c, name }, 'Rename Camera');
+                  }}
+                  onDelete={deleteCamera}
+                  onPlayWalkthrough={runWalkthrough}
+                  onNewCamera={() => handleActivateTool('camera')}
+                />
+              }
+              selectedEntities={selectedEntities}
+              allEntities={model.entities}
+              layers={model.layers}
+              activeLayer={model.activeLayer}
+              units={model.settings.units}
+              settings={model.settings}
+              levels={model.levels ?? []}
+              activeLevelId={activeLevelId}
+              viewMode={viewMode}
+              onSelectLevelPlan={handleSelectLevelPlan}
+              onOpenRoofPlan={() => {
+                setViewMode('roofplan');
+                logMessage('Opened Roof Plan view.', 'info');
               }}
-              onDeleteAction={handleDeleteSelectionOrStartErase}
-              leftTab={leftTab}
-              onChangeLeftTab={setLeftTab}
-              blocks={model.blocks ?? []}
-              activeInsertBlockId={activeInsertBlockId}
-              onSelectInsertBlock={(id) => {
-                setActiveInsertBlockId(id);
+              onOpenLevelModal={() => setLevelModalOpen(true)}
+              onConnectFloor1Walls={handleConnectFloor1Walls}
+              onAddUpperFloorSlab={handleAddUpperFloorSlab}
+              onConnectRoofToParapet={handleConnectRoofToParapet}
+              onOpenWallSection={handleOpenWallSection}
+              wallTypes={model.wallTypes ?? []}
+              floorTypes={model.floorTypes ?? []}
+              columnTypes={model.columnTypes ?? []}
+              doorTypes={model.doorTypes ?? []}
+              windowTypes={model.windowTypes ?? []}
+              activeWallTypeId={activeWallTypeId}
+              onChangeActiveWallType={(id) => {
+                setActiveWallTypeId(id);
+                const wt = (model.wallTypes ?? []).find((t) => t.id === id);
+                logMessage(`Default wall type: ${wt?.name ?? id} — new walls (WA) use it.`, 'info');
               }}
-              insertRotation={insertRotation}
-              onChangeInsertRotation={setInsertRotation}
-              insertScale={insertScale}
-              onChangeInsertScale={setInsertScale}
+              onOpenWallTypeEditor={(wtId) => {
+                setEditingWallTypeId(wtId);
+                setWallTypeModalOpen(true);
+              }}
+              onUpdateFloorType={(updatedFt: FloorType) => {
+                const nextFloorTypes = (model.floorTypes ?? []).map((ft) =>
+                  ft.id === updatedFt.id ? updatedFt : ft
+                );
+                const nextEntities = model.entities.map((ent) => {
+                  if (ent.type === 'floor' && ent.floorTypeId === updatedFt.id) {
+                    return {
+                      ...ent,
+                      thickness: updatedFt.thickness,
+                      material: updatedFt.material,
+                    };
+                  }
+                  return ent;
+                });
+                commitModel(
+                  {
+                    ...model,
+                    floorTypes: nextFloorTypes,
+                    entities: nextEntities,
+                  },
+                  `Edit Floor Type "${updatedFt.name}"`
+                );
+                logMessage(
+                  `Updated Floor Type "${updatedFt.name}" — all instances updated.`,
+                  'result'
+                );
+              }}
+              onUpdateColumnType={(updatedCt: ColumnType) => {
+                const nextColTypes = (model.columnTypes ?? []).map((ct) =>
+                  ct.id === updatedCt.id ? updatedCt : ct
+                );
+                const nextEntities = model.entities.map((ent) => {
+                  if (ent.type === 'column' && ent.columnTypeId === updatedCt.id) {
+                    return {
+                      ...ent,
+                      shape: updatedCt.shape,
+                      width: updatedCt.width,
+                      depth: updatedCt.depth,
+                    };
+                  }
+                  return ent;
+                });
+                commitModel(
+                  {
+                    ...model,
+                    columnTypes: nextColTypes,
+                    entities: nextEntities,
+                  },
+                  `Edit Column Type "${updatedCt.name}"`
+                );
+                logMessage(
+                  `Updated Column Type "${updatedCt.name}" — all instances updated.`,
+                  'result'
+                );
+              }}
+              onUpdateDoorType={(updatedDt: DoorType) => {
+                const nextDoorTypes = (model.doorTypes ?? []).map((dt) => (dt.id === updatedDt.id ? updatedDt : dt));
+                commitModel(
+                  { ...model, doorTypes: nextDoorTypes, entities: applyTypeToInstances(model.entities, { door: updatedDt }) },
+                  `Edit Door Type "${updatedDt.name}"`
+                );
+                logMessage(`Updated Door Type "${updatedDt.name}" — all instances updated.`, 'result');
+              }}
+              onUpdateWindowType={(updatedWt: WindowType) => {
+                const nextWinTypes = (model.windowTypes ?? []).map((wt) => (wt.id === updatedWt.id ? updatedWt : wt));
+                commitModel(
+                  { ...model, windowTypes: nextWinTypes, entities: applyTypeToInstances(model.entities, { window: updatedWt }) },
+                  `Edit Window Type "${updatedWt.name}"`
+                );
+                logMessage(`Updated Window Type "${updatedWt.name}" — all instances updated.`, 'result');
+              }}
+              onUpdateEntity={(updated, label) => {
+                const next = syncHostedBimEntities(
+                  model.entities.map((e) => (e.id === updated.id ? updated : e))
+                );
+                updateEntities(next, label);
+              }}
+              onDeleteSelected={handleDeleteSelectionOrStartErase}
+              onSetActiveLayer={(layerId: LayerId) =>
+                commitModel({ ...model, activeLayer: layerId }, 'Set Active Layer')
+              }
+              onUpdateLayer={(updatedLayer: Layer) => {
+                const nextLayers = model.layers.map((l) =>
+                  l.id === updatedLayer.id ? updatedLayer : l
+                );
+                commitModel(
+                  { ...model, layers: nextLayers },
+                  `Update Layer ${updatedLayer.name}`
+                );
+              }}
+              onUpdateLayersBatch={(nextLayers: Layer[], label: string) => {
+                commitModel({ ...model, layers: nextLayers }, label);
+              }}
+              onAddLayer={(name, color) => {
+                if (model.layers.some((l) => l.id === name)) return;
+                const nextLayers: Layer[] = [
+                  ...model.layers,
+                  { id: name, name, color, visible: true, locked: false },
+                ];
+                commitModel(
+                  { ...model, layers: nextLayers, activeLayer: name },
+                  `Add Layer ${name}`
+                );
+              }}
+              onUpdateSettings={(partial: Partial<ProjectSettings>) =>
+                commitModel(
+                  {
+                    ...model,
+                    settings: { ...model.settings, ...partial },
+                  },
+                  'Update Settings'
+                )
+              }
+              layersExpanded={layersExpanded}
+              onToggleLayersExpanded={() => setLayersExpanded((v) => !v)}
               onOpenBlockEditor={(blockId) => {
-                setEditingBlockId(blockId || activeInsertBlockId);
+                setEditingBlockId(blockId);
                 setBlockEditorOpen(true);
               }}
-              units={model.settings.units}
+              onExplodeSelected={handleExplodeSelection}
               darkMode={darkMode}
-              uiMode={uiMode}
-              viewCubeOn={viewCubeOn}
-              onToggleViewCube={() => setViewCube(!viewCubeOn)}
-              mobileOpen={mobileActiveTab === 'commands'}
+              mobileOpen={mobileActiveTab === 'properties'}
               onMobileClose={() => setMobileActiveTab('none')}
-              desktopCollapsed={desktopLeftCollapsed}
-              onToggleDesktopCollapse={() => setDesktopLeftCollapsed((v) => !v)}
+              desktopCollapsed={desktopRightCollapsed}
+              onToggleDesktopCollapse={() => setDesktopRightCollapsed((v) => !v)}
             />
-            {desktopLeftCollapsed && (
+            {desktopRightCollapsed && (
               <button
                 type="button"
-                onClick={() => setDesktopLeftCollapsed(false)}
-                aria-label="Expand Commands Sidebar"
-                title="Expand Commands & Tools Sidebar"
+                onClick={() => setDesktopRightCollapsed(false)}
+                aria-label="Expand Properties Sidebar"
+                title="Expand Properties & Layers Sidebar"
                 className={`hidden md:flex flex-col items-center justify-center gap-2 w-7 border-r z-20 cursor-pointer transition-colors ${
                   darkMode
                     ? 'bg-stone-900 border-stone-800 text-stone-300 hover:bg-stone-800 hover:text-amber-400'
@@ -3796,7 +4291,7 @@ export default function App() {
                 }`}
               >
                 <span className="text-[10px] font-bold uppercase tracking-widest [writing-mode:vertical-rl] rotate-180">
-                  Commands ▸
+                  Properties ▸
                 </span>
               </button>
             )}
@@ -3934,6 +4429,9 @@ export default function App() {
                   setViewMode('elevation');
                   logMessage(`Opened ${d} elevation from the plan marker.`, 'info');
                 }}
+                onAddUpperFloorSlab={handleAddUpperFloorSlab}
+                onConnectRoofToParapet={handleConnectRoofToParapet}
+                onOpenWallSection={handleOpenWallSection}
               />
               <ToolOptionsBar
                 activeTool={activeTool}
@@ -3944,8 +4442,66 @@ export default function App() {
                 onFacadeChange={setFacadeTool}
                 units={model.settings.units}
                 darkMode={darkMode}
+                blocks={model.blocks ?? []}
+                activeInsertBlockId={activeInsertBlockId}
+                onSelectInsertBlock={(id) => {
+                  setActiveInsertBlockId(id);
+                  const b = (model.blocks ?? []).find((x) => x.id === id);
+                  if (b) logMessage(`Selected site component: ${b.name}. Click in plan to place (R or 2-finger twist to rotate).`, 'info');
+                }}
+                onRotateInsertBlock={() => {
+                  const next = (insertRotation + 90) % 360;
+                  setInsertRotation(next);
+                  logMessage(`Rotated component preview to ${next}°.`, 'info');
+                }}
+                onGenerateParkingLot={(opts: ParkingLotGeneratorOpts) => {
+                  const generated = generateParkingLotEntities(model, opts);
+                  if (generated.length > 0) {
+                    updateEntities([...model.entities, ...generated], 'Generate Parking Lot');
+                    setSelectedIds(generated.map((e) => e.id));
+                    logMessage(
+                      `Generated full parking lot (${generated.length} site elements on L-SITE-PARK & L-PLNT: stalls, drive aisle, landscape islands${opts.includeAda ? ', ADA space, EV stations & light poles' : ''}). Switch to 3D to inspect.`,
+                      'result'
+                    );
+                    addToast(`Placed full parking lot (${generated.length} elements).`, 'success');
+                  }
+                }}
+                onGenerateLandscape={() => {
+                  const generated = generatePerimeterLandscapeEntities(model);
+                  if (generated.length > 0) {
+                    updateEntities([...model.entities, ...generated], 'Auto-Landscape Site');
+                    setSelectedIds(generated.map((e) => e.id));
+                    logMessage(
+                      `Auto-landscaped site perimeter (${generated.length} trees, hedges, flower beds, paver walkway, lawn turf & benches on L-PLNT). Switch to 3D to inspect.`,
+                      'result'
+                    );
+                    addToast(`Auto-landscaped site (${generated.length} elements).`, 'success');
+                  }
+                }}
               />
-              <StructureOptionsBar activeTool={activeTool} st={structTool} onChange={setStructTool} units={model.settings.units} darkMode={darkMode} />
+              <StructureOptionsBar
+                activeTool={activeTool}
+                st={structTool}
+                onChange={setStructTool}
+                mep={mepTool}
+                onMepChange={setMepTool}
+                onFinishMepRun={createMepRunFromPath}
+                mepDraftCount={drawingPoints.length}
+                blocks={model.blocks ?? []}
+                activeInsertBlockId={activeInsertBlockId}
+                onSelectInsertBlock={(id) => {
+                  setActiveInsertBlockId(id);
+                  const b = (model.blocks ?? []).find((x) => x.id === id);
+                  if (b) logMessage(`Selected MEP equipment: ${b.name}. Click in plan to place (R to rotate).`, 'info');
+                }}
+                onRotateInsertBlock={() => {
+                  const next = (insertRotation + 90) % 360;
+                  setInsertRotation(next);
+                  logMessage(`Rotated equipment preview to ${next}°.`, 'info');
+                }}
+                units={model.settings.units}
+                darkMode={darkMode}
+              />
               <OpeningOptionsBar activeTool={activeTool} model={model} ot={openingTool} onChange={setOpeningTool} units={model.settings.units} darkMode={darkMode} />
             </div>
           )}
@@ -4030,7 +4586,36 @@ export default function App() {
           )}
 
           {viewMode === 'roofplan' && (
-            <RoofPlanView model={model} selectedIds={selectedIds} onSelectIds={setSelectedIds} darkMode={darkMode} />
+            <RoofPlanView
+              model={model}
+              selectedIds={selectedIds}
+              onSelectIds={setSelectedIds}
+              darkMode={darkMode}
+              onAddUpperFloorSlab={(lvlId: string) => handleAddUpperFloorSlab(lvlId)}
+              onConnectRoofToParapet={(parapetIn: number) => handleConnectRoofToParapet(parapetIn)}
+              onOpenWallSection={(wId?: string) => handleOpenWallSection(wId)}
+            />
+          )}
+
+          {viewMode === 'wallsection' && (
+            <WallSectionView
+              model={model}
+              selectedWallId={selectedIds.find((id) =>
+                model.entities.some((e) => e.id === id && e.type === 'wall')
+              )}
+              onSelectWallId={(wallId: string) => setSelectedIds([wallId])}
+              darkMode={darkMode}
+              onAddUpperFloorSlab={(lvlId: string) => handleAddUpperFloorSlab(lvlId)}
+              onConnectRoofToParapet={(parapetIn: number) => handleConnectRoofToParapet(parapetIn)}
+              onOpenWallTypeEditor={(wtId: string) => {
+                setEditingWallTypeId(wtId);
+                setWallTypeModalOpen(true);
+              }}
+              onBackToPlan={() => {
+                setViewMode('2d');
+                setActiveTool('select');
+              }}
+            />
           )}
 
           {(viewMode === 'foundationplan' || viewMode === 'framingplan' || viewMode === 'stsection') && (
@@ -4073,6 +4658,8 @@ export default function App() {
                 }
               }}
               darkMode={darkMode}
+              initialTab={activeScheduleTab}
+              onChangeTab={setActiveScheduleTab}
             />
           )}
 
@@ -4107,191 +4694,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Right Panel: Properties & Layers */}
-        {(viewMode === '2d' || viewMode === '3d' || viewMode === 'split' || viewMode === 'elevation' || viewMode === 'roofplan' || viewMode === 'foundationplan' || viewMode === 'framingplan' || viewMode === 'stsection') && (
-          <RightPanel
-          structureJoins={model.structureJoins}
-          onStructuralAction={handleStructuralAction}
-          onOpenCamera={openCamera}
-          viewsSlot={
-            <CameraViewsList
-              cameras={cameras}
-              thumbs={cameraThumbs}
-              activeCameraId={viewMode === '3d' ? activeCameraId : null}
-              darkMode={darkMode}
-              onOpen={openCamera}
-              onRename={(id, name) => {
-                const c = cameras.find((x) => x.id === id);
-                if (c) updateCamera({ ...c, name }, 'Rename Camera');
-              }}
-              onDelete={deleteCamera}
-              onPlayWalkthrough={runWalkthrough}
-              onNewCamera={() => handleActivateTool('camera')}
-            />
-          }
-          selectedEntities={selectedEntities}
-          allEntities={model.entities}
-          layers={model.layers}
-          activeLayer={model.activeLayer}
-          units={model.settings.units}
-          settings={model.settings}
-          levels={model.levels ?? []}
-          wallTypes={model.wallTypes ?? []}
-          floorTypes={model.floorTypes ?? []}
-          columnTypes={model.columnTypes ?? []}
-          doorTypes={model.doorTypes ?? []}
-          windowTypes={model.windowTypes ?? []}
-          activeWallTypeId={activeWallTypeId}
-          onChangeActiveWallType={(id) => {
-            setActiveWallTypeId(id);
-            const wt = (model.wallTypes ?? []).find((t) => t.id === id);
-            logMessage(`Default wall type: ${wt?.name ?? id} — new walls (WA) use it.`, 'info');
-          }}
-          onOpenWallTypeEditor={(wtId) => {
-            setEditingWallTypeId(wtId);
-            setWallTypeModalOpen(true);
-          }}
-          onUpdateFloorType={(updatedFt: FloorType) => {
-            const nextFloorTypes = (model.floorTypes ?? []).map((ft) =>
-              ft.id === updatedFt.id ? updatedFt : ft
-            );
-            const nextEntities = model.entities.map((ent) => {
-              if (ent.type === 'floor' && ent.floorTypeId === updatedFt.id) {
-                return {
-                  ...ent,
-                  thickness: updatedFt.thickness,
-                  material: updatedFt.material,
-                };
-              }
-              return ent;
-            });
-            commitModel(
-              {
-                ...model,
-                floorTypes: nextFloorTypes,
-                entities: nextEntities,
-              },
-              `Edit Floor Type "${updatedFt.name}"`
-            );
-            logMessage(
-              `Updated Floor Type "${updatedFt.name}" — all instances updated.`,
-              'result'
-            );
-          }}
-          onUpdateColumnType={(updatedCt: ColumnType) => {
-            const nextColTypes = (model.columnTypes ?? []).map((ct) =>
-              ct.id === updatedCt.id ? updatedCt : ct
-            );
-            const nextEntities = model.entities.map((ent) => {
-              if (ent.type === 'column' && ent.columnTypeId === updatedCt.id) {
-                return {
-                  ...ent,
-                  shape: updatedCt.shape,
-                  width: updatedCt.width,
-                  depth: updatedCt.depth,
-                };
-              }
-              return ent;
-            });
-            commitModel(
-              {
-                ...model,
-                columnTypes: nextColTypes,
-                entities: nextEntities,
-              },
-              `Edit Column Type "${updatedCt.name}"`
-            );
-            logMessage(
-              `Updated Column Type "${updatedCt.name}" — all instances updated.`,
-              'result'
-            );
-          }}
-          onUpdateDoorType={(updatedDt: DoorType) => {
-            const nextDoorTypes = (model.doorTypes ?? []).map((dt) => (dt.id === updatedDt.id ? updatedDt : dt));
-            commitModel(
-              { ...model, doorTypes: nextDoorTypes, entities: applyTypeToInstances(model.entities, { door: updatedDt }) },
-              `Edit Door Type "${updatedDt.name}"`
-            );
-            logMessage(`Updated Door Type "${updatedDt.name}" — all instances updated.`, 'result');
-          }}
-          onUpdateWindowType={(updatedWt: WindowType) => {
-            const nextWinTypes = (model.windowTypes ?? []).map((wt) => (wt.id === updatedWt.id ? updatedWt : wt));
-            commitModel(
-              { ...model, windowTypes: nextWinTypes, entities: applyTypeToInstances(model.entities, { window: updatedWt }) },
-              `Edit Window Type "${updatedWt.name}"`
-            );
-            logMessage(`Updated Window Type "${updatedWt.name}" — all instances updated.`, 'result');
-          }}
-          onUpdateEntity={(updated, label) => {
-            const next = syncHostedBimEntities(
-              model.entities.map((e) => (e.id === updated.id ? updated : e))
-            );
-            updateEntities(next, label);
-          }}
-          onDeleteSelected={handleDeleteSelectionOrStartErase}
-          onSetActiveLayer={(layerId: LayerId) =>
-            commitModel({ ...model, activeLayer: layerId }, 'Set Active Layer')
-          }
-          onUpdateLayer={(updatedLayer: Layer) => {
-            const nextLayers = model.layers.map((l) =>
-              l.id === updatedLayer.id ? updatedLayer : l
-            );
-            commitModel(
-              { ...model, layers: nextLayers },
-              `Update Layer ${updatedLayer.name}`
-            );
-          }}
-          onAddLayer={(name, color) => {
-            if (model.layers.some((l) => l.id === name)) return;
-            const nextLayers: Layer[] = [
-              ...model.layers,
-              { id: name, name, color, visible: true, locked: false },
-            ];
-            commitModel(
-              { ...model, layers: nextLayers, activeLayer: name },
-              `Add Layer ${name}`
-            );
-          }}
-          onUpdateSettings={(partial: Partial<ProjectSettings>) =>
-            commitModel(
-              {
-                ...model,
-                settings: { ...model.settings, ...partial },
-              },
-              'Update Settings'
-            )
-          }
-          layersExpanded={layersExpanded}
-          onToggleLayersExpanded={() => setLayersExpanded((v) => !v)}
-          onOpenBlockEditor={(blockId) => {
-            setEditingBlockId(blockId);
-            setBlockEditorOpen(true);
-          }}
-          onExplodeSelected={handleExplodeSelection}
-          darkMode={darkMode}
-          mobileOpen={mobileActiveTab === 'properties'}
-          onMobileClose={() => setMobileActiveTab('none')}
-          desktopCollapsed={desktopRightCollapsed}
-          onToggleDesktopCollapse={() => setDesktopRightCollapsed((v) => !v)}
-        />
-        )}
-        {(viewMode === '2d' || viewMode === '3d' || viewMode === 'split' || viewMode === 'elevation' || viewMode === 'roofplan' || viewMode === 'foundationplan' || viewMode === 'framingplan' || viewMode === 'stsection') && desktopRightCollapsed && (
-          <button
-            type="button"
-            onClick={() => setDesktopRightCollapsed(false)}
-            aria-label="Expand Properties Sidebar"
-            title="Expand Properties & Layers Sidebar"
-            className={`hidden md:flex flex-col items-center justify-center gap-2 w-7 border-l z-20 cursor-pointer transition-colors ${
-              darkMode
-                ? 'bg-stone-900 border-stone-800 text-stone-300 hover:bg-stone-800 hover:text-amber-400'
-                : 'bg-white border-stone-200 text-stone-700 hover:bg-stone-50 hover:text-amber-600'
-            }`}
-          >
-            <span className="text-[10px] font-bold uppercase tracking-widest [writing-mode:vertical-rl]">
-              ◂ Properties
-            </span>
-          </button>
-        )}
       </main>
 
       {/* 3. BOTTOM COMMAND LINE & STATUS BAR */}
@@ -4511,6 +4913,66 @@ export default function App() {
         }}
       />
 
+      {/* 8B. UI PREFERENCES & WORKSPACE OPTIONS MODAL (AF Logo -> Options) */}
+      <UiPreferencesModal
+        isOpen={uiPreferencesOpen}
+        onClose={() => setUiPreferencesOpen(false)}
+        darkMode={darkMode}
+        onSetDarkMode={(dark) => setDarkMode(dark)}
+        units={model.settings.units}
+        onSetUnits={(nextUnits) => {
+          if (model.settings.units === nextUnits) return;
+          commitModel(
+            {
+              ...model,
+              settings: { ...model.settings, units: nextUnits },
+            },
+            `Switch Units to ${nextUnits}`
+          );
+        }}
+        ribbonCollapsed={ribbonCollapsed}
+        onSetRibbonCollapsed={setRibbonCollapsed}
+        ribbonCompact={ribbonCompact}
+        onSetRibbonCompact={setRibbonCompact}
+        sidebarCollapsed={desktopRightCollapsed}
+        onSetSidebarCollapsed={setDesktopRightCollapsed}
+        uiMode={uiMode}
+        onSetUiMode={(nextMode) => {
+          setUiMode(nextMode);
+          try {
+            localStorage.setItem(UI_MODE_KEY, nextMode);
+          } catch {
+            /* ignore */
+          }
+        }}
+        viewCubeOn={viewCubeOn}
+        onSetViewCube={(on) => setViewCube(on)}
+        gridOpacity={model.settings.gridOpacity ?? 1}
+        onChangeGridOpacity={(v) =>
+          commitModel(
+            { ...model, settings: { ...model.settings, gridOpacity: v } },
+            'Plan Grid Opacity'
+          )
+        }
+        onOpenVisibilityModal={() => setVisibilityModalOpen(true)}
+        onOpenLevelModal={() => setLevelModalOpen(true)}
+        onOpenShortcuts={() => setShortcutSheetOpen(true)}
+        onResetDefaults={() => {
+          setDarkMode(false);
+          setRibbonCollapsed(false);
+          setRibbonCompact(false);
+          setDesktopRightCollapsed(false);
+          setLeftSidebarTab('properties');
+          setUiMode('beginner');
+          setViewCube(true);
+          commitModel(
+            { ...model, settings: { ...model.settings, gridOpacity: 1 } },
+            'Reset UI Defaults'
+          );
+          logMessage('UI Preferences reset to default workspace layout.', 'info');
+        }}
+      />
+
       {/* 9. WALL TYPE COMPOUND LAYER ASSEMBLY EDITOR MODAL */}
       <WallTypeEditorModal
         isOpen={wallTypeModalOpen}
@@ -4580,6 +5042,28 @@ export default function App() {
       <ToastContainer
         toasts={toasts}
         onDismiss={dismissToast}
+        darkMode={darkMode}
+      />
+
+      {/* 13. TOP-RIGHT FLOATING AI FLOOR PLAN DESIGNER TAB */}
+      <AiFloorPlanDrawer
+        open={aiDrawerOpen}
+        onClose={() => setAiDrawerOpen(false)}
+        model={model}
+        onApplyModel={(nextModel, label) => {
+          commitModel(nextModel, label);
+          setSelectedIds([]);
+          setDrawingPoints([]);
+          setTempHiddenIds([]);
+          setTempIsolatedIds([]);
+          setViewTransform({ panX: 160, panY: 110, zoom: 1.15 });
+          logMessage(label, 'result');
+          addToast(label, 'success');
+        }}
+        onSwitchView={(mode) => {
+          setActiveCameraId(null);
+          setViewMode(mode);
+        }}
         darkMode={darkMode}
       />
     </div>

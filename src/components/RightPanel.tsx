@@ -5,7 +5,7 @@ import type { StructureJoinSettings } from '../types/model';
 import { OpeningProperties } from './OpeningProperties';
 import { StairPropertiesPanel } from './StairUI';
 import { createStairFromTemplate, ensureStairRunsAndLandings } from '../engine/stairs';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Eye,
   EyeOff,
@@ -13,12 +13,32 @@ import {
   Unlock,
   Layers as LayersIcon,
   Sliders,
+  Camera,
   ChevronDown,
   ChevronRight,
   Trash2,
   Plus,
+  PanelLeftClose,
   PanelRightClose,
+  Search,
+  Home,
+  Building2,
+  Link2,
 } from 'lucide-react';
+import { effectiveWallHeight } from '../engine/facade';
+import {
+  formatMepRunTag,
+  getSystemsForDiscipline,
+  MEP_SYSTEM_META,
+  mepRunTotalLength,
+} from '../engine/mep';
+import {
+  getRevitCategoryLabel,
+  groupLayersLikeRevit,
+  REVIT_LAYER_GROUPS,
+  type RevitLayerDiscipline,
+  type RevitLayerGroupId,
+} from '../engine/revitLayerGroups';
 import {
   ArchEntity,
   ColumnType,
@@ -28,9 +48,12 @@ import {
   Layer,
   LayerId,
   LevelDefinition,
+  MepSystemType,
   ProjectSettings,
+  RoofEntity,
   RoofStyle,
   UnitSystem,
+  ViewMode,
   WallJustification,
   WallType,
   WindowType,
@@ -52,6 +75,14 @@ interface RightPanelProps {
   activeLayer: LayerId;
   levels?: LevelDefinition[];
   activeLevelId?: string;
+  viewMode?: ViewMode;
+  onSelectLevelPlan?: (levelId: string) => void;
+  onOpenRoofPlan?: () => void;
+  onOpenLevelModal?: () => void;
+  onConnectFloor1Walls?: (target: 'level-2' | 'level-roof') => void;
+  onAddUpperFloorSlab?: (levelId: string) => void;
+  onConnectRoofToParapet?: (parapetHeightInches?: number) => void;
+  onOpenWallSection?: (wallId?: string) => void;
   wallTypes?: WallType[];
   activeWallTypeId?: string;
   onChangeActiveWallType?: (wallTypeId: string) => void;
@@ -70,6 +101,7 @@ interface RightPanelProps {
   onDeleteSelected: () => void;
   onSetActiveLayer: (id: LayerId) => void;
   onUpdateLayer: (updated: Layer) => void;
+  onUpdateLayersBatch?: (updatedLayers: Layer[], label: string) => void;
   onAddLayer: (name: string, color: string) => void;
   onUpdateSettings: (partial: Partial<ProjectSettings>) => void;
   layersExpanded: boolean;
@@ -89,6 +121,11 @@ interface RightPanelProps {
   /** Desktop collapsible sidebar state */
   desktopCollapsed?: boolean;
   onToggleDesktopCollapse?: () => void;
+  /** Dock side for desktop layout */
+  side?: 'left' | 'right';
+  /** Active tab for the left sidebar */
+  activeSidebarTab?: 'properties' | 'layers' | 'views';
+  onChangeSidebarTab?: (tab: 'properties' | 'layers' | 'views') => void;
 }
 
 const LengthInput: React.FC<{
@@ -145,6 +182,15 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   layers,
   activeLayer,
   levels = [],
+  activeLevelId = 'level-1',
+  viewMode = '2d',
+  onSelectLevelPlan,
+  onOpenRoofPlan,
+  onOpenLevelModal,
+  onConnectFloor1Walls,
+  onAddUpperFloorSlab,
+  onConnectRoofToParapet,
+  onOpenWallSection,
   wallTypes = [],
   activeWallTypeId = 'wt-ext-2x6',
   onChangeActiveWallType,
@@ -163,6 +209,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onDeleteSelected,
   onSetActiveLayer,
   onUpdateLayer,
+  onUpdateLayersBatch,
   onAddLayer,
   onUpdateSettings,
   layersExpanded,
@@ -179,19 +226,58 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onMobileClose,
   desktopCollapsed = false,
   onToggleDesktopCollapse,
+  side = 'left',
+  activeSidebarTab,
+  onChangeSidebarTab,
 }) => {
-  const [propertiesExpanded, setPropertiesExpanded] = useState(true);
+  const [internalTab, setInternalTab] = useState<'properties' | 'layers' | 'views'>('properties');
+  const currentTab = activeSidebarTab ?? internalTab;
+  const setCurrentTab = (tab: 'properties' | 'layers' | 'views') => {
+    setInternalTab(tab);
+    onChangeSidebarTab?.(tab);
+  };
+
+  const prevSelKeyRef = useRef<string>('');
+  useEffect(() => {
+    const selKey = selectedEntities.map((e) => e.id).join(',');
+    if (selKey && selKey !== prevSelKeyRef.current) {
+      setCurrentTab('properties');
+    }
+    prevSelKeyRef.current = selKey;
+  }, [selectedEntities]);
+
   const [showAdvancedProps, setShowAdvancedProps] = useState(false);
   const [editTypeInlineOpen, setEditTypeInlineOpen] = useState(false);
   const [showAddLayer, setShowAddLayer] = useState(false);
   const [newLayerName, setNewLayerName] = useState('');
   const [newLayerColor, setNewLayerColor] = useState('#0f766e');
+  const [newLayerGroup, setNewLayerGroup] = useState<RevitLayerGroupId>('architecture');
+  const [layerSearch, setLayerSearch] = useState('');
+  const [layerDiscipline, setLayerDiscipline] = useState<'all' | RevitLayerDiscipline>('all');
+  const [collapsedGroups, setCollapsedGroups] = useState<Partial<Record<RevitLayerGroupId, boolean>>>({});
+
+  const groupedLayers = React.useMemo(() => groupLayersLikeRevit(layers), [layers]);
+
+  const applyGroupBatch = (
+    groupLayers: Layer[],
+    updater: (layer: Layer) => Layer,
+    actionLabel: string
+  ) => {
+    const targetIds = new Set(groupLayers.map((l) => l.id));
+    const nextLayers = layers.map((l) => (targetIds.has(l.id) ? updater(l) : l));
+    if (onUpdateLayersBatch) {
+      onUpdateLayersBatch(nextLayers, actionLabel);
+    } else if (groupLayers.length === 1) {
+      onUpdateLayer(updater(groupLayers[0]));
+    }
+  };
 
   const single = selectedEntities.length === 1 ? selectedEntities[0] : null;
+  const propertiesExpanded = true;
 
   return (
     <aside
-      aria-label="Properties and Layers Panel"
+      aria-label="Properties, Layers and Views Panel"
       data-testid="properties-panel"
       className={`${
         mobileOpen
@@ -201,7 +287,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         desktopCollapsed
           ? 'md:hidden'
           : 'md:static md:inset-auto md:z-20 md:flex md:w-72 md:shadow-none'
-      } border-l flex-col overflow-y-auto select-none shrink-0 ${
+      } ${side === 'left' ? 'border-r' : 'border-l'} flex-col overflow-hidden select-none shrink-0 ${
         darkMode
           ? 'bg-stone-900 border-stone-800 text-stone-100'
           : 'bg-white border-stone-200 text-stone-900'
@@ -212,7 +298,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <Sliders className="w-4 h-4 text-amber-600 shrink-0" />
           <span className="text-xs font-bold uppercase tracking-wider truncate">
-            Properties &amp; Layers
+            Inspector
           </span>
           {selectedEntities.length > 0 && (
             <span className="text-[11px] font-mono text-amber-600 dark:text-amber-400">
@@ -238,55 +324,113 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         )}
       </div>
 
-      {/* PROPERTIES SECTION */}
-      <div className="p-4 border-b border-stone-200 dark:border-stone-800 space-y-3">
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => setPropertiesExpanded((v) => !v)}
-            aria-expanded={propertiesExpanded}
-            aria-label="Toggle Properties Section"
-            className="flex items-center gap-2 text-left cursor-pointer group"
-          >
-            <Sliders className="w-4 h-4 text-amber-600" />
-            <h2 className="text-xs font-bold uppercase tracking-wider group-hover:text-amber-600 transition-colors">
-              Properties (PR)
-            </h2>
-            {propertiesExpanded ? (
-              <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
-            ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
-            )}
-          </button>
-          <div className="flex items-center gap-2">
-            {selectedEntities.length > 0 && (
+      {/* TABBED LEFT SIDEBAR HEADER (Properties | Layers | Views) */}
+      <div
+        className={`flex items-center justify-between gap-1 px-1.5 pt-1 border-b shrink-0 ${
+          darkMode
+            ? 'bg-stone-950/70 border-stone-800'
+            : 'bg-stone-50 border-stone-200'
+        }`}
+      >
+        <div
+          role="tablist"
+          aria-label="Left Sidebar Sections"
+          className="flex items-center gap-0.5 min-w-0 flex-1"
+        >
+          {(
+            [
+              {
+                id: 'properties',
+                label: 'Properties',
+                icon: Sliders,
+                count: selectedEntities.length > 0 ? selectedEntities.length : null,
+              },
+              {
+                id: 'layers',
+                label: 'Layers',
+                icon: LayersIcon,
+                count: layers.length,
+              },
+              {
+                id: 'views',
+                label: 'Views',
+                icon: Camera,
+                count: null,
+              },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = currentTab === tab.id;
+            return (
               <button
+                key={tab.id}
                 type="button"
-                onClick={onDeleteSelected}
-                title="Delete Selected (E / DE / Del)"
-                className="text-xs text-red-600 hover:text-red-700 flex items-center gap-1 font-medium cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete</span>
-              </button>
-            )}
-            {onToggleDesktopCollapse && (
-              <button
-                type="button"
-                onClick={onToggleDesktopCollapse}
-                aria-label="Collapse Properties Sidebar"
-                title="Collapse Properties Sidebar"
-                className={`hidden md:inline-flex p-1 rounded border transition-colors cursor-pointer ${
-                  darkMode
-                    ? 'bg-stone-950 border-stone-800 text-stone-400 hover:text-stone-100 hover:border-stone-700'
-                    : 'bg-stone-100 border-stone-200 text-stone-600 hover:text-stone-900 hover:border-stone-300'
+                role="tab"
+                aria-selected={active}
+                data-testid={`sidebar-tab-${tab.id}`}
+                onClick={() => setCurrentTab(tab.id)}
+                className={`flex items-center gap-1 px-2 py-2 text-[11px] font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  active
+                    ? darkMode
+                      ? 'border-amber-500 text-amber-400 bg-stone-900'
+                      : 'border-amber-600 text-amber-700 bg-white'
+                    : darkMode
+                    ? 'border-transparent text-stone-400 hover:text-stone-100'
+                    : 'border-transparent text-stone-600 hover:text-stone-900'
                 }`}
               >
-                <PanelRightClose className="w-3.5 h-3.5" />
+                <Icon className="w-3 h-3 shrink-0" />
+                <span>{tab.label}</span>
+                {tab.count !== null && (
+                  <span className="text-[10px] font-mono tabular-nums opacity-70">
+                    {tab.count}
+                  </span>
+                )}
               </button>
-            )}
-          </div>
+            );
+          })}
         </div>
+
+        {onToggleDesktopCollapse && (
+          <button
+            type="button"
+            onClick={onToggleDesktopCollapse}
+            aria-label="Collapse Properties Sidebar"
+            title="Collapse Left Sidebar"
+            className={`hidden md:inline-flex p-1 mb-1 rounded border transition-colors cursor-pointer shrink-0 ${
+              darkMode
+                ? 'bg-stone-900 border-stone-800 text-stone-400 hover:text-stone-100 hover:border-stone-700'
+                : 'bg-white border-stone-200 text-stone-600 hover:text-stone-900 hover:border-stone-300'
+            }`}
+          >
+            {side === 'left' ? (
+              <PanelLeftClose className="w-3.5 h-3.5" />
+            ) : (
+              <PanelRightClose className="w-3.5 h-3.5" />
+            )}
+          </button>
+        )}
+      </div>
+
+      {/* TAB 1: PROPERTIES */}
+      {currentTab === 'properties' && (
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
+        {selectedEntities.length > 0 && (
+          <div className="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-stone-800">
+            <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">
+              Selection ({selectedEntities.length})
+            </span>
+            <button
+              type="button"
+              onClick={onDeleteSelected}
+              title="Delete Selected (E / DE / Del)"
+              className="text-xs text-red-600 hover:text-red-700 flex items-center gap-1 font-medium cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </button>
+          </div>
+        )}
 
         {propertiesExpanded && (
           <div className="space-y-3">
@@ -361,16 +505,23 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   id="active-layer-select"
                   value={activeLayer}
                   onChange={(e) => onSetActiveLayer(e.target.value)}
-                  className={`w-32 px-2 py-1 text-xs font-mono rounded border focus:outline-none focus:border-amber-600 ${
+                  className={`w-36 px-2 py-1 text-xs rounded border focus:outline-none focus:border-amber-600 ${
                     darkMode
                       ? 'bg-stone-900 border-stone-700 text-stone-100'
                       : 'bg-white border-stone-300 text-stone-900'
                   }`}
                 >
-                  {layers.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
+                  {groupedLayers.map(({ group, layers: gLayers }) => (
+                    <optgroup key={group.id} label={group.label}>
+                      {gLayers.map((l) => {
+                        const cat = getRevitCategoryLabel(l);
+                        return (
+                          <option key={l.id} value={l.id}>
+                            {cat === l.name ? l.name : `${cat} (${l.name})`}
+                          </option>
+                        );
+                      })}
+                    </optgroup>
                   ))}
                 </select>
               </div>
@@ -518,16 +669,23 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     'Change Layer'
                   )
                 }
-                className={`w-32 px-2 py-1 text-xs font-mono rounded border focus:outline-none focus:border-amber-600 ${
+                className={`w-36 px-2 py-1 text-xs rounded border focus:outline-none focus:border-amber-600 ${
                   darkMode
                     ? 'bg-stone-950 border-stone-700 text-stone-100'
                     : 'bg-stone-50 border-stone-300 text-stone-900'
                 }`}
               >
-                {layers.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
+                {groupedLayers.map(({ group, layers: gLayers }) => (
+                  <optgroup key={group.id} label={group.label}>
+                    {gLayers.map((l) => {
+                      const cat = getRevitCategoryLabel(l);
+                      return (
+                        <option key={l.id} value={l.id}>
+                          {cat === l.name ? l.name : `${cat} (${l.name})`}
+                        </option>
+                      );
+                    })}
+                  </optgroup>
                 ))}
               </select>
             </div>
@@ -736,6 +894,184 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   }
                   darkMode={darkMode}
                 />
+
+                {/* TOP CONSTRAINT: Connect wall to Floor 2, Roof, or custom level */}
+                {levels.length > 0 && (() => {
+                  const baseLvl = levels.find((l) => l.id === (single.levelId || 'level-1'));
+                  const baseElev = (baseLvl?.elevation ?? 0) + (single.baseOffset || 0);
+                  const upperLevels = [...levels]
+                    .filter((l) => l.elevation > baseElev + 12)
+                    .sort((a, b) => a.elevation - b.elevation);
+                  const computedH = effectiveWallHeight({ levels }, single);
+                  const roofs = allEntities.filter((e): e is RoofEntity => e.type === 'roof');
+                  return (
+                    <div
+                      className={`p-2 rounded-lg border space-y-1.5 ${
+                        darkMode
+                          ? 'bg-stone-950/60 border-stone-800'
+                          : 'bg-stone-50 border-stone-200/80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs text-stone-500 dark:text-stone-400">
+                          Top Constraint
+                        </label>
+                        <select
+                          aria-label="Wall Top Constraint"
+                          value={single.topLevelId || ''}
+                          onChange={(e) => {
+                            const nextTopId = e.target.value || undefined;
+                            const nextTopLvl = levels.find((l) => l.id === nextTopId);
+                            const nextH = nextTopLvl
+                              ? Math.max(12, nextTopLvl.elevation + (single.topOffset || 0) - baseElev)
+                              : single.height;
+                            onUpdateEntity(
+                              {
+                                ...single,
+                                topLevelId: nextTopId,
+                                height: nextH,
+                                ...(nextTopId === 'level-roof' && roofs.length > 0 && !single.attachedRoofId
+                                  ? { attachedRoofId: roofs[0].id }
+                                  : {}),
+                              },
+                              nextTopLvl
+                                ? `Connect Wall to ${nextTopLvl.name}`
+                                : 'Unconstrain Wall Top'
+                            );
+                          }}
+                          className={`w-32 px-2 py-1 text-xs rounded border ${
+                            darkMode
+                              ? 'bg-stone-950 border-stone-700 text-stone-100'
+                              : 'bg-white border-stone-300 text-stone-900'
+                          }`}
+                        >
+                          <option value="">Unconnected</option>
+                          {upperLevels.map((lv) => (
+                            <option key={lv.id} value={lv.id}>
+                              Up to {lv.name} ({formatLength(lv.elevation, units)})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {single.topLevelId && (
+                        <>
+                          <LengthInput
+                            label="Top Offset"
+                            inches={single.topOffset || 0}
+                            units={units}
+                            onChange={(val) => {
+                              const topLvl = levels.find((l) => l.id === single.topLevelId);
+                              const nextH = topLvl
+                                ? Math.max(12, topLvl.elevation + val - baseElev)
+                                : single.height;
+                              onUpdateEntity(
+                                { ...single, topOffset: val, height: nextH },
+                                'Change Wall Top Offset'
+                              );
+                            }}
+                            darkMode={darkMode}
+                          />
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-stone-500 dark:text-stone-400">
+                              Connected Height
+                            </span>
+                            <span className="font-mono font-semibold text-amber-600 dark:text-amber-400">
+                              {formatLength(computedH, units)}
+                            </span>
+                          </div>
+                        </>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-1 pt-0.5">
+                        {upperLevels.find((l) => l.id === 'level-2') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const l2 = upperLevels.find((l) => l.id === 'level-2')!;
+                              onUpdateEntity(
+                                {
+                                  ...single,
+                                  topLevelId: 'level-2',
+                                  topOffset: 0,
+                                  height: Math.max(12, l2.elevation - baseElev),
+                                  attachedRoofId: undefined,
+                                },
+                                'Connect Wall to Floor 2'
+                              );
+                            }}
+                            className={`px-2 py-1 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                              single.topLevelId === 'level-2'
+                                ? 'bg-amber-600 text-white border-amber-600'
+                                : darkMode
+                                ? 'bg-stone-900 border-stone-700 text-stone-200 hover:bg-stone-800'
+                                : 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
+                            }`}
+                          >
+                            To 2nd Floor
+                          </button>
+                        )}
+                        {upperLevels.find((l) => l.id === 'level-roof') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const lRoof = upperLevels.find((l) => l.id === 'level-roof')!;
+                              onUpdateEntity(
+                                {
+                                  ...single,
+                                  topLevelId: 'level-roof',
+                                  topOffset: 0,
+                                  height: Math.max(12, lRoof.elevation - baseElev),
+                                  ...(roofs.length > 0 ? { attachedRoofId: roofs[0].id } : {}),
+                                },
+                                'Connect Wall to Roof'
+                              );
+                            }}
+                            className={`px-2 py-1 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                              single.topLevelId === 'level-roof'
+                                ? 'bg-amber-600 text-white border-amber-600'
+                                : darkMode
+                                ? 'bg-stone-900 border-stone-700 text-stone-200 hover:bg-stone-800'
+                                : 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
+                            }`}
+                          >
+                            To Roof
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 gap-1 pt-1">
+                        {onConnectRoofToParapet && (
+                          <button
+                            type="button"
+                            data-testid="prop-connect-parapet-btn"
+                            onClick={() => onConnectRoofToParapet(36)}
+                            className={`px-2 py-1 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                              darkMode
+                                ? 'bg-emerald-950/60 border-emerald-700 text-emerald-200 hover:bg-emerald-900'
+                                : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                            }`}
+                          >
+                            Connect Roof to Top of Parapet (3'-0")
+                          </button>
+                        )}
+                        {onOpenWallSection && (
+                          <button
+                            type="button"
+                            data-testid="prop-open-wall-section-btn"
+                            onClick={() => onOpenWallSection(single.id)}
+                            className={`px-2 py-1 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                              darkMode
+                                ? 'bg-sky-950/60 border-sky-700 text-sky-200 hover:bg-sky-900'
+                                : 'bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-100'
+                            }`}
+                          >
+                            Create Detailed Wall Section (WSEC)
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </>
             )}
 
@@ -1589,6 +1925,136 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               />
             )}
 
+            {/* MEP SYSTEMS RUN PROPERTIES (Plumbing Pipe / Electrical Conduit / HVAC Duct) */}
+            {single.type === 'meprun' && (
+              <div
+                className={`p-2.5 rounded-lg border space-y-2 ${
+                  darkMode
+                    ? 'bg-stone-950/50 border-stone-800'
+                    : 'bg-stone-50 border-stone-200/80'
+                }`}
+              >
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                  MEP {single.discipline.toUpperCase()} Run
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-stone-500 dark:text-stone-400">Total Length</span>
+                  <span className="font-mono font-medium">
+                    {formatLength(mepRunTotalLength(single), units)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs text-stone-500 dark:text-stone-400">System</label>
+                  <select
+                    aria-label="MEP System Type"
+                    value={single.systemType}
+                    onChange={(e) => {
+                      const nextSys = e.target.value as MepSystemType;
+                      const meta = MEP_SYSTEM_META[nextSys];
+                      onUpdateEntity(
+                        {
+                          ...single,
+                          systemType: nextSys,
+                          layer: meta.layer,
+                          label: formatMepRunTag(nextSys, single.shape, single.size, single.height),
+                        },
+                        'Change MEP System'
+                      );
+                    }}
+                    className={`w-36 px-2 py-1 text-xs rounded border ${
+                      darkMode
+                        ? 'bg-stone-950 border-stone-700 text-stone-100'
+                        : 'bg-white border-stone-300 text-stone-900'
+                    }`}
+                  >
+                    {getSystemsForDiscipline(single.discipline).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {single.discipline === 'hvac' && (
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs text-stone-500 dark:text-stone-400">Shape</label>
+                    <select
+                      aria-label="Duct Shape"
+                      value={single.shape}
+                      onChange={(e) => {
+                        const nextShape = e.target.value as 'round' | 'rectangular';
+                        const nextH = nextShape === 'rectangular' ? single.height ?? 10 : undefined;
+                        onUpdateEntity(
+                          {
+                            ...single,
+                            shape: nextShape,
+                            height: nextH,
+                            label: formatMepRunTag(single.systemType, nextShape, single.size, nextH),
+                          },
+                          'Change Duct Shape'
+                        );
+                      }}
+                      className={`w-32 px-2 py-1 text-xs rounded border ${
+                        darkMode
+                          ? 'bg-stone-950 border-stone-700 text-stone-100'
+                          : 'bg-white border-stone-300 text-stone-900'
+                      }`}
+                    >
+                      <option value="rectangular">Rectangular</option>
+                      <option value="round">Round</option>
+                    </select>
+                  </div>
+                )}
+                <LengthInput
+                  label={single.shape === 'rectangular' ? 'Width' : 'Diameter'}
+                  inches={single.size}
+                  units={units}
+                  onChange={(val) => {
+                    const nextSize = Math.max(0.5, val);
+                    onUpdateEntity(
+                      {
+                        ...single,
+                        size: nextSize,
+                        label: formatMepRunTag(single.systemType, single.shape, nextSize, single.height),
+                      },
+                      'Change MEP Size'
+                    );
+                  }}
+                  darkMode={darkMode}
+                />
+                {single.shape === 'rectangular' && (
+                  <LengthInput
+                    label="Duct Height"
+                    inches={single.height ?? 10}
+                    units={units}
+                    onChange={(val) => {
+                      const nextH = Math.max(4, val);
+                      onUpdateEntity(
+                        {
+                          ...single,
+                          height: nextH,
+                          label: formatMepRunTag(single.systemType, single.shape, single.size, nextH),
+                        },
+                        'Change Duct Height'
+                      );
+                    }}
+                    darkMode={darkMode}
+                  />
+                )}
+                <LengthInput
+                  label="Elevation"
+                  inches={single.elevationOffset}
+                  units={units}
+                  onChange={(val) =>
+                    onUpdateEntity(
+                      { ...single, elevationOffset: val },
+                      'Change MEP Elevation'
+                    )
+                  }
+                  darkMode={darkMode}
+                />
+              </div>
+            )}
+
             {/* STAIR PROPERTIES (ST) */}
             {single.type === 'stair' && (
               <>
@@ -2105,186 +2571,600 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           </div>
         )}
       </div>
+      )}
 
-      {viewsSlot}
-
-      {/* COLLAPSIBLE LAYERS SECTION */}
-      <div className="flex-1 flex flex-col min-h-0">
-        <button
-          type="button"
-          onClick={onToggleLayersExpanded}
-          aria-expanded={layersExpanded}
-          className={`px-4 py-3 flex items-center justify-between text-xs font-bold uppercase tracking-wider border-b transition-colors cursor-pointer ${
-            darkMode
-              ? 'border-stone-800 hover:bg-stone-800/60'
-              : 'border-stone-200 hover:bg-stone-50'
-          }`}
+      {/* TAB 3: SAVED VIEWS */}
+      {currentTab === 'views' && (
+        <div
+          data-testid="sidebar-pane-views"
+          className="flex-1 overflow-y-auto min-h-0"
         >
-          <div className="flex items-center gap-2">
-            <LayersIcon className="w-4 h-4 text-amber-600" />
-            <span>Layers (LA)</span>
-          </div>
-          {layersExpanded ? (
-            <ChevronDown className="w-4 h-4 text-stone-400" />
-          ) : (
-            <ChevronRight className="w-4 h-4 text-stone-400" />
-          )}
-        </button>
+          {viewsSlot}
+        </div>
+      )}
 
-        {layersExpanded && (
-          <div className="p-3 space-y-2 overflow-y-auto flex-1">
-            {layers.map((layer) => {
-              const isCurrent = activeLayer === layer.id;
-              return (
-                <div
-                  key={layer.id}
-                  className={`px-2.5 py-1.5 rounded-md border text-xs flex items-center justify-between gap-2 transition-colors ${
-                    isCurrent
-                      ? darkMode
-                        ? 'bg-amber-950/30 border-amber-700/70'
-                        : 'bg-amber-50/70 border-amber-300'
+      {/* TAB 2: REVIT-STYLE GROUPED LAYERS + FLOOR & ROOF PLAN BROWSER */}
+      {currentTab === 'layers' && (
+      <div
+        data-testid="sidebar-pane-layers"
+        className="flex-1 flex flex-col min-h-0"
+      >
+        {/* Floor & Roof Plans Quick Access (1st Floor, 2nd Floor, Roof Plan) */}
+        {(onSelectLevelPlan || onOpenRoofPlan) && (
+          <div
+            data-testid="layers-plans-browser"
+            className={`px-2.5 py-2 border-b space-y-1.5 shrink-0 ${
+              darkMode
+                ? 'bg-stone-900/90 border-stone-800'
+                : 'bg-amber-50/40 border-stone-200'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                <Building2 className="w-3 h-3" />
+                Floor &amp; Roof Plans
+              </span>
+              {onOpenLevelModal && (
+                <button
+                  type="button"
+                  onClick={onOpenLevelModal}
+                  className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                >
+                  Levels…
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              {[...levels]
+                .sort((a, b) => a.elevation - b.elevation)
+                .map((lvl) => {
+                  const isPlanActive =
+                    (viewMode === '2d' || viewMode === 'split') && activeLevelId === lvl.id;
+                  const displayName =
+                    lvl.id === 'level-1'
+                      ? '1st Floor Plan'
+                      : lvl.id === 'level-2'
+                      ? '2nd Floor Plan'
+                      : lvl.id === 'level-roof'
+                      ? 'Roof Level (2D Edit)'
+                      : `${lvl.name} Plan`;
+                  return (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      data-testid={`plan-level-${lvl.id}`}
+                      onClick={() => onSelectLevelPlan?.(lvl.id)}
+                      className={`w-full flex items-center justify-between px-2 py-1 rounded text-[11px] font-medium border transition-colors cursor-pointer ${
+                        isPlanActive
+                          ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                          : darkMode
+                          ? 'bg-stone-950/70 border-stone-800 text-stone-200 hover:border-amber-600/60'
+                          : 'bg-white border-stone-200 text-stone-800 hover:border-amber-500'
+                      }`}
+                    >
+                      <span className="truncate">{displayName}</span>
+                      <span
+                        className={`text-[10px] font-mono ${
+                          isPlanActive ? 'text-amber-100' : 'text-stone-400'
+                        }`}
+                      >
+                        {formatLength(lvl.elevation, units)}
+                      </span>
+                    </button>
+                  );
+                })}
+
+              {onOpenRoofPlan && (
+                <button
+                  type="button"
+                  data-testid="plan-roof-view"
+                  onClick={onOpenRoofPlan}
+                  className={`w-full flex items-center justify-between px-2 py-1 rounded text-[11px] font-medium border transition-colors cursor-pointer ${
+                    viewMode === 'roofplan'
+                      ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
                       : darkMode
-                      ? 'bg-stone-950/40 border-stone-800'
-                      : 'bg-stone-50/60 border-stone-200/80'
+                      ? 'bg-stone-950/70 border-stone-800 text-stone-200 hover:border-amber-600/60'
+                      : 'bg-white border-stone-200 text-stone-800 hover:border-amber-500'
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <input
-                      type="color"
-                      value={layer.color}
-                      onChange={(e) =>
-                        onUpdateLayer({ ...layer, color: e.target.value })
-                      }
-                      aria-label={`${layer.name} color`}
-                      title={`Change color for layer ${layer.name}`}
-                      className="w-4 h-4 rounded cursor-pointer border-0 bg-transparent p-0 shrink-0"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => onSetActiveLayer(layer.id)}
-                      title={`Set ${layer.name} as current layer`}
-                      className="font-mono font-medium truncate text-left cursor-pointer hover:text-amber-600"
-                    >
-                      {layer.name}
-                      {isCurrent && (
-                        <span className="ml-1 text-[10px] text-amber-600 font-sans">
-                          (Active)
-                        </span>
-                      )}
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateLayer({ ...layer, visible: !layer.visible })
-                      }
-                      aria-label={`Toggle visibility for layer ${layer.name}`}
-                      title={
-                        layer.visible
-                          ? `Hide layer ${layer.name}`
-                          : `Show layer ${layer.name}`
-                      }
-                      className={`p-1 rounded transition-colors cursor-pointer ${
-                        layer.visible
-                          ? 'text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-800'
-                          : 'text-stone-300 dark:text-stone-600 hover:bg-stone-200 dark:hover:bg-stone-800'
-                      }`}
-                    >
-                      {layer.visible ? (
-                        <Eye className="w-3.5 h-3.5" />
-                      ) : (
-                        <EyeOff className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateLayer({ ...layer, locked: !layer.locked })
-                      }
-                      aria-label={`Toggle lock for layer ${layer.name}`}
-                      title={
-                        layer.locked
-                          ? `Unlock layer ${layer.name}`
-                          : `Lock layer ${layer.name} (prevents selection)`
-                      }
-                      className={`p-1 rounded transition-colors cursor-pointer ${
-                        layer.locked
-                          ? 'text-amber-600 hover:bg-stone-200 dark:hover:bg-stone-800'
-                          : 'text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-800'
-                      }`}
-                    >
-                      {layer.locked ? (
-                        <Lock className="w-3.5 h-3.5" />
-                      ) : (
-                        <Unlock className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Add Custom Layer */}
-            {!showAddLayer ? (
-              <button
-                type="button"
-                onClick={() => setShowAddLayer(true)}
-                className="w-full py-1.5 text-xs font-medium text-amber-600 hover:text-amber-700 flex items-center justify-center gap-1 border border-dashed border-stone-300 dark:border-stone-700 rounded-md cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>New Layer</span>
-              </button>
-            ) : (
-              <div className="p-2 rounded-md border border-stone-300 dark:border-stone-700 space-y-2 text-xs">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={newLayerColor}
-                    onChange={(e) => setNewLayerColor(e.target.value)}
-                    className="w-5 h-5 rounded cursor-pointer"
-                  />
-                  <input
-                    type="text"
-                    placeholder="e.g. A-FURN"
-                    value={newLayerName}
-                    onChange={(e) => setNewLayerName(e.target.value.toUpperCase())}
-                    className={`flex-1 px-2 py-1 font-mono rounded border ${
-                      darkMode
-                        ? 'bg-stone-950 border-stone-700 text-stone-100'
-                        : 'bg-white border-stone-300 text-stone-900'
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Home className="w-3 h-3 shrink-0" />
+                    Roof Plan View
+                  </span>
+                  <span
+                    className={`text-[10px] font-mono ${
+                      viewMode === 'roofplan' ? 'text-amber-100' : 'text-stone-400'
                     }`}
-                  />
+                  >
+                    RP
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {onConnectFloor1Walls && (
+              <div className="pt-1 border-t border-stone-500/15 space-y-1">
+                <div className="text-[9px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 flex items-center gap-1">
+                  <Link2 className="w-2.5 h-2.5" />
+                  Connect Floor 1 Walls
                 </div>
-                <div className="flex items-center justify-end gap-1.5">
+                <div className="grid grid-cols-2 gap-1">
                   <button
                     type="button"
-                    onClick={() => setShowAddLayer(false)}
-                    className="px-2 py-1 text-stone-500 hover:text-stone-800 cursor-pointer"
+                    data-testid="connect-f1-to-f2"
+                    onClick={() => onConnectFloor1Walls('level-2')}
+                    className={`px-1.5 py-1 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                      darkMode
+                        ? 'bg-stone-950 border-stone-700 text-stone-200 hover:border-amber-500 hover:text-amber-300'
+                        : 'bg-white border-stone-300 text-stone-700 hover:border-amber-600 hover:text-amber-700'
+                    }`}
                   >
-                    Cancel
+                    F1 → Floor 2
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (newLayerName.trim()) {
-                        onAddLayer(newLayerName.trim(), newLayerColor);
-                        setNewLayerName('');
-                        setShowAddLayer(false);
+                    data-testid="connect-f1-to-roof"
+                    onClick={() => onConnectFloor1Walls('level-roof')}
+                    className={`px-1.5 py-1 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                      darkMode
+                        ? 'bg-stone-950 border-stone-700 text-stone-200 hover:border-amber-500 hover:text-amber-300'
+                        : 'bg-white border-stone-300 text-stone-700 hover:border-amber-600 hover:text-amber-700'
+                    }`}
+                  >
+                    F1 → F2 &amp; Roof
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1 pt-0.5">
+                  {onAddUpperFloorSlab && (
+                    <button
+                      type="button"
+                      data-testid="layers-add-floor2-slab"
+                      onClick={() =>
+                        onAddUpperFloorSlab(
+                          activeLevelId === 'level-1' ? 'level-2' : activeLevelId
+                        )
                       }
-                    }}
-                    className="px-2.5 py-1 rounded bg-amber-600 text-white font-semibold cursor-pointer"
-                  >
-                    Add
-                  </button>
+                      className={`px-1.5 py-1 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                        darkMode
+                          ? 'bg-amber-950/50 border-amber-700 text-amber-200 hover:bg-amber-900'
+                          : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
+                      }`}
+                    >
+                      + Add 2nd Floor Slab
+                    </button>
+                  )}
+                  {onConnectRoofToParapet && (
+                    <button
+                      type="button"
+                      data-testid="layers-connect-parapet"
+                      onClick={() => onConnectRoofToParapet(36)}
+                      className={`px-1.5 py-1 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                        darkMode
+                          ? 'bg-emerald-950/50 border-emerald-700 text-emerald-200 hover:bg-emerald-900'
+                          : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                      }`}
+                    >
+                      Roof → Parapet Top
+                    </button>
+                  )}
                 </div>
+                {onOpenWallSection && (
+                  <button
+                    type="button"
+                    data-testid="layers-open-wall-section"
+                    onClick={() => onOpenWallSection()}
+                    className={`w-full px-1.5 py-1 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                      darkMode
+                        ? 'bg-sky-950/50 border-sky-700 text-sky-200 hover:bg-sky-900'
+                        : 'bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-100'
+                    }`}
+                  >
+                    Create Detailed Wall Section (WSEC)
+                  </button>
+                )}
               </div>
             )}
           </div>
         )}
+
+        {/* Revit Discipline Filter & Search Bar */}
+        <div
+          className={`px-2.5 py-2 border-b space-y-1.5 shrink-0 ${
+            darkMode
+              ? 'bg-stone-950/60 border-stone-800'
+              : 'bg-stone-50 border-stone-200'
+          }`}
+        >
+          <div
+            role="tablist"
+            aria-label="Revit Layer Discipline Filter"
+            className={`grid grid-cols-4 gap-0.5 p-0.5 rounded-md border text-[10px] font-semibold ${
+              darkMode
+                ? 'bg-stone-900 border-stone-800'
+                : 'bg-white border-stone-200'
+            }`}
+          >
+            {(
+              [
+                ['all', 'All'],
+                ['model', 'Model'],
+                ['annotation', 'Annot.'],
+                ['analytical', 'Analyt.'],
+              ] as const
+            ).map(([disc, label]) => (
+              <button
+                key={disc}
+                type="button"
+                role="tab"
+                aria-selected={layerDiscipline === disc}
+                data-testid={`layer-filter-${disc}`}
+                onClick={() => setLayerDiscipline(disc)}
+                className={`py-1 rounded text-center transition-colors cursor-pointer ${
+                  layerDiscipline === disc
+                    ? 'bg-amber-600 text-white shadow-xs'
+                    : darkMode
+                    ? 'text-stone-400 hover:text-stone-100'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative flex items-center">
+            <Search className="w-3 h-3 text-stone-400 absolute left-2 pointer-events-none" />
+            <input
+              type="search"
+              value={layerSearch}
+              onChange={(e) => setLayerSearch(e.target.value)}
+              placeholder="Filter Revit categories or codes…"
+              aria-label="Filter Revit layer categories"
+              className={`w-full pl-6 pr-2 py-1 text-[11px] rounded border focus:outline-none focus:border-amber-600 ${
+                darkMode
+                  ? 'bg-stone-900 border-stone-700 text-stone-100 placeholder:text-stone-500'
+                  : 'bg-white border-stone-300 text-stone-900 placeholder:text-stone-400'
+              }`}
+            />
+          </div>
+        </div>
+
+        <div className="p-2.5 space-y-2 overflow-y-auto flex-1">
+          {groupedLayers
+            .filter(
+              ({ group }) =>
+                layerDiscipline === 'all' || group.discipline === layerDiscipline
+            )
+            .map(({ group, layers: groupLayers }) => {
+              const q = layerSearch.trim().toLowerCase();
+              const visibleItems = q
+                ? groupLayers.filter((l) => {
+                    const cat = getRevitCategoryLabel(l).toLowerCase();
+                    return (
+                      cat.includes(q) ||
+                      l.name.toLowerCase().includes(q) ||
+                      group.label.toLowerCase().includes(q)
+                    );
+                  })
+                : groupLayers;
+
+              if (visibleItems.length === 0) return null;
+
+              const isCollapsed = !!collapsedGroups[group.id] && !q;
+              const visibleCount = visibleItems.filter((l) => l.visible).length;
+              const allVisible = visibleCount === visibleItems.length;
+              const allLocked = visibleItems.every((l) => l.locked);
+              const hasActiveLayer = visibleItems.some((l) => l.id === activeLayer);
+
+              return (
+                <section
+                  key={group.id}
+                  data-testid={`revit-layer-group-${group.id}`}
+                  aria-label={group.label}
+                  className={`rounded-lg border overflow-hidden ${
+                    darkMode
+                      ? 'bg-stone-950/50 border-stone-800'
+                      : 'bg-stone-50/70 border-stone-200'
+                  }`}
+                >
+                  {/* Revit Category Group Header */}
+                  <div
+                    className={`px-2 py-1.5 flex items-center justify-between gap-1.5 border-b ${
+                      isCollapsed ? 'border-b-0' : ''
+                    } ${
+                      darkMode
+                        ? 'bg-stone-900 border-stone-800'
+                        : 'bg-stone-100/90 border-stone-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCollapsedGroups((prev) => ({
+                          ...prev,
+                          [group.id]: !prev[group.id],
+                        }))
+                      }
+                      aria-expanded={!isCollapsed}
+                      className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      {isCollapsed ? (
+                        <ChevronRight className="w-3.5 h-3.5 text-stone-500 shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5 text-stone-500 shrink-0" />
+                      )}
+                      <span className="text-[11px] font-bold tracking-tight truncate">
+                        {group.label}
+                      </span>
+                      <span
+                        className={`text-[10px] font-mono px-1 py-0.2 rounded shrink-0 ${
+                          hasActiveLayer
+                            ? 'bg-amber-600/15 text-amber-700 dark:text-amber-400 font-semibold'
+                            : 'text-stone-500 dark:text-stone-400'
+                        }`}
+                      >
+                        {visibleCount}/{visibleItems.length}
+                      </span>
+                    </button>
+
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        data-testid={`revit-group-vis-${group.id}`}
+                        onClick={() =>
+                          applyGroupBatch(
+                            visibleItems,
+                            (l) => ({ ...l, visible: !allVisible }),
+                            `${allVisible ? 'Hide' : 'Show'} ${group.label}`
+                          )
+                        }
+                        aria-label={`${allVisible ? 'Hide' : 'Show'} all layers in ${group.label}`}
+                        title={`${allVisible ? 'Hide' : 'Show'} all ${group.shortLabel} categories`}
+                        className={`p-1 rounded transition-colors cursor-pointer ${
+                          allVisible
+                            ? 'text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-800'
+                            : visibleCount > 0
+                            ? 'text-amber-600 hover:bg-stone-200 dark:hover:bg-stone-800'
+                            : 'text-stone-400 dark:text-stone-600 hover:bg-stone-200 dark:hover:bg-stone-800'
+                        }`}
+                      >
+                        {visibleCount > 0 ? (
+                          <Eye className="w-3.5 h-3.5" />
+                        ) : (
+                          <EyeOff className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`revit-group-lock-${group.id}`}
+                        onClick={() =>
+                          applyGroupBatch(
+                            visibleItems,
+                            (l) => ({ ...l, locked: !allLocked }),
+                            `${allLocked ? 'Unlock' : 'Lock'} ${group.label}`
+                          )
+                        }
+                        aria-label={`${allLocked ? 'Unlock' : 'Lock'} all layers in ${group.label}`}
+                        title={`${allLocked ? 'Unlock' : 'Lock'} all ${group.shortLabel} categories`}
+                        className={`p-1 rounded transition-colors cursor-pointer ${
+                          allLocked
+                            ? 'text-amber-600 hover:bg-stone-200 dark:hover:bg-stone-800'
+                            : 'text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-800'
+                        }`}
+                      >
+                        {allLocked ? (
+                          <Lock className="w-3.5 h-3.5" />
+                        ) : (
+                          <Unlock className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Category Rows inside Group */}
+                  {!isCollapsed && (
+                    <div className="p-1.5 space-y-1">
+                      {visibleItems.map((layer) => {
+                        const isCurrent = activeLayer === layer.id;
+                        const categoryLabel = getRevitCategoryLabel(layer);
+                        const showCode = categoryLabel.toUpperCase() !== layer.name.toUpperCase();
+                        return (
+                          <div
+                            key={layer.id}
+                            className={`px-2 py-1.5 rounded-md border text-xs flex items-center justify-between gap-1.5 transition-colors ${
+                              isCurrent
+                                ? darkMode
+                                  ? 'bg-amber-950/40 border-amber-700/80'
+                                  : 'bg-amber-50 border-amber-400'
+                                : darkMode
+                                ? 'bg-stone-900/70 border-stone-800/80 hover:border-stone-700'
+                                : 'bg-white border-stone-200/80 hover:border-stone-300'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                              <input
+                                type="color"
+                                value={layer.color}
+                                onChange={(e) =>
+                                  onUpdateLayer({ ...layer, color: e.target.value })
+                                }
+                                aria-label={`${layer.name} color`}
+                                title={`Change color for ${categoryLabel} (${layer.name})`}
+                                className="w-3.5 h-3.5 rounded cursor-pointer border-0 bg-transparent p-0 shrink-0"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => onSetActiveLayer(layer.id)}
+                                title={`Set ${categoryLabel} (${layer.name}) as current layer`}
+                                className="min-w-0 flex-1 text-left cursor-pointer group"
+                              >
+                                <div className="flex items-center gap-1 min-w-0">
+                                  <span
+                                    className={`text-[11px] font-semibold truncate group-hover:text-amber-600 ${
+                                      !layer.visible ? 'opacity-50 line-through' : ''
+                                    }`}
+                                  >
+                                    {categoryLabel}
+                                  </span>
+                                  {isCurrent && (
+                                    <span className="text-[9px] font-bold uppercase px-1 rounded bg-amber-600 text-white shrink-0">
+                                      Active
+                                    </span>
+                                  )}
+                                </div>
+                                {showCode && (
+                                  <div className="text-[10px] font-mono text-stone-500 dark:text-stone-400 leading-tight truncate">
+                                    {layer.name}
+                                  </div>
+                                )}
+                              </button>
+                            </div>
+
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateLayer({ ...layer, visible: !layer.visible })
+                                }
+                                aria-label={`Toggle visibility for layer ${layer.name}`}
+                                title={
+                                  layer.visible
+                                    ? `Hide ${categoryLabel} (${layer.name})`
+                                    : `Show ${categoryLabel} (${layer.name})`
+                                }
+                                className={`p-1 rounded transition-colors cursor-pointer ${
+                                  layer.visible
+                                    ? 'text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-800'
+                                    : 'text-stone-300 dark:text-stone-600 hover:bg-stone-200 dark:hover:bg-stone-800'
+                                }`}
+                              >
+                                {layer.visible ? (
+                                  <Eye className="w-3.5 h-3.5" />
+                                ) : (
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateLayer({ ...layer, locked: !layer.locked })
+                                }
+                                aria-label={`Toggle lock for layer ${layer.name}`}
+                                title={
+                                  layer.locked
+                                    ? `Unlock ${categoryLabel} (${layer.name})`
+                                    : `Lock ${categoryLabel} (${layer.name})`
+                                }
+                                className={`p-1 rounded transition-colors cursor-pointer ${
+                                  layer.locked
+                                    ? 'text-amber-600 hover:bg-stone-200 dark:hover:bg-stone-800'
+                                    : 'text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-800'
+                                }`}
+                              >
+                                {layer.locked ? (
+                                  <Lock className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Unlock className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+
+          {/* Add Custom Layer into a Revit Category Group */}
+          {!showAddLayer ? (
+            <button
+              type="button"
+              onClick={() => setShowAddLayer(true)}
+              className="w-full py-1.5 text-xs font-medium text-amber-600 hover:text-amber-700 flex items-center justify-center gap-1 border border-dashed border-stone-300 dark:border-stone-700 rounded-md cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>New Layer</span>
+            </button>
+          ) : (
+            <div className="p-2.5 rounded-lg border border-stone-300 dark:border-stone-700 space-y-2 text-xs">
+              <div className="space-y-1">
+                <label className="text-[10px] font-semibold text-stone-500 block">
+                  Revit Category Group
+                </label>
+                <select
+                  value={newLayerGroup}
+                  onChange={(e) => setNewLayerGroup(e.target.value as RevitLayerGroupId)}
+                  aria-label="New Layer Revit Group"
+                  className={`w-full px-2 py-1 rounded border text-[11px] ${
+                    darkMode
+                      ? 'bg-stone-950 border-stone-700 text-stone-100'
+                      : 'bg-white border-stone-300 text-stone-900'
+                  }`}
+                >
+                  {REVIT_LAYER_GROUPS.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={newLayerColor}
+                  onChange={(e) => setNewLayerColor(e.target.value)}
+                  className="w-5 h-5 rounded cursor-pointer"
+                />
+                <input
+                  type="text"
+                  placeholder="e.g. MILLWORK"
+                  value={newLayerName}
+                  onChange={(e) => setNewLayerName(e.target.value.toUpperCase())}
+                  className={`flex-1 px-2 py-1 font-mono rounded border ${
+                    darkMode
+                      ? 'bg-stone-950 border-stone-700 text-stone-100'
+                      : 'bg-white border-stone-300 text-stone-900'
+                  }`}
+                />
+              </div>
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowAddLayer(false)}
+                  className="px-2 py-1 text-stone-500 hover:text-stone-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const raw = newLayerName.trim().toUpperCase();
+                    if (raw) {
+                      const groupMeta = REVIT_LAYER_GROUPS.find((g) => g.id === newLayerGroup);
+                      const prefix = groupMeta?.defaultPrefix || '';
+                      const finalName =
+                        prefix && !raw.startsWith(prefix) && !raw.includes('-')
+                          ? `${prefix}${raw}`
+                          : raw;
+                      onAddLayer(finalName, newLayerColor);
+                      setNewLayerName('');
+                      setShowAddLayer(false);
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded bg-amber-600 text-white font-semibold cursor-pointer"
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
+      )}
     </aside>
   );
 };

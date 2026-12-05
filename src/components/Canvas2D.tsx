@@ -16,6 +16,7 @@ import {
   GripPoint,
   HatchEntity,
   LeaderEntity,
+  MepRunEntity,
   OsnapResult,
   Point,
   RoofEntity,
@@ -52,7 +53,24 @@ import { ViewCube } from './ViewCube';
 import { loadViewCubeSettings, saveViewCubeSettings, type Cardinal, type Hotspot } from '../engine/viewCube';
 import { halftonePrims, resolveUnderlay, supportMismatches, supportPolygons, underlayEntities } from '../engine/view';
 import { connectedWallChain, faceAt, footprintFromWalls, getRoofGeometry, normalizeFootprint, offsetPolygon } from '../engine/roof';
-import { elevationMarkerPositions, finishDef, paintWallBand, splitWallFace } from '../engine/facade';
+import { elevationMarkerPositions, finishDef, paintWallBand, splitWallFace, wallSpansLevel } from '../engine/facade';
+import { isWallAccessibleOnLevel } from '../engine/wallSection';
+import {
+  isMepDeviceTool,
+  isMepPathTool,
+  MEP_SYSTEM_META,
+  mepDisciplineForTool,
+  mepLayerForDiscipline,
+} from '../engine/mep';
+import { isSiteParkingTool, siteLayerForTool } from '../engine/siteParking';
+import {
+  computeTwoFingerTwistSteps,
+  computeTwoFingerViewTransform,
+  createTwoFingerGestureStart,
+  isTwoFingerQuickTap,
+  touchDistance,
+  type TwoFingerGestureStart,
+} from '../engine/touchGestures';
 import type { FacadeToolState, RoofToolState } from './ToolOptionsBar';
 import {
   add,
@@ -211,6 +229,10 @@ interface Canvas2DProps {
   /** VIEWCUBE in plan: a static TOP cube; clicks open the 3D view there */
   viewCube?: boolean;
   onPlanViewCube?: (r: { kind: 'hotspot'; h: Hotspot } | { kind: 'home' } | { kind: 'cardinal'; c: Cardinal }) => void;
+  /** Upper-level / Roof plan Floor 1 wall access & detailed wall section actions */
+  onAddUpperFloorSlab?: (levelId: string) => void;
+  onConnectRoofToParapet?: (parapetHeightInches?: number) => void;
+  onOpenWallSection?: (wallId?: string) => void;
 }
 
 function getEntityCategory(ent: ArchEntity): VisibilityCategory {
@@ -455,6 +477,9 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
   onUnderlayMismatchChange,
   viewCube = false,
   onPlanViewCube,
+  onAddUpperFloorSlab,
+  onConnectRoofToParapet,
+  onOpenWallSection,
 }) => {
   // UNDERLAY: hold U to show it while it is switched off
   const [underlayHeld, setUnderlayHeld] = useState(false);
@@ -626,6 +651,13 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
       }
 
       if (ent.type === 'grid') return true;
+      if (ent.type === 'wall') {
+        return isWallAccessibleOnLevel(model, ent, activeLevelId, true);
+      }
+      if (ent.type === 'column') {
+        const entLvl = ent.levelId || 'level-1';
+        return entLvl === activeLevelId || ent.topLevelId === activeLevelId;
+      }
       if (ent.type === 'stair') {
         const entLvl = ent.levelId || 'level-1';
         return (
@@ -637,7 +669,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
 
       return (ent.levelId || 'level-1') === activeLevelId;
     },
-    [activeLevelId, model.visibility?.plan2d, tempHiddenIds, tempIsolatedIds, visibleLayers, discipline]
+    [activeLevelId, model, model.visibility?.plan2d, tempHiddenIds, tempIsolatedIds, visibleLayers, discipline]
   );
 
   const entities = useMemo(
@@ -768,7 +800,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
         (e.key === 'r' || e.key === 'R') &&
         !e.ctrlKey &&
         !e.metaKey &&
-        activeTool === 'insert' &&
+        (activeTool === 'insert' || isMepDeviceTool(activeTool) || isSiteParkingTool(activeTool)) &&
         onRotateInsertBlock
       ) {
         e.preventDefault();
@@ -888,7 +920,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
           maxX: (w - viewTransform.panX) / z,
           maxY: (h - viewTransform.panY) / z,
         };
-        const segmentTools: ToolId[] = ['line', 'polyline', 'wall', 'curtainwall', 'railing', 'floor', 'roof', 'area', 'move', 'copy'];
+        const segmentTools: ToolId[] = ['line', 'polyline', 'wall', 'curtainwall', 'railing', 'pipe', 'conduit', 'duct', 'floor', 'roof', 'area', 'move', 'copy'];
         const res = inferCursor(rawWorld, {
           segments: querySegmentIndex(inferenceIndex, view),
           currentPoints: drawingPoints,
@@ -1062,7 +1094,125 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
     });
   };
 
+  // Two-finger mobile touch gestures: simultaneous pinch-zoom + 2-finger pan, 2-finger tap undo, and 2-finger twist rotate
+  const twoFingerRef = useRef<TwoFingerGestureStart | null>(null);
+  const isTwoFingerActiveRef = useRef<boolean>(false);
+  const lastTwoFingerEndMsRef = useRef<number>(0);
+  const twoFingerTwistStepsRef = useRef<number>(0);
+  const [twoFingerHud, setTwoFingerHud] = useState<{ label: string; zoomPct: number } | null>(null);
+
+  const readTwoTouches = (touches: React.TouchList): [{ x: number; y: number }, { x: number; y: number }] | null => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect || touches.length < 2) return null;
+    return [
+      { x: touches[0].clientX - rect.left, y: touches[0].clientY - rect.top },
+      { x: touches[1].clientX - rect.left, y: touches[1].clientY - rect.top },
+    ];
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<SVGSVGElement>) => {
+    if (e.touches.length >= 2) {
+      // Cancel any single-finger drag, box selection, or grip drag started by the first finger
+      setIsPanning(false);
+      setBoxSelectStart(null);
+      setBoxSelectEnd(null);
+      setDraggingGrip(null);
+      setPreviewEntities(null);
+      fencePointerDownRef.current = false;
+
+      const pair = readTwoTouches(e.touches);
+      if (!pair) return;
+      const start = createTwoFingerGestureStart(pair[0], pair[1], viewTransform, Date.now());
+      twoFingerRef.current = start;
+      isTwoFingerActiveRef.current = true;
+      twoFingerTwistStepsRef.current = 0;
+      setTwoFingerHud({
+        label: '2-Finger Pinch & Pan',
+        zoomPct: Math.round(viewTransform.zoom * 100),
+      });
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<SVGSVGElement>) => {
+    if (e.touches.length >= 2 && twoFingerRef.current) {
+      const pair = readTwoTouches(e.touches);
+      if (!pair) return;
+      const start = twoFingerRef.current;
+      const move0 = touchDistance(start.touches[0], pair[0]);
+      const move1 = touchDistance(start.touches[1], pair[1]);
+      start.maxMovePx = Math.max(start.maxMovePx, move0, move1);
+
+      const res = computeTwoFingerViewTransform(start, pair);
+      onChangeViewTransform(res.transform);
+
+      // Update cursor world to two-finger midpoint so component ghost previews follow the two fingers
+      const curMid = {
+        x: (pair[0].x + pair[1].x) / 2,
+        y: (pair[0].y + pair[1].y) / 2,
+      };
+      const midWorld = {
+        x: (curMid.x - res.transform.panX) / res.transform.zoom,
+        y: (curMid.y - res.transform.panY) / res.transform.zoom,
+      };
+      setRawCursorWorld(midWorld);
+      onCursorMove(midWorld, null);
+
+      // Two-finger twist rotates active component/block placement in 90° steps every 45° twist
+      if (
+        (activeTool === 'insert' || isMepDeviceTool(activeTool) || isSiteParkingTool(activeTool)) &&
+        onRotateInsertBlock
+      ) {
+        const steps = computeTwoFingerTwistSteps(res.angleDeltaDeg, 45);
+        if (steps !== twoFingerTwistStepsRef.current) {
+          twoFingerTwistStepsRef.current = steps;
+          onRotateInsertBlock();
+        }
+      }
+
+      const modeLabel =
+        Math.abs(res.scaleRatio - 1) > 0.04
+          ? `2-Finger Pinch Zoom (${Math.round(res.transform.zoom * 100)}%)`
+          : '2-Finger Pan';
+      setTwoFingerHud({
+        label: modeLabel,
+        zoomPct: Math.round(res.transform.zoom * 100),
+      });
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<SVGSVGElement>) => {
+    if (isTwoFingerActiveRef.current && e.touches.length < 2) {
+      const start = twoFingerRef.current;
+      const now = Date.now();
+      lastTwoFingerEndMsRef.current = now;
+      isTwoFingerActiveRef.current = false;
+      twoFingerRef.current = null;
+
+      if (start && isTwoFingerQuickTap(start, now)) {
+        if (drawingPoints.length > 0 && onCancelCommand) {
+          onCancelCommand();
+          onLog('Two-finger tap: Cancelled active drawing.', 'info');
+          setTwoFingerHud({ label: '2-Finger Tap: Cancel', zoomPct: Math.round(viewTransform.zoom * 100) });
+        } else if (onUndo) {
+          onUndo();
+          onLog('Two-finger tap: Undo.', 'info');
+          setTwoFingerHud({ label: '2-Finger Tap: Undo', zoomPct: Math.round(viewTransform.zoom * 100) });
+        }
+        setTimeout(() => setTwoFingerHud(null), 900);
+        return;
+      }
+      setTimeout(() => setTwoFingerHud(null), 450);
+    }
+  };
+
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    // Ignore single-finger pointer events while a 2-finger touch gesture is active or just ended
+    if (
+      isTwoFingerActiveRef.current ||
+      (e.pointerType === 'touch' && Date.now() - lastTwoFingerEndMsRef.current < 180)
+    ) {
+      return;
+    }
     // Middle mouse button (button === 1) or Space+Left click -> Pan
     if (e.button === 1 || (e.button === 0 && spacePressed)) {
       e.preventDefault();
@@ -1282,7 +1432,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
       );
       return;
     }
-    if (activeTool === 'railing' || activeTool === 'curtainwall') {
+    if (activeTool === 'railing' || activeTool === 'curtainwall' || isMepPathTool(activeTool)) {
       onAddDrawingPoint(snapped);
       return;
     }
@@ -2091,11 +2241,16 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
       return;
     }
 
-    if (activeTool === 'insert' && activeInsertBlock) {
+    if ((activeTool === 'insert' || isMepDeviceTool(activeTool) || isSiteParkingTool(activeTool)) && activeInsertBlock) {
+      const targetLayer = isMepDeviceTool(activeTool)
+        ? mepLayerForDiscipline(mepDisciplineForTool(activeTool))
+        : isSiteParkingTool(activeTool)
+        ? siteLayerForTool(activeTool)
+        : 'A-FURN';
       const newBlockInst: BlockInstanceEntity = {
         id: `block-${Date.now()}`,
         type: 'block',
-        layer: 'A-FURN',
+        layer: targetLayer,
         levelId: activeLevelId,
         blockId: activeInsertBlock.id,
         name: activeInsertBlock.name,
@@ -2495,6 +2650,10 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
   }, [activeTool, roofTool, walls, cursorWorld, findNearestWall, onRoofToolChange, onLog]);
   const roofFacadeEntities = useMemo(
     () => entities.filter((e) => e.type === 'roof' || e.type === 'skylight' || e.type === 'dormer' || e.type === 'balcony' || e.type === 'railing'),
+    [entities]
+  );
+  const mepRuns = useMemo(
+    () => entities.filter((e): e is MepRunEntity => e.type === 'meprun'),
     [entities]
   );
   const doors = useMemo(
@@ -3598,6 +3757,120 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
             </g>
           );
         })}
+
+        {/* MEP SYSTEMS (Plumbing Pipes, Electrical Conduits, HVAC Ductwork) */}
+        {mepRuns.map((run) => {
+          if (run.path.length < 2) return null;
+          const isSelected = selectedIdsSet.has(run.id);
+          const meta = MEP_SYSTEM_META[run.systemType];
+          const strokeCol = isSelected ? '#d97706' : meta?.color || '#0284c7';
+          const sw = (isSelected ? 2.8 : 2.0) / viewTransform.zoom;
+          const ptsStr = run.path.map((p) => `${p.x},${p.y}`).join(' ');
+          const midIdx = Math.floor((run.path.length - 1) / 2);
+          const midPt = {
+            x: (run.path[midIdx].x + run.path[midIdx + 1].x) / 2,
+            y: (run.path[midIdx].y + run.path[midIdx + 1].y) / 2,
+          };
+          const tagText = run.label || meta?.shortCode || run.discipline.toUpperCase();
+          return (
+            <g
+              key={run.id}
+              onClick={(e) => handleEntityClickStable(e, run)}
+              onContextMenu={(e) => handleEntityContextMenuStable(e, run)}
+              className="cursor-pointer"
+            >
+              {run.discipline === 'hvac' ? (
+                <>
+                  {run.path.slice(0, -1).map((a, idx) => {
+                    const b = run.path[idx + 1];
+                    const len = dist(a, b);
+                    if (len < 0.5) return null;
+                    const half = Math.max(3, run.size / 2);
+                    const nx = -(b.y - a.y) / len;
+                    const ny = (b.x - a.x) / len;
+                    const quad = `${a.x + nx * half},${a.y + ny * half} ${b.x + nx * half},${b.y + ny * half} ${b.x - nx * half},${b.y - ny * half} ${a.x - nx * half},${a.y - ny * half}`;
+                    return (
+                      <polygon
+                        key={`duct-${idx}`}
+                        points={quad}
+                        fill={strokeCol}
+                        fillOpacity={isSelected ? 0.24 : 0.14}
+                        stroke={strokeCol}
+                        strokeWidth={sw}
+                      />
+                    );
+                  })}
+                  <polyline
+                    points={ptsStr}
+                    fill="none"
+                    stroke={strokeCol}
+                    strokeWidth={1.1 / viewTransform.zoom}
+                    strokeDasharray={`${6 / viewTransform.zoom},${3 / viewTransform.zoom}`}
+                  />
+                </>
+              ) : (
+                <>
+                  <polyline
+                    points={ptsStr}
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth={Math.max(10 / viewTransform.zoom, run.size + 4)}
+                  />
+                  <polyline
+                    points={ptsStr}
+                    fill="none"
+                    stroke={strokeCol}
+                    strokeWidth={run.discipline === 'plumbing' ? Math.max(sw * 1.4, run.size) : sw * 1.1}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeDasharray={
+                      run.discipline === 'electrical'
+                        ? `${8 / viewTransform.zoom},${4 / viewTransform.zoom}`
+                        : run.systemType === 'hot-water'
+                        ? `${12 / viewTransform.zoom},${3 / viewTransform.zoom},${3 / viewTransform.zoom},${3 / viewTransform.zoom}`
+                        : undefined
+                    }
+                  />
+                </>
+              )}
+              {run.path.map((pt, idx) => (
+                <circle
+                  key={`node-${idx}`}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={Math.max(2.6 / viewTransform.zoom, run.discipline === 'hvac' ? 2.5 : Math.min(3.5, run.size * 0.65))}
+                  fill={isSelected ? '#f59e0b' : '#ffffff'}
+                  stroke={strokeCol}
+                  strokeWidth={1.4 / viewTransform.zoom}
+                />
+              ))}
+              <g transform={`translate(${midPt.x}, ${midPt.y - 8 / viewTransform.zoom})`} pointerEvents="none">
+                <rect
+                  x={-(tagText.length * 3.1 + 5) / viewTransform.zoom}
+                  y={-7.5 / viewTransform.zoom}
+                  width={(tagText.length * 6.2 + 10) / viewTransform.zoom}
+                  height={13 / viewTransform.zoom}
+                  rx={3 / viewTransform.zoom}
+                  fill={darkMode ? '#1c1917' : '#ffffff'}
+                  fillOpacity={0.92}
+                  stroke={strokeCol}
+                  strokeWidth={0.9 / viewTransform.zoom}
+                />
+                <text
+                  x={0}
+                  y={2.5 / viewTransform.zoom}
+                  textAnchor="middle"
+                  fontSize={8.5 / viewTransform.zoom}
+                  fontWeight={700}
+                  fontFamily="ui-monospace, monospace"
+                  fill={strokeCol}
+                >
+                  {tagText}
+                </text>
+              </g>
+            </g>
+          );
+        })}
         {/* ROOF tool (pick mode): picked walls + preview of the resulting eave outline */}
         {activeTool === 'roof' && roofTool && roofTool.mode !== 'sketch' && roofTool.pickedWallIds.length > 0 && (() => {
           const picked = walls.filter((w) => roofTool.pickedWallIds.includes(w.id));
@@ -4434,10 +4707,35 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
         </div>
       )}
 
+      {/* Two-Finger Touch Gesture Live HUD & Mobile Hint Badge */}
+      {twoFingerHud && (
+        <div
+          data-testid="two-finger-gesture-hud"
+          className="absolute bottom-10 left-1/2 -translate-x-1/2 z-40 px-3 py-1.5 rounded-full bg-amber-600 text-white text-xs font-mono font-bold shadow-lg pointer-events-none flex items-center gap-2"
+        >
+          <span>✌ {twoFingerHud.label}</span>
+        </div>
+      )}
+      <div
+        data-testid="two-finger-touch-badge"
+        className={`absolute bottom-2.5 left-2.5 z-20 px-2.5 py-1 rounded-md border text-[11px] font-medium pointer-events-none select-none flex items-center gap-1.5 shadow-xs ${
+          darkMode
+            ? 'bg-stone-900/90 border-stone-700 text-stone-300'
+            : 'bg-white/90 border-stone-300 text-stone-600'
+        }`}
+      >
+        <span className="text-amber-500 font-bold">2-Finger Touch:</span>
+        <span>Pinch Zoom · Drag Pan · Tap Undo</span>
+      </div>
+
       <svg
         ref={svgRef}
         data-testid="cad-2d-svg"
         onWheel={handleWheel}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
         onPointerDown={(e) => {
           if (contextMenu) setContextMenu(null);
           handlePointerDown(e);
@@ -4445,7 +4743,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onContextMenu={handleSvgContextMenu}
-        className={`w-full h-full block ${
+        className={`w-full h-full block touch-none ${
           isPanning || spacePressed
             ? 'cursor-grab active:cursor-grabbing'
             : activeTool === 'select'
@@ -4700,12 +4998,15 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
           {/* 7. RUBBER-BAND DRAWING PREVIEWS */}
           {drawingPoints.length > 0 && (
             <g pointerEvents="none">
-              {/* Chained points so far (for polyline / wall / floor / roof) */}
+              {/* Chained points so far (for polyline / wall / floor / roof / MEP runs) */}
               {drawingPoints.length > 1 &&
                 (activeTool === 'polyline' ||
                   activeTool === 'wall' ||
                   activeTool === 'curtainwall' ||
                   activeTool === 'railing' ||
+                  activeTool === 'pipe' ||
+                  activeTool === 'conduit' ||
+                  activeTool === 'duct' ||
                   activeTool === 'floor' ||
                   activeTool === 'roof') && (
                   <polyline
@@ -4713,7 +5014,15 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
                       .map((p) => `${p.x},${p.y}`)
                       .join(' ')}
                     fill="none"
-                    stroke={activeTool === 'curtainwall' ? '#0284c7' : '#d97706'}
+                    stroke={
+                      activeTool === 'curtainwall' || activeTool === 'pipe'
+                        ? '#0284c7'
+                        : activeTool === 'duct'
+                        ? '#2563eb'
+                        : activeTool === 'conduit'
+                        ? '#f59e0b'
+                        : '#d97706'
+                    }
                     strokeWidth={
                       activeTool === 'wall'
                         ? activeWallType
@@ -4721,6 +5030,8 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
                           : 6
                         : activeTool === 'curtainwall'
                         ? 4
+                        : activeTool === 'duct'
+                        ? 10
                         : 2 / viewTransform.zoom
                     }
                     opacity={0.75}
@@ -4733,6 +5044,9 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
                 activeTool === 'wall' ||
                 activeTool === 'curtainwall' ||
                 activeTool === 'railing' ||
+                activeTool === 'pipe' ||
+                activeTool === 'conduit' ||
+                activeTool === 'duct' ||
                 activeTool === 'floor' ||
                 activeTool === 'roof' ||
                 activeTool === 'stair' ||
@@ -4747,7 +5061,15 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
                     y1={refPoint.y}
                     x2={cursorWorld.x}
                     y2={cursorWorld.y}
-                    stroke="#d97706"
+                    stroke={
+                      activeTool === 'pipe'
+                        ? '#0284c7'
+                        : activeTool === 'duct'
+                        ? '#2563eb'
+                        : activeTool === 'conduit'
+                        ? '#f59e0b'
+                        : '#d97706'
+                    }
                     strokeWidth={
                       activeTool === 'wall'
                         ? activeWallType
@@ -5545,8 +5867,8 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
             </g>
           )}
 
-          {/* Live Ghost Preview for INSERT / Component Placement */}
-          {activeTool === 'insert' && activeInsertBlock && (
+          {/* Live Ghost Preview for INSERT / Component, MEP Equipment & Site Parking/Landscaping Placement */}
+          {(activeTool === 'insert' || isMepDeviceTool(activeTool) || isSiteParkingTool(activeTool)) && activeInsertBlock && (
             <g pointerEvents="none" opacity={0.78}>
               {(() => {
                 const ghostInst: BlockInstanceEntity = {
@@ -5799,6 +6121,82 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
           )}
         </g>
       </svg>
+
+      {/* Upper-Level (2nd Floor / Roof Plan) Floor 1 Wall Access & Slab / Parapet Bar */}
+      {activeLevelId !== 'level-1' && (
+        <div
+          data-testid="upper-level-wall-access-bar"
+          className={`absolute top-2.5 left-3 z-20 flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-lg border shadow-md text-[11px] ${
+            darkMode
+              ? 'bg-stone-900/95 border-stone-700 text-stone-100'
+              : 'bg-white/95 border-stone-300 text-stone-800'
+          }`}
+        >
+          <span className="font-bold text-amber-600 dark:text-amber-400">
+            {(model.levels ?? []).find((l) => l.id === activeLevelId)?.name ?? activeLevelId}:
+          </span>
+          <span className="text-[10px] text-stone-500 dark:text-stone-400">
+            Floor 1 walls accessible ({walls.length})
+          </span>
+          <button
+            type="button"
+            data-testid="plan-access-f1-walls-btn"
+            onClick={() => {
+              const f1Ids = walls.map((w) => w.id);
+              onSelectIds(f1Ids);
+              onLog(`Selected ${f1Ids.length} accessible Floor 1 wall(s) on this plan.`, 'info');
+            }}
+            className={`px-2 py-0.5 rounded font-semibold border transition-colors cursor-pointer ${
+              darkMode
+                ? 'bg-stone-800 border-stone-700 text-stone-200 hover:border-amber-500'
+                : 'bg-stone-100 border-stone-300 text-stone-700 hover:border-amber-600'
+            }`}
+          >
+            Select Floor 1 Walls
+          </button>
+          {onAddUpperFloorSlab && (
+            <button
+              type="button"
+              data-testid="plan-add-upper-slab-btn"
+              onClick={() => onAddUpperFloorSlab(activeLevelId)}
+              className="px-2 py-0.5 rounded font-semibold bg-amber-600 hover:bg-amber-500 text-white transition-colors cursor-pointer"
+            >
+              + Add Floor Slab
+            </button>
+          )}
+          {onConnectRoofToParapet && (
+            <button
+              type="button"
+              data-testid="plan-connect-parapet-btn"
+              onClick={() => onConnectRoofToParapet(36)}
+              className={`px-2 py-0.5 rounded font-semibold border transition-colors cursor-pointer ${
+                darkMode
+                  ? 'bg-emerald-950/70 border-emerald-700 text-emerald-200 hover:bg-emerald-900'
+                  : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+              }`}
+            >
+              Connect Roof to Top of Parapet
+            </button>
+          )}
+          {onOpenWallSection && (
+            <button
+              type="button"
+              data-testid="plan-open-wall-section-btn"
+              onClick={() => {
+                const selWall = selectedIds.find((id) => walls.some((w) => w.id === id));
+                onOpenWallSection(selWall);
+              }}
+              className={`px-2 py-0.5 rounded font-semibold border transition-colors cursor-pointer ${
+                darkMode
+                  ? 'bg-sky-950/70 border-sky-700 text-sky-200 hover:bg-sky-900'
+                  : 'bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-100'
+              }`}
+            >
+              Detailed Wall Section
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Dynamic Input (F12) Floating Overlay near Cursor */}
       {model.settings.dynamicInput && drawingPoints.length > 0 && (

@@ -41,7 +41,31 @@ import {
   type Hotspot,
   type Projection,
 } from '../engine/viewCube';
-import { AlertTriangle, Box as BoxIcon, Camera as CameraIcon, Download, Layers as LayersIcon, RotateCcw, Save, Sun as SunIcon, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Box as BoxIcon,
+  Camera as CameraIcon,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Layers as LayersIcon,
+  RotateCcw,
+  Save,
+  Sparkles,
+  Sun as SunIcon,
+  Trees,
+  X,
+} from 'lucide-react';
+import {
+  buildProceduralStarter3D,
+  buildStudioSiteContext,
+  getContactShadowTexture,
+  getFloorPbrTextures,
+  getStudioGroundTexture,
+  getStudioLightingConfig,
+  type FloorMaterialKind,
+  type StudioLightingPreset,
+} from '../engine/proceduralPbr3d';
 import {
   axisValueFromRay,
   belowGradeBadge,
@@ -72,6 +96,7 @@ import {
 } from '../engine/view';
 import { joinHubs } from '../engine/wallJoins';
 import { buildLibrary3D } from './library3d';
+import { MEP_SYSTEM_META } from '../engine/mep';
 import { getRoofGeometry } from '../engine/roof';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
@@ -102,7 +127,7 @@ import {
   buildJoinHub3D,
   wallIsExterior,
 } from './facade3d';
-import { isCurtainWall } from '../engine/facade';
+import { effectiveWallHeight, isCurtainWall } from '../engine/facade';
 import {
   buildAnalytical3D,
   buildBeam3D,
@@ -207,6 +232,8 @@ function getEntityCategory3D(ent: ArchEntity): VisibilityCategory {
     case 'balcony':
     case 'railing':
       return 'walls';
+    case 'meprun':
+      return 'columns';
     case 'stair':
       return 'stairs';
     case 'column':
@@ -276,9 +303,17 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       setHome: () => void;
       setFront: () => void;
     } | null>(null);
-    // BELOW GRADE navigation state shared with the (mount-once) render loop
+    // BELOW GRADE & STUDIO PBR navigation state shared with the (mount-once) render loop
     const [groundOpen, setGroundOpen] = useState(false);
     const [issuesOpen, setIssuesOpen] = useState(false);
+    const [lightingOpen, setLightingOpen] = useState(false);
+    const [studioPreset, setStudioPreset] = useState<StudioLightingPreset>('daylight');
+    const studioPresetRef = useRef<StudioLightingPreset>(studioPreset);
+    studioPresetRef.current = studioPreset;
+    const [siteContextOn, setSiteContextOn] = useState<boolean>(true);
+    const siteContextOnRef = useRef<boolean>(siteContextOn);
+    siteContextOnRef.current = siteContextOn;
+    const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
     const navRef = useRef({ ground, sectionBox, showMarkers: false, issuesOpen: false });
     navRef.current = { ground, sectionBox, showMarkers: navRef.current.showMarkers, issuesOpen };
     const applyNavRef = useRef<() => void>(() => {});
@@ -303,6 +338,9 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
     const [sunOpen, setSunOpen] = useState(false);
     const [exportOpen, setExportOpen] = useState(false);
     const [walkProgress, setWalkProgress] = useState<number | null>(null);
+    const [twoFinger3dMode, setTwoFinger3dMode] = useState<'dolly-pan' | 'dolly-rotate'>('dolly-pan');
+    const [twoFinger3dActive, setTwoFinger3dActive] = useState<string | null>(null);
+    const setTwoFingerControlsRef = useRef<(mode: 'dolly-pan' | 'dolly-rotate') => void>(() => {});
     const effectiveCam: CameraEntity | null = cameraView ? (sunDraft ? { ...cameraView, sun: sunDraft } : cameraView) : null;
     const camViewRef = useRef<CameraEntity | null>(effectiveCam);
     camViewRef.current = effectiveCam;
@@ -384,6 +422,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       const width = container.clientWidth || 800;
       const height = container.clientHeight || 600;
       renderer.setSize(width, height);
+      renderer.domElement.style.touchAction = 'none';
       container.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
@@ -441,14 +480,41 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       controls.maxPolarAngle = orbitPolarLimits().max;
       controls.screenSpacePanning = true; // pan follows the screen, also straight down through the ground
       controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+      controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+      setTwoFingerControlsRef.current = (mode) => {
+        controls.touches = {
+          ONE: THREE.TOUCH.ROTATE,
+          TWO: mode === 'dolly-rotate' ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN,
+        };
+      };
+      const onTouchStart3d = (ev: TouchEvent) => {
+        if (ev.touches.length >= 2) {
+          setTwoFinger3dActive(
+            controls.touches.TWO === THREE.TOUCH.DOLLY_ROTATE
+              ? '2-Finger Pinch Zoom + Orbit'
+              : '2-Finger Pinch Zoom + Pan'
+          );
+        }
+      };
+      const onTouchEnd3d = (ev: TouchEvent) => {
+        if (ev.touches.length < 2) {
+          setTwoFinger3dActive(null);
+        }
+      };
+      renderer.domElement.addEventListener('touchstart', onTouchStart3d, { passive: true });
+      renderer.domElement.addEventListener('touchend', onTouchEnd3d, { passive: true });
+      renderer.domElement.addEventListener('touchcancel', onTouchEnd3d, { passive: true });
 
-      // Balanced studio lighting rig (warm key light + cool HemisphereLight fill)
-      const hemiLight = new THREE.HemisphereLight(0xffffff, 0xa8a29e, 0.85);
+      // Balanced 3-point studio PBR lighting rig (warm key + cool HemisphereLight fill + architectural rim)
+      const maxAnisotropy = isSoftwareGl
+        ? 1
+        : Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x9c8f80, 0.9);
       hemiLight.position.set(0, 600, 0);
       scene.add(hemiLight);
 
-      const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
-      dirLight.position.set(420, 640, 380);
+      const dirLight = new THREE.DirectionalLight(0xfff7e6, 1.75);
+      dirLight.position.set(440, 680, 390);
       dirLight.castShadow = !isSoftwareGl;
       const d = 500;
       dirLight.shadow.camera.left = -d;
@@ -462,18 +528,70 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       dirLight.shadow.normalBias = 0.02;
       scene.add(dirLight);
 
-      // Ground reference plane + architectural grid
+      const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.48);
+      rimLight.position.set(-460, 340, -380);
+      scene.add(rimLight);
+
+      const clayOverrideMat = new THREE.MeshStandardMaterial({
+        color: 0xe7e5e4,
+        roughness: 0.86,
+        metalness: 0.02,
+      });
+
+      // Ground reference plane + procedural studio texture + soft radial contact shadow
       const groundGeo = new THREE.PlaneGeometry(2800, 2800);
       groundGeo.rotateX(-Math.PI / 2);
+      const studioGroundMap = getStudioGroundTexture(
+        darkModeRef.current,
+        maxAnisotropy
+      );
       const groundMat = new THREE.MeshStandardMaterial({
-        color: darkModeRef.current ? 0x1c1917 : 0xd6d3d1,
-        roughness: 0.95,
+        color: studioGroundMap
+          ? 0xffffff
+          : darkModeRef.current
+          ? 0x1c1917
+          : 0xd6d3d1,
+        map: studioGroundMap,
+        roughness: 0.94,
         metalness: 0.02,
       });
       const groundMesh = new THREE.Mesh(groundGeo, groundMat);
       groundMesh.position.y = -0.5;
       groundMesh.receiveShadow = true;
       scene.add(groundMesh);
+
+      const contactShadowGeo = new THREE.PlaneGeometry(1, 1);
+      contactShadowGeo.rotateX(-Math.PI / 2);
+      const contactShadowMat = new THREE.MeshBasicMaterial({
+        map: getContactShadowTexture(),
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      const contactShadowMesh = new THREE.Mesh(
+        contactShadowGeo,
+        contactShadowMat
+      );
+      contactShadowMesh.position.set(168, -0.35, 108);
+      contactShadowMesh.scale.set(420, 1, 340);
+      contactShadowMesh.renderOrder = 0;
+      scene.add(contactShadowMesh);
+
+      let siteContextGroup: THREE.Group | null = null;
+      let lastSiteContextSig = '';
+      const disposeGroupTree = (grp: THREE.Object3D) => {
+        grp.traverse((child) => {
+          const m = child as THREE.Mesh;
+          if (m.isMesh) {
+            m.geometry?.dispose();
+            const mats = Array.isArray(m.material) ? m.material : [m.material];
+            mats.forEach((mm) => mm?.dispose());
+          }
+        });
+      };
 
       const gridHelper = new THREE.GridHelper(
         1440,
@@ -670,12 +788,13 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           const autoClear = renderer.autoClear;
           const autoShadow = renderer.shadowMap.autoUpdate;
           const bg = scene.background;
+          const prevOverride = scene.overrideMaterial;
           renderer.autoClear = false;
           renderer.shadowMap.autoUpdate = false;
           scene.background = null;
           scene.overrideMaterial = capMat;
           renderer.render(scene, viewCam());
-          scene.overrideMaterial = null;
+          scene.overrideMaterial = prevOverride;
           scene.background = bg;
           renderer.shadowMap.autoUpdate = autoShadow;
           renderer.autoClear = autoClear;
@@ -732,6 +851,10 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         const g = navRef.current.ground;
         const app = groundAppearance(camera.position.y, g, hasFoundations);
         groundMesh.visible = app.visible;
+        contactShadowMesh.visible = app.visible && !app.below && !hasFoundations;
+        if (siteContextGroup) {
+          siteContextGroup.visible = siteContextOnRef.current && app.visible && !app.below && !hasFoundations;
+        }
         const transparent = app.opacity < 0.999;
         const key = `${transparent}|${app.doubleSided}`;
         groundMat.opacity = app.opacity;
@@ -882,11 +1005,12 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         }
       }
 
-      /** Sun for camera views (date + time → direction, warm low sun, live shadows). */
+      /** Sun for camera views OR Studio PBR lighting presets (Daylight / Golden / Blue Hour / Clay). */
       applyLightingRef.current = () => {
         const c = camViewRef.current;
         const sun = c?.sun?.enabled ? c.sun : null;
         if (sun) {
+          scene.overrideMaterial = null;
           const sp = sunPosition(sun.latitude, dayOfYear(sun.month, sun.day), sun.hour);
           const ext = extentsNoCameras(modelRef.current);
           const cx = (ext.minX + ext.maxX) / 2;
@@ -902,6 +1026,9 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           dirLight.color.setRGB(1, 0.72 + 0.26 * lowSun, 0.48 + 0.44 * lowSun);
           dirLight.intensity = day ? 0.5 + 2.1 * Math.sqrt(up) : 0;
           hemiLight.intensity = day ? 0.35 + 0.45 * Math.sqrt(up) : 0.18;
+          rimLight.intensity = day ? 0.35 : 0.22;
+          renderer.toneMappingExposure = 1.08;
+          scene.environmentIntensity = 0.8;
           const half = span * 0.9 + 300;
           const sc = dirLight.shadow.camera;
           sc.left = -half;
@@ -916,12 +1043,25 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           dirLight.shadow.map = null as unknown as THREE.WebGLRenderTarget;
           ensureShadows(day);
         } else {
-          dirLight.position.set(420, 640, 380);
+          const preset = studioPresetRef.current;
+          const cfg = getStudioLightingConfig(preset, darkModeRef.current);
+          scene.background = new THREE.Color(cfg.bgHex);
+          scene.fog = new THREE.FogExp2(cfg.bgHex, cfg.fogDensity);
+          scene.overrideMaterial = preset === 'clay' ? clayOverrideMat : null;
+          scene.environmentIntensity = cfg.envIntensity;
+          renderer.toneMappingExposure = cfg.exposure;
+
+          dirLight.position.set(cfg.keyPos[0], cfg.keyPos[1], cfg.keyPos[2]);
           dirLight.target.position.set(0, 0, 0);
           dirLight.target.updateMatrixWorld();
-          dirLight.color.setHex(0xfffbeb);
-          dirLight.intensity = 1.45;
-          hemiLight.intensity = 0.85;
+          dirLight.color.setHex(cfg.keyColor);
+          dirLight.intensity = cfg.keyIntensity;
+          hemiLight.color.setHex(cfg.hemiSky);
+          hemiLight.groundColor.setHex(cfg.hemiGround);
+          hemiLight.intensity = cfg.hemiIntensity;
+          rimLight.color.setHex(cfg.rimColor);
+          rimLight.intensity = cfg.rimIntensity;
+
           const sc = dirLight.shadow.camera;
           sc.left = -d;
           sc.right = d;
@@ -958,11 +1098,23 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           currentModel.layers.filter((l) => l.visible).map((l) => l.id)
         );
 
-        scene.background = new THREE.Color(
-          darkModeRef.current ? 0x141210 : 0xe5e7eb
+        const nextGroundTex = getStudioGroundTexture(
+          darkModeRef.current,
+          maxAnisotropy
         );
-        groundMat.color.setHex(darkModeRef.current ? 0x1c1917 : 0xd6d3d1);
+        if (groundMat.map !== nextGroundTex) {
+          groundMat.map = nextGroundTex;
+          groundMat.needsUpdate = true;
+        }
+        groundMat.color.setHex(
+          nextGroundTex
+            ? 0xffffff
+            : darkModeRef.current
+            ? 0x1c1917
+            : 0xd6d3d1
+        );
         edgeLineMat.color.setHex(darkModeRef.current ? 0x78716c : 0x57534e);
+        applyLightingRef.current();
         // see foundations below grade: the ground turns translucent when there is structure under it
         // (automatic opacity; the Ground control and the below-grade fade are applied every frame)
         hasFoundations =
@@ -1142,21 +1294,46 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               bevelEnabled: false,
             });
             slabGeo.rotateX(Math.PI / 2);
+            // Normalize ExtrudeGeometry world-inch UVs to architectural 6ft (72") tile repeat
+            const uvAttr = slabGeo.getAttribute('uv');
+            if (uvAttr) {
+              for (let i = 0; i < uvAttr.count; i++) {
+                uvAttr.setXY(i, uvAttr.getX(i) / 72, uvAttr.getY(i) / 72);
+              }
+              uvAttr.needsUpdate = true;
+            }
 
-            const floorColor = isSel
-              ? 0xf59e0b
-              : room.floorMaterial === 'stone'
-              ? 0xcbd5e1
-              : room.floorMaterial === 'tile'
-              ? 0xe2e8f0
-              : room.floorMaterial === 'concrete'
-              ? 0x9ca3af
-              : 0xd4a373;
+            const floorKind: FloorMaterialKind =
+              room.floorMaterial === 'stone' ||
+              room.floorMaterial === 'tile' ||
+              room.floorMaterial === 'concrete'
+                ? room.floorMaterial
+                : 'wood';
+            const pbrMaps = getFloorPbrTextures(floorKind, maxAnisotropy);
+            const floorRoughness =
+              floorKind === 'tile'
+                ? 0.34
+                : floorKind === 'wood'
+                ? 0.56
+                : floorKind === 'stone'
+                ? 0.74
+                : 0.82;
+            const fallbackColor =
+              floorKind === 'stone'
+                ? 0xcbd5e1
+                : floorKind === 'tile'
+                ? 0xe2e8f0
+                : floorKind === 'concrete'
+                ? 0x9ca3af
+                : 0xd4a373;
 
             const slabMat = new THREE.MeshStandardMaterial({
-              color: floorColor,
-              roughness: 0.6,
-              metalness: 0.05,
+              color: isSel ? 0xf59e0b : pbrMaps ? 0xffffff : fallbackColor,
+              map: isSel ? null : pbrMaps?.map ?? null,
+              bumpMap: isSel ? null : pbrMaps?.bumpMap ?? null,
+              bumpScale: 0.35,
+              roughness: floorRoughness,
+              metalness: floorKind === 'tile' ? 0.08 : 0.03,
             });
             const slabMesh = new THREE.Mesh(slabGeo, slabMat);
             slabMesh.position.y = levelElev + 4;
@@ -1211,7 +1388,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             wallWins.map((w) => [w.id, w.offset, w.width, w.height, w.sillHeight, w.frameWidth, w.divisions, w.trim, w.shutters, w.operation, w.depthPosition, w.flipFacing, w.frameMaterial, currSelected.has(w.id)]),
             wallWos.map((w) => [w.id, w.offset, w.width, w.height, w.sillHeight, w.shape]),
           ]);
-          const sig = JSON.stringify([wall.start, wall.end, wall.thickness, wall.height, wall.baseOffset, levelElev, currSelected.has(wall.id), isGlassWall, coreColor, wall.exteriorFinish, wall.interiorFinish, wall.finishBands, wall.exteriorSide, wall.parapetHeight, wall.curtain, wall.wallTypeId, isExt, wall.attachedRoofId ? roofSigById.get(wall.attachedRoofId) : null, levelJoinSig.get(wall.levelId || 'level-1'), opSig, isSoftwareGl]);
+          const sig = JSON.stringify([wall.start, wall.end, wall.thickness, wall.height, wall.baseOffset, wall.topLevelId, wall.topOffset, currentModel.levels, levelElev, currSelected.has(wall.id), isGlassWall, coreColor, wall.exteriorFinish, wall.interiorFinish, wall.finishBands, wall.exteriorSide, wall.parapetHeight, wall.curtain, wall.wallTypeId, isExt, wall.attachedRoofId ? roofSigById.get(wall.attachedRoofId) : null, levelJoinSig.get(wall.levelId || 'level-1'), opSig, isSoftwareGl]);
           upsertCached(wall.id, sig, () =>
             buildWall3D(wall, {
               model: currentModel,
@@ -1237,7 +1414,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           for (const h of joinHubs(shown)) {
             const ws = shown.filter((w) => h.wallIds.includes(w.id));
             const z0 = getLevelElev(lvl) + Math.min(...ws.map((w) => w.baseOffset || 0));
-            const ht = Math.min(...ws.map((w) => w.height || 108));
+            const ht = Math.min(...ws.map((w) => effectiveWallHeight(currentModel, w)));
             const wt = (currentModel.wallTypes ?? []).find((t) => t.id === ws[0]?.wallTypeId);
             const color = wt && wt.layers.length ? wt.layers[Math.floor(wt.layers.length / 2)].color : '#d6d3d1';
             upsertCached(`hub:${h.key}`, JSON.stringify([h.poly, z0, ht, color]), () => buildJoinHub3D(`hub:${h.key}`, h.poly, z0, ht, color, !isSoftwareGl));
@@ -1365,6 +1542,102 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               ms.forEach((m) => g.add(m));
               return { obj: g, meshes: ms };
             });
+          } else if (e.type === 'meprun') {
+            if (e.path.length < 2) continue;
+            const levelElev = getLevelElev(e.levelId);
+            const sig = JSON.stringify([e, levelElev, isSel]);
+            upsertCached(e.id, sig, () => {
+              const g = new THREE.Group();
+              const ms: THREE.Mesh[] = [];
+              const meta = MEP_SYSTEM_META[e.systemType];
+              const baseHex = isSel ? '#f59e0b' : meta?.color || '#0284c7';
+              const isDuct = e.discipline === 'hvac';
+              const mainMat = new THREE.MeshStandardMaterial({
+                color: isDuct && !isSel ? '#cbd5e1' : baseHex,
+                roughness: isDuct ? 0.34 : 0.32,
+                metalness: isDuct ? 0.68 : 0.55,
+              });
+              const accentMat = new THREE.MeshStandardMaterial({
+                color: baseHex,
+                roughness: 0.42,
+                metalness: 0.45,
+              });
+              const y = levelElev + (e.elevationOffset ?? 12);
+              const dia = Math.max(1.0, e.size);
+              const hRect = Math.max(4, e.height ?? e.size);
+
+              for (let i = 0; i + 1 < e.path.length; i++) {
+                const a = e.path[i];
+                const b = e.path[i + 1];
+                const dx = b.x - a.x;
+                const dz = b.y - a.y;
+                const len = Math.hypot(dx, dz);
+                if (len < 0.25) continue;
+                const mx = (a.x + b.x) / 2;
+                const mz = (a.y + b.y) / 2;
+                const yaw = Math.atan2(dx, dz);
+
+                if (e.shape === 'rectangular') {
+                  const box = new THREE.Mesh(new THREE.BoxGeometry(dia, hRect, len), mainMat);
+                  box.position.set(mx, y, mz);
+                  box.rotation.y = yaw;
+                  box.userData.entityId = e.id;
+                  box.castShadow = !isSoftwareGl;
+                  box.receiveShadow = true;
+                  g.add(box);
+                  ms.push(box);
+
+                  // Colored system band & flange collars along duct
+                  const band = new THREE.Mesh(
+                    new THREE.BoxGeometry(dia + 0.6, hRect + 0.6, Math.min(4, len * 0.25)),
+                    accentMat
+                  );
+                  band.position.set(mx, y, mz);
+                  band.rotation.y = yaw;
+                  band.userData.entityId = e.id;
+                  g.add(band);
+                  ms.push(band);
+                } else {
+                  const r = Math.max(0.65, dia / 2);
+                  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 14), mainMat);
+                  cyl.position.set(mx, y, mz);
+                  cyl.rotation.order = 'YXZ';
+                  cyl.rotation.y = yaw;
+                  cyl.rotation.x = Math.PI / 2;
+                  cyl.userData.entityId = e.id;
+                  cyl.castShadow = !isSoftwareGl;
+                  cyl.receiveShadow = true;
+                  g.add(cyl);
+                  ms.push(cyl);
+
+                  // Hanger / coupling collar at mid-span
+                  const ring = new THREE.Mesh(
+                    new THREE.CylinderGeometry(r * 1.18, r * 1.18, Math.min(2.4, len * 0.2), 14),
+                    accentMat
+                  );
+                  ring.position.set(mx, y, mz);
+                  ring.rotation.order = 'YXZ';
+                  ring.rotation.y = yaw;
+                  ring.rotation.x = Math.PI / 2;
+                  ring.userData.entityId = e.id;
+                  g.add(ring);
+                  ms.push(ring);
+                }
+              }
+
+              // Elbow fittings at vertices
+              for (const pt of e.path) {
+                const elbow =
+                  e.shape === 'rectangular'
+                    ? new THREE.Mesh(new THREE.BoxGeometry(dia + 0.8, hRect + 0.8, dia + 0.8), accentMat)
+                    : new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.8, dia * 0.58), 12, 10), accentMat);
+                elbow.position.set(pt.x, y, pt.y);
+                elbow.userData.entityId = e.id;
+                g.add(elbow);
+                ms.push(elbow);
+              }
+              return { obj: g, meshes: ms };
+            });
           }
         }
 
@@ -1448,289 +1721,29 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               for (const m of built.meshes) m.userData = { entityId: blk.id };
               compGroup.add(built.group);
               localMeshes.push(...built.meshes);
-            } else if (kind === 'bed') {
-              addPart(
-                new THREE.BoxGeometry(w, h * 0.32, d),
-                woodMat,
-                0,
-                h * 0.16,
-                0
+            } else if (
+              kind === 'bed' ||
+              kind === 'sofa' ||
+              kind === 'table-chairs' ||
+              kind === 'toilet' ||
+              kind === 'sink' ||
+              kind === 'bathtub' ||
+              kind === 'kitchen-counter' ||
+              kind === 'fridge' ||
+              kind === 'stove' ||
+              kind === 'tree'
+            ) {
+              const built = buildProceduralStarter3D(
+                kind,
+                w,
+                d,
+                h,
+                blk.color || blockDef?.color || '#64748b',
+                { selected: isSelected, shadows: !isSoftwareGl }
               );
-              addPart(
-                new THREE.BoxGeometry(w, h, Math.max(3, d * 0.07)),
-                woodMat,
-                0,
-                h * 0.5,
-                -d * 0.465
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 0.94, h * 0.28, d * 0.88),
-                lightAccentMat,
-                0,
-                h * 0.44,
-                d * 0.03
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 0.95, h * 0.29, d * 0.56),
-                primaryMat,
-                0,
-                h * 0.45,
-                d * 0.19
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 0.36, h * 0.12, d * 0.18),
-                lightAccentMat,
-                -w * 0.22,
-                h * 0.62,
-                -d * 0.28
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 0.36, h * 0.12, d * 0.18),
-                lightAccentMat,
-                w * 0.22,
-                h * 0.62,
-                -d * 0.28
-              );
-            } else if (kind === 'sofa') {
-              addPart(
-                new THREE.BoxGeometry(w, h * 0.42, d),
-                primaryMat,
-                0,
-                h * 0.21,
-                0
-              );
-              addPart(
-                new THREE.BoxGeometry(w, h * 0.58, d * 0.24),
-                primaryMat,
-                0,
-                h * 0.71,
-                -d * 0.38
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 0.11, h * 0.34, d),
-                primaryMat,
-                -w * 0.445,
-                h * 0.59,
-                0
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 0.11, h * 0.34, d),
-                primaryMat,
-                w * 0.445,
-                h * 0.59,
-                0
-              );
-            } else if (kind === 'table-chairs') {
-              const tw = w * 0.68;
-              const td = d * 0.58;
-              addPart(
-                new THREE.BoxGeometry(tw, h * 0.08, td),
-                primaryMat,
-                0,
-                h * 0.96,
-                0
-              );
-              const legW = Math.max(1.5, w * 0.03);
-              for (const sx of [-1, 1]) {
-                for (const sz of [-1, 1]) {
-                  addPart(
-                    new THREE.BoxGeometry(legW, h * 0.92, legW),
-                    woodMat,
-                    sx * (tw * 0.44),
-                    h * 0.46,
-                    sz * (td * 0.42)
-                  );
-                }
-              }
-              const chairSeatH = h * 0.55;
-              for (const sz of [-1, 1]) {
-                addPart(
-                  new THREE.BoxGeometry(w * 0.22, h * 0.06, d * 0.16),
-                  woodMat,
-                  0,
-                  chairSeatH,
-                  sz * (d * 0.41)
-                );
-                addPart(
-                  new THREE.BoxGeometry(w * 0.22, h * 0.45, d * 0.04),
-                  woodMat,
-                  0,
-                  chairSeatH + h * 0.22,
-                  sz * (d * 0.48)
-                );
-              }
-              for (const sx of [-1, 1]) {
-                addPart(
-                  new THREE.BoxGeometry(w * 0.16, h * 0.06, d * 0.22),
-                  woodMat,
-                  sx * (w * 0.41),
-                  chairSeatH,
-                  0
-                );
-                addPart(
-                  new THREE.BoxGeometry(w * 0.04, h * 0.45, d * 0.22),
-                  woodMat,
-                  sx * (w * 0.48),
-                  chairSeatH + h * 0.22,
-                  0
-                );
-              }
-            } else if (kind === 'toilet') {
-              addPart(
-                new THREE.BoxGeometry(w * 0.92, h * 0.58, d * 0.32),
-                primaryMat,
-                0,
-                h * 0.71,
-                -d * 0.34
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 0.65, h * 0.48, d * 0.75),
-                primaryMat,
-                0,
-                h * 0.24,
-                -d * 0.05
-              );
-              addPart(
-                new THREE.CylinderGeometry(w * 0.42, w * 0.34, h * 0.52, 16),
-                lightAccentMat,
-                0,
-                h * 0.26,
-                d * 0.14
-              );
-            } else if (kind === 'sink') {
-              addPart(
-                new THREE.BoxGeometry(w, h * 0.88, d),
-                primaryMat,
-                0,
-                h * 0.44,
-                0
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 1.03, h * 0.12, d * 1.03),
-                lightAccentMat,
-                0,
-                h * 0.94,
-                0
-              );
-              addPart(
-                new THREE.CylinderGeometry(
-                  Math.min(w, d) * 0.3,
-                  Math.min(w, d) * 0.25,
-                  2,
-                  16
-                ),
-                darkAccentMat,
-                0,
-                h + 0.5,
-                d * 0.05
-              );
-              addPart(
-                new THREE.BoxGeometry(1.5, 5, 4),
-                darkAccentMat,
-                0,
-                h + 2.5,
-                -d * 0.28
-              );
-            } else if (kind === 'bathtub') {
-              addPart(
-                new THREE.BoxGeometry(w, h, d),
-                primaryMat,
-                0,
-                h * 0.5,
-                0
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 0.86, h * 0.08, d * 0.78),
-                lightAccentMat,
-                0,
-                h * 0.98,
-                0
-              );
-              addPart(
-                new THREE.BoxGeometry(3, 5, 3),
-                darkAccentMat,
-                -w * 0.42,
-                h + 2.5,
-                0
-              );
-            } else if (kind === 'kitchen-counter') {
-              addPart(
-                new THREE.BoxGeometry(w, h * 0.9, d),
-                primaryMat,
-                0,
-                h * 0.45,
-                0
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 1.02, h * 0.1, d * 1.04),
-                lightAccentMat,
-                0,
-                h * 0.95,
-                0
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 0.24, 1.5, d * 0.58),
-                darkAccentMat,
-                -w * 0.14,
-                h + 0.4,
-                0.04 * d
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 0.24, 1.5, d * 0.58),
-                darkAccentMat,
-                w * 0.14,
-                h + 0.4,
-                0.04 * d
-              );
-            } else if (kind === 'fridge') {
-              addPart(
-                new THREE.BoxGeometry(w, h, d * 0.92),
-                primaryMat,
-                0,
-                h * 0.5,
-                -d * 0.04
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 0.48, h * 0.96, d * 0.08),
-                lightAccentMat,
-                -w * 0.25,
-                h * 0.5,
-                d * 0.46
-              );
-              addPart(
-                new THREE.BoxGeometry(w * 0.48, h * 0.96, d * 0.08),
-                lightAccentMat,
-                w * 0.25,
-                h * 0.5,
-                d * 0.46
-              );
-            } else if (kind === 'stove') {
-              addPart(
-                new THREE.BoxGeometry(w, h * 0.92, d),
-                primaryMat,
-                0,
-                h * 0.46,
-                0
-              );
-              addPart(
-                new THREE.BoxGeometry(w, h * 0.18, d * 0.14),
-                darkAccentMat,
-                0,
-                h * 1.01,
-                -d * 0.43
-              );
-              const br = Math.min(w, d) * 0.13;
-              for (const sx of [-1, 1]) {
-                for (const sz of [-1, 1]) {
-                  addPart(
-                    new THREE.CylinderGeometry(br, br, 1.2, 16),
-                    darkAccentMat,
-                    sx * (w * 0.26),
-                    h * 0.93,
-                    sz * (d * 0.22)
-                  );
-                }
-              }
+              for (const m of built.meshes) m.userData = { entityId: blk.id };
+              compGroup.add(built.group);
+              localMeshes.push(...built.meshes);
             } else if (kind === 'stairs') {
               const steps = 10;
               const treadD = d / steps;
@@ -1759,37 +1772,6 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
                 w * 0.48,
                 h * 0.5,
                 0
-              );
-            } else if (kind === 'tree') {
-              const trunkR = Math.max(3, Math.min(w, d) * 0.08);
-              const canopyR = Math.min(w, d) * 0.42;
-              addPart(
-                new THREE.CylinderGeometry(trunkR * 0.75, trunkR, h * 0.45, 12),
-                woodMat,
-                0,
-                h * 0.225,
-                0
-              );
-              addPart(
-                new THREE.SphereGeometry(canopyR, 16, 14),
-                primaryMat,
-                0,
-                h * 0.68,
-                0
-              );
-              addPart(
-                new THREE.SphereGeometry(canopyR * 0.72, 14, 12),
-                primaryMat,
-                -canopyR * 0.45,
-                h * 0.58,
-                canopyR * 0.25
-              );
-              addPart(
-                new THREE.SphereGeometry(canopyR * 0.72, 14, 12),
-                primaryMat,
-                canopyR * 0.45,
-                h * 0.6,
-                -canopyR * 0.25
               );
             } else {
               let addedAny = false;
@@ -1896,6 +1878,42 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           for (const m of entry.meshes) {
             interactables.push(m);
           }
+        }
+
+        // Grounding contact shadow + optional procedural architectural landscape plinth & trees
+        const ext = extentsNoCameras(currentModel);
+        const cxExt = (ext.minX + ext.maxX) / 2;
+        const czExt = (ext.minY + ext.maxY) / 2;
+        const spanXExt = Math.max(180, ext.maxX - ext.minX);
+        const spanZExt = Math.max(160, ext.maxY - ext.minY);
+        contactShadowMesh.position.set(cxExt, -0.35, czExt);
+        contactShadowMesh.scale.set(spanXExt * 1.48, 1, spanZExt * 1.48);
+        contactShadowMesh.visible = !navRef.current.ground.hidden && !hasFoundations;
+
+        const wantSiteContext = siteContextOnRef.current && !hasFoundations && !previewRef.current;
+        const siteSig = wantSiteContext
+          ? `${Math.round(ext.minX / 12)},${Math.round(ext.maxX / 12)},${Math.round(ext.minY / 12)},${Math.round(ext.maxY / 12)}`
+          : 'off';
+        if (siteSig !== lastSiteContextSig) {
+          if (siteContextGroup) {
+            scene.remove(siteContextGroup);
+            disposeGroupTree(siteContextGroup);
+            siteContextGroup = null;
+          }
+          if (wantSiteContext) {
+            siteContextGroup = buildStudioSiteContext(
+              ext.minX,
+              ext.maxX,
+              ext.minY,
+              ext.maxY,
+              !isSoftwareGl
+            );
+            scene.add(siteContextGroup);
+          }
+          lastSiteContextSig = siteSig;
+        }
+        if (siteContextGroup) {
+          siteContextGroup.visible = !navRef.current.ground.hidden;
         }
 
         if (camViewRef.current?.sun?.enabled) applyLightingRef.current();
@@ -2583,7 +2601,19 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       };
       window.addEventListener('keydown', onWalkKey, true);
 
+      const onContextLost = (e: Event) => {
+        e.preventDefault();
+      };
+      const onContextRestored = () => {
+        applyLightingRef.current();
+        requestRender();
+      };
+      renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
+      renderer.domElement.addEventListener('webglcontextrestored', onContextRestored, false);
+
       return () => {
+        renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+        renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
         window.removeEventListener('keydown', onWalkKey, true);
         stopWalk?.();
         resizeObserver.disconnect();
@@ -2601,6 +2631,14 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         renderer.domElement.removeEventListener('pointerenter', onHoverEnter);
         window.removeEventListener('keydown', onNavKeyDown);
         window.removeEventListener('keyup', onNavKeyUp);
+        if (siteContextGroup) {
+          scene.remove(siteContextGroup);
+          disposeGroupTree(siteContextGroup);
+          siteContextGroup = null;
+        }
+        contactShadowGeo.dispose();
+        contactShadowMat.dispose();
+        clayOverrideMat.dispose();
         controls.dispose();
         renderer.dispose();
         if (renderer.domElement.parentNode === container) {
@@ -2609,10 +2647,15 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       };
     }, []);
 
-    // Trigger scene rebuild whenever model, selection, darkMode, or temporary hide/isolate updates
+    // Trigger scene rebuild whenever model, selection, darkMode, siteContextOn, or temporary hide/isolate updates
     useEffect(() => {
       rebuildSceneRef.current();
-    }, [model, selectedIds, darkMode, tempHiddenIds, tempIsolatedIds, discipline, viewRebar, analytical]);
+    }, [model, selectedIds, darkMode, tempHiddenIds, tempIsolatedIds, discipline, viewRebar, analytical, siteContextOn]);
+
+    // Studio PBR lighting preset updates without rebuilding meshes
+    useEffect(() => {
+      applyLightingRef.current();
+    }, [studioPreset, darkMode]);
 
     // CAMERA view: (re)apply the saved pose whenever the camera itself changes
     const poseSig = camPoseSig(cameraView);
@@ -2810,17 +2853,25 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             )}
           </div>
         )}
-        {/* Top-Left Stacked Levels & Temp Hide/Isolate Banner */}
-        <div className={`absolute top-2.5 left-3 z-10 flex items-center gap-2 pointer-events-auto ${cameraView ? 'hidden' : ''}`}>
-          <div
-            className={`px-2 py-1 rounded border text-[11px] font-mono font-medium shadow-xs ${
-              darkMode
-                ? 'bg-stone-900/90 border-stone-800 text-stone-300'
-                : 'bg-white/90 border-stone-300 text-stone-700'
-            }`}
-          >
-            3D BIM: <span className="font-bold text-amber-600 dark:text-amber-400">All Levels Stacked ({(model.levels ?? []).length})</span>
-          </div>
+        {/* Top-Left Stacked Levels & Temp Hide/Isolate Banner (auto-hidden when zero-occlusion dock is collapsed) */}
+        <div
+          className={`absolute top-2.5 left-3 z-10 flex items-center gap-2 pointer-events-auto ${
+            cameraView || (dockCollapsed && tempHiddenIds.length === 0 && tempIsolatedIds.length === 0)
+              ? 'hidden'
+              : ''
+          }`}
+        >
+          {!dockCollapsed && (
+            <div
+              className={`px-2 py-1 rounded border text-[11px] font-mono font-medium shadow-xs ${
+                darkMode
+                  ? 'bg-stone-900 border-stone-800 text-stone-300'
+                  : 'bg-white border-stone-300 text-stone-700'
+              }`}
+            >
+              3D Studio PBR: <span className="font-bold text-amber-600 dark:text-amber-400">Levels ({(model.levels ?? []).length})</span>
+            </div>
+          )}
           {(tempHiddenIds.length > 0 || tempIsolatedIds.length > 0) && (
             <div className="flex items-center gap-2 px-2.5 py-1 rounded border border-cyan-500/60 bg-cyan-950/90 text-cyan-200 text-[11px] font-mono shadow-sm">
               <span>
@@ -2930,18 +2981,32 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             Drag = look around · ↑ ↓ walk · ← → turn · Shift+← → sidestep · PgUp / PgDn height · then <b>Save view</b>
           </div>
         )}
-        {/* Bottom-Center Camera Preset Dock (Top, Front, Iso, Fit) */}
+        {/* Bottom-Center Collapsible Zero-Occlusion 3D Studio Control Dock */}
+        {!cameraView && dockCollapsed && (
+          <button
+            type="button"
+            data-testid="viewport-3d-dock-expand"
+            onClick={() => setDockCollapsed(false)}
+            title="Show 3D camera, lighting & studio controls"
+            className={`absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-lg border shadow-md flex items-center gap-1.5 text-xs font-semibold cursor-pointer z-10 ${
+              darkMode
+                ? 'bg-stone-900 border-stone-700 text-stone-100 hover:bg-stone-800'
+                : 'bg-white border-stone-300 text-stone-800 hover:bg-stone-50'
+            }`}
+          >
+            <ChevronUp className="w-3.5 h-3.5 text-amber-500" />
+            <span>3D Controls</span>
+          </button>
+        )}
         <div
-          style={cameraView ? { display: 'none' } : undefined}
-          className={`absolute bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg border shadow-md flex items-center gap-1.5 whitespace-nowrap z-10 ${
+          data-testid="viewport-3d-dock"
+          style={cameraView || dockCollapsed ? { display: 'none' } : undefined}
+          className={`absolute bottom-3 left-1/2 -translate-x-1/2 max-w-[96%] px-2.5 py-1.5 rounded-lg border shadow-md flex items-center gap-1 whitespace-nowrap z-10 ${
             darkMode
-              ? 'bg-stone-900/95 border-stone-700 text-stone-100'
-              : 'bg-white/95 border-stone-200 text-stone-800'
+              ? 'bg-stone-900 border-stone-700 text-stone-100'
+              : 'bg-white border-stone-200 text-stone-800'
           }`}
         >
-          <span className="text-[11px] font-semibold text-stone-400 mr-1 whitespace-nowrap">
-            3D View:
-          </span>
           {(
             [
               { id: 'top', label: 'Top' },
@@ -2956,7 +3021,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               type="button"
               aria-label={`Set 3D camera to ${btn.label} view`}
               onClick={() => setPresetRef.current(btn.id)}
-              className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors cursor-pointer ${
+              className={`px-2 py-1 rounded text-xs font-semibold transition-colors cursor-pointer ${
                 darkMode
                   ? 'hover:bg-amber-600 hover:text-white bg-stone-800 text-stone-200'
                   : 'hover:bg-amber-600 hover:text-white bg-stone-100 text-stone-700'
@@ -2966,6 +3031,136 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               {btn.label}
             </button>
           ))}
+          <span className="w-px h-5 bg-stone-300 dark:bg-stone-700 mx-0.5" />
+          {/* Studio PBR Lighting Preset Selector */}
+          <div className="relative">
+            <button
+              type="button"
+              data-testid="studio-lighting-btn"
+              aria-label="Studio PBR Lighting Preset"
+              aria-expanded={lightingOpen}
+              onClick={() => {
+                setLightingOpen((v) => !v);
+                setGroundOpen(false);
+                setIssuesOpen(false);
+              }}
+              title="Switch Studio PBR lighting preset (Daylight, Golden Hour, Blue Hour, Architectural Clay)"
+              className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
+                studioPreset !== 'daylight'
+                  ? 'bg-amber-600 text-white'
+                  : darkMode
+                  ? 'bg-stone-800 text-stone-200 hover:bg-stone-700'
+                  : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>
+                {studioPreset === 'daylight'
+                  ? 'Daylight'
+                  : studioPreset === 'golden'
+                  ? 'Golden'
+                  : studioPreset === 'blue-hour'
+                  ? 'Blue Hr'
+                  : 'Clay'}
+              </span>
+            </button>
+            {lightingOpen && (
+              <div
+                data-testid="studio-lighting-popover"
+                className={`absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-44 p-1.5 rounded-lg border shadow-lg text-xs space-y-1 ${panel}`}
+              >
+                <div className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                  Studio PBR Lighting
+                </div>
+                {(
+                  [
+                    { id: 'daylight', label: 'Studio Daylight', desc: 'Balanced architectural key + sky fill' },
+                    { id: 'golden', label: 'Golden Hour', desc: 'Warm low sun & blue rim light' },
+                    { id: 'blue-hour', label: 'Blue Hour', desc: 'Twilight sky with amber rim' },
+                    { id: 'clay', label: 'Matte Clay', desc: 'Uniform white massing study' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={`studio-preset-${item.id}`}
+                    onClick={() => {
+                      setStudioPreset(item.id);
+                      setLightingOpen(false);
+                    }}
+                    className={`w-full text-left px-2 py-1.5 rounded cursor-pointer transition-colors ${
+                      studioPreset === item.id
+                        ? 'bg-amber-600 text-white'
+                        : darkMode
+                        ? 'hover:bg-stone-800 text-stone-200'
+                        : 'hover:bg-stone-100 text-stone-800'
+                    }`}
+                  >
+                    <div className="font-semibold leading-tight">{item.label}</div>
+                    <div
+                      className={`text-[10px] leading-tight mt-0.5 ${
+                        studioPreset === item.id ? 'text-amber-100' : 'text-stone-500'
+                      }`}
+                    >
+                      {item.desc}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            data-testid="studio-site-context-btn"
+            aria-pressed={siteContextOn}
+            aria-label="Toggle Studio Site Landscape Context"
+            onClick={() => setSiteContextOn((v) => !v)}
+            title="Toggle architectural landscape plinth & procedural site trees"
+            className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
+              siteContextOn
+                ? 'bg-emerald-700 text-white'
+                : darkMode
+                ? 'bg-stone-800 text-stone-300 hover:bg-stone-700'
+                : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+            }`}
+          >
+            <Trees className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Site</span>
+          </button>
+          <button
+            type="button"
+            data-testid="touch-3d-mode-btn"
+            aria-label="Toggle 2-Finger Touch Gesture Mode in 3D"
+            onClick={() => {
+              const next = twoFinger3dMode === 'dolly-pan' ? 'dolly-rotate' : 'dolly-pan';
+              setTwoFinger3dMode(next);
+              setTwoFingerControlsRef.current(next);
+              onLog?.(
+                next === 'dolly-pan'
+                  ? '3D Touch: 2-Finger Pinch Zoom + Pan active (1-finger orbits).'
+                  : '3D Touch: 2-Finger Pinch Zoom + Orbit active.',
+                'info'
+              );
+            }}
+            title="Switch 2-finger mobile touch mode between Pinch Zoom + Pan and Pinch Zoom + Orbit"
+            className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
+              twoFinger3dMode === 'dolly-rotate'
+                ? 'bg-amber-600 text-white'
+                : darkMode
+                ? 'bg-stone-800 text-stone-300 hover:bg-stone-700'
+                : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+            }`}
+          >
+            <span>2-Finger: {twoFinger3dMode === 'dolly-pan' ? 'Zoom+Pan' : 'Zoom+Orbit'}</span>
+          </button>
+          {twoFinger3dActive && (
+            <span
+              data-testid="two-finger-3d-hud"
+              className="px-2 py-0.5 rounded bg-amber-600 text-white text-[11px] font-mono font-semibold"
+            >
+              {twoFinger3dActive}
+            </span>
+          )}
           {discipline !== 'architectural' && onToggleViewRebar && (
             <button
               type="button"
@@ -2973,7 +3168,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               aria-label="View rebar"
               onClick={onToggleViewRebar}
               title="View rebar (VR): concrete hosts turn semi-transparent; bars show as rods coloured by size"
-              className={`ml-1 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${viewRebar ? 'bg-red-700 text-white' : darkMode ? 'bg-stone-800 text-stone-200' : 'bg-stone-100 text-stone-700'}`}
+              className={`ml-0.5 px-2 py-1 rounded text-xs font-semibold cursor-pointer ${viewRebar ? 'bg-red-700 text-white' : darkMode ? 'bg-stone-800 text-stone-200' : 'bg-stone-100 text-stone-700'}`}
             >
               View rebar
             </button>
@@ -2985,12 +3180,12 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               aria-label="Analytical view"
               onClick={onToggleAnalytical}
               title="Analytical view (AN): centrelines, nodes, supports and loads"
-              className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${analytical ? 'bg-purple-600 text-white' : darkMode ? 'bg-stone-800 text-stone-200' : 'bg-stone-100 text-stone-700'}`}
+              className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer ${analytical ? 'bg-purple-600 text-white' : darkMode ? 'bg-stone-800 text-stone-200' : 'bg-stone-100 text-stone-700'}`}
             >
               Analytical
             </button>
           )}
-          <span className="w-px h-5 bg-stone-300 dark:bg-stone-700 mx-1" />
+          <span className="w-px h-5 bg-stone-300 dark:bg-stone-700 mx-0.5" />
           <div className="relative">
             <button
               type="button"
@@ -3000,12 +3195,13 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               onClick={() => {
                 setGroundOpen((v) => !v);
                 setIssuesOpen(false);
+                setLightingOpen(false);
               }}
-              className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
+              className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
                 ground.hidden || ground.xray || ground.opacity !== null ? 'bg-amber-600 text-white' : darkMode ? 'bg-stone-800 text-stone-200' : 'bg-stone-100 text-stone-700'
               }`}
             >
-              <LayersIcon className="w-3.5 h-3.5" /> Ground ▾
+              <LayersIcon className="w-3.5 h-3.5" /> Ground
             </button>
             {groundOpen && (
               <div data-testid="ground-popover" className={`absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-60 px-3 py-2.5 rounded-lg border shadow-lg text-xs space-y-2 whitespace-normal ${panel}`}>
@@ -3050,9 +3246,9 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             aria-label="Section box"
             onClick={onToggleSectionBox}
             title="Section box (BX): drag the blue handles to cut the model — pull the top down to look into the foundations"
-            className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${sectionBox ? 'bg-sky-600 text-white' : darkMode ? 'bg-stone-800 text-stone-200' : 'bg-stone-100 text-stone-700'}`}
+            className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${sectionBox ? 'bg-sky-600 text-white' : darkMode ? 'bg-stone-800 text-stone-200' : 'bg-stone-100 text-stone-700'}`}
           >
-            <BoxIcon className="w-3.5 h-3.5" /> Section box
+            <BoxIcon className="w-3.5 h-3.5" /> Section
           </button>
           <div className="relative">
             <button
@@ -3063,12 +3259,13 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               onClick={() => {
                 setIssuesOpen((v) => !v);
                 setGroundOpen(false);
+                setLightingOpen(false);
               }}
-              className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
+              className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
                 issues.length ? 'bg-orange-500 text-white' : darkMode ? 'bg-stone-800 text-stone-200' : 'bg-stone-100 text-stone-700'
               }`}
             >
-              <AlertTriangle className="w-3.5 h-3.5" /> Issues <span data-testid="issues-count" className="font-mono">{issues.length}</span>
+              <AlertTriangle className="w-3.5 h-3.5" /> <span data-testid="issues-count" className="font-mono">{issues.length}</span>
             </button>
             {issuesOpen && (
               <div data-testid="issues-popover" className={`absolute bottom-full mb-2 right-0 w-80 max-h-80 overflow-auto px-3 py-2.5 rounded-lg border shadow-lg text-xs whitespace-normal ${panel}`}>
@@ -3106,6 +3303,25 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               </div>
             )}
           </div>
+          <button
+            type="button"
+            data-testid="viewport-3d-dock-collapse"
+            aria-label="Hide 3D controls for unobstructed view"
+            title="Collapse 3D dock (zero-occlusion mode)"
+            onClick={() => {
+              setGroundOpen(false);
+              setIssuesOpen(false);
+              setLightingOpen(false);
+              setDockCollapsed(true);
+            }}
+            className={`ml-0.5 p-1 rounded cursor-pointer ${
+              darkMode
+                ? 'hover:bg-stone-800 text-stone-400 hover:text-stone-100'
+                : 'hover:bg-stone-100 text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <ChevronDown className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
     );

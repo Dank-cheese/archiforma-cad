@@ -47,6 +47,8 @@ interface SchedulesViewProps {
   onLocateEntity: (entityId: string, levelId?: string) => void;
   onLog: (text: string, kind?: 'input' | 'info' | 'error' | 'result') => void;
   darkMode: boolean;
+  initialTab?: string;
+  onChangeTab?: (tab: string) => void;
 }
 
 const STRUCT_TABS: Array<{ key: ScheduleKind; label: string }> = [
@@ -62,8 +64,17 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
   onLocateEntity,
   onLog,
   darkMode,
+  initialTab,
+  onChangeTab,
 }) => {
-  const [activeTab, setActiveTab] = useState<string>('rooms');
+  const [activeTab, setActiveTabState] = useState<string>(initialTab || 'rooms');
+  React.useEffect(() => {
+    if (initialTab) setActiveTabState(initialTab);
+  }, [initialTab]);
+  const setActiveTab = (next: string) => {
+    setActiveTabState(next);
+    onChangeTab?.(next);
+  };
   const [exportedBanner, setExportedBanner] = useState<string | null>(null);
   const [sortCol, setSortCol] = useState<string | null>(null);
   const [sortAsc, setSortAsc] = useState<boolean>(true);

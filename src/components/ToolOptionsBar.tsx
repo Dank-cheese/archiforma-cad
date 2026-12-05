@@ -1,8 +1,14 @@
 import React, { useState } from 'react';
-import type { ExteriorFinish, RailingStyle, RoofStyle, SweepProfile, ToolId, UnitSystem } from '../types/model';
+import type { BlockDefinition, ExteriorFinish, RailingStyle, RoofStyle, SweepProfile, ToolId, UnitSystem } from '../types/model';
 import { EXTERIOR_FINISHES } from '../engine/facade';
 import { formatSlope, parseSlopeInput, rise12ToDegrees } from '../engine/roof';
 import { formatLength, parseLengthInput } from '../engine/geometry';
+import {
+  DEFAULT_PARKING_GENERATOR,
+  isSiteParkingTool,
+  siteBlocksForTool,
+  type ParkingLotGeneratorOpts,
+} from '../engine/siteParking';
 
 export interface RoofToolState {
   mode: 'pick' | 'sketch';
@@ -73,7 +79,7 @@ export const ROOF_STYLES: Array<{ id: RoofStyle; label: string }> = [
 
 const FACADE_TOOLS: ToolId[] = ['paint', 'splitface', 'sweep', 'reveal', 'balcony', 'railing', 'skylight', 'dormer', 'curtainwall'];
 
-/** Floating options bar for the roof and facade tools (simple by default, advanced under More…). */
+/** Floating options bar for the roof, facade, parking lot, and landscaping tools. */
 export const ToolOptionsBar: React.FC<{
   activeTool: ToolId;
   roof: RoofToolState;
@@ -83,9 +89,31 @@ export const ToolOptionsBar: React.FC<{
   onFacadeChange: (next: FacadeToolState) => void;
   units: UnitSystem;
   darkMode: boolean;
-}> = ({ activeTool, roof, onRoofChange, onFinishRoof, facade, onFacadeChange, units, darkMode }) => {
+  blocks?: BlockDefinition[];
+  activeInsertBlockId?: string;
+  onSelectInsertBlock?: (blockId: string) => void;
+  onRotateInsertBlock?: () => void;
+  onGenerateParkingLot?: (opts: ParkingLotGeneratorOpts) => void;
+  onGenerateLandscape?: () => void;
+}> = ({
+  activeTool,
+  roof,
+  onRoofChange,
+  onFinishRoof,
+  facade,
+  onFacadeChange,
+  units,
+  darkMode,
+  blocks = [],
+  activeInsertBlockId,
+  onSelectInsertBlock,
+  onRotateInsertBlock,
+  onGenerateParkingLot,
+  onGenerateLandscape,
+}) => {
   const [more, setMore] = useState(false);
-  if (activeTool !== 'roof' && !FACADE_TOOLS.includes(activeTool)) return null;
+  const [parkingOpts, setParkingOpts] = useState<ParkingLotGeneratorOpts>(DEFAULT_PARKING_GENERATOR);
+  if (activeTool !== 'roof' && !FACADE_TOOLS.includes(activeTool) && !isSiteParkingTool(activeTool)) return null;
   const box = `absolute top-2 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl border shadow-lg text-xs max-w-[96%] ${
     darkMode ? 'bg-stone-900/95 border-stone-700 text-stone-100' : 'bg-white/95 border-stone-200 text-stone-800'
   }`;
@@ -108,6 +136,117 @@ export const ToolOptionsBar: React.FC<{
     </label>
   );
   const setF = (patch: Partial<FacadeToolState>) => onFacadeChange({ ...facade, ...patch });
+
+  if (activeTool === 'parkinglot' || activeTool === 'landscape') {
+    const siteBlocks = siteBlocksForTool(blocks, activeTool);
+    const selectedId =
+      siteBlocks.some((b) => b.id === activeInsertBlockId)
+        ? activeInsertBlockId
+        : siteBlocks[0]?.id ?? '';
+    return (
+      <div
+        className={box}
+        role="toolbar"
+        data-testid={activeTool === 'parkinglot' ? 'parking-options-bar' : 'landscape-options-bar'}
+        aria-label={activeTool === 'parkinglot' ? 'Parking Lot tool options' : 'Landscaping tool options'}
+      >
+        <span className={`font-bold ${activeTool === 'parkinglot' ? 'text-sky-600' : 'text-emerald-600'}`}>
+          {activeTool === 'parkinglot' ? 'PARKING LOT (PK)' : 'LANDSCAPING (LS)'}
+        </span>
+        <label className="flex items-center gap-1">
+          <span className="text-stone-500">Component</span>
+          <select
+            aria-label="Site component"
+            data-testid="site-component-select"
+            value={selectedId}
+            onChange={(e) => onSelectInsertBlock?.(e.target.value)}
+            className={`${input} w-52 font-sans`}
+          >
+            {siteBlocks.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={onRotateInsertBlock}
+          className={`px-2 py-0.5 rounded border cursor-pointer font-medium ${
+            darkMode ? 'border-stone-700 hover:bg-stone-800' : 'border-stone-300 hover:bg-stone-100'
+          }`}
+          title="Rotate 90° (or press R / 2-finger twist)"
+        >
+          Rotate 90° (R)
+        </button>
+        {activeTool === 'parkinglot' ? (
+          <>
+            <span className="w-px h-4 bg-stone-300 dark:bg-stone-700" />
+            <label className="flex items-center gap-1">
+              <span className="text-stone-500">Stalls/Row</span>
+              <input
+                type="number"
+                aria-label="Stalls per row"
+                data-testid="parking-stalls-input"
+                min={2}
+                max={20}
+                value={parkingOpts.stallsPerRow}
+                onChange={(e) =>
+                  setParkingOpts((p) => ({
+                    ...p,
+                    stallsPerRow: Math.max(2, Math.min(20, Number(e.target.value) || 6)),
+                  }))
+                }
+                className={`${input} w-14`}
+              />
+            </label>
+            <label className="flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={parkingOpts.doubleLoaded}
+                onChange={(e) => setParkingOpts((p) => ({ ...p, doubleLoaded: e.target.checked }))}
+              />
+              <span>2-Row Bay</span>
+            </label>
+            <label className="flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={parkingOpts.includeAda && parkingOpts.includeEvAndLights}
+                onChange={(e) =>
+                  setParkingOpts((p) => ({
+                    ...p,
+                    includeAda: e.target.checked,
+                    includeEvAndLights: e.target.checked,
+                  }))
+                }
+              />
+              <span>ADA + EV + Lights</span>
+            </label>
+            <button
+              type="button"
+              data-testid="generate-parking-lot-btn"
+              onClick={() => onGenerateParkingLot?.(parkingOpts)}
+              className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-semibold cursor-pointer"
+            >
+              Place Full Parking Lot ✦
+            </button>
+          </>
+        ) : (
+          <>
+            <span className="w-px h-4 bg-stone-300 dark:bg-stone-700" />
+            <button
+              type="button"
+              data-testid="generate-landscape-btn"
+              onClick={() => onGenerateLandscape?.()}
+              className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
+            >
+              Auto-Landscape Site ✦
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
 
   if (activeTool === 'roof') {
     return (

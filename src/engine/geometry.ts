@@ -572,7 +572,8 @@ export function getEntitySegments(entity: ArchEntity): Segment[] {
       }
       return segs;
     }
-    case 'railing': {
+    case 'railing':
+    case 'meprun': {
       const segs: Segment[] = [];
       for (let i = 0; i + 1 < entity.path.length; i++) segs.push({ a: entity.path[i], b: entity.path[i + 1], entityId: entity.id });
       return segs;
@@ -2390,6 +2391,7 @@ export function getEntityGrips(
     case 'dormer':
       return [{ entityId: entity.id, gripIndex: 'position', point: entity.position, kind: 'center' }];
     case 'railing':
+    case 'meprun':
       return entity.path.map((pt, idx) => ({ entityId: entity.id, gripIndex: `vertex-${idx}`, point: pt, kind: 'endpoint' as const }));
     case 'stair':
       return getStairGrips(entity);
@@ -2586,6 +2588,7 @@ export function applyGripMove(
     case 'dormer':
       return gripIndex === 'position' ? { ...entity, position: newPoint } : entity;
     case 'railing':
+    case 'meprun':
       if (gripIndex.startsWith('vertex-')) {
         const idx = parseInt(gripIndex.replace('vertex-', ''), 10);
         return { ...entity, path: entity.path.map((p, i) => (i === idx ? newPoint : p)) };
@@ -2634,6 +2637,7 @@ export function moveEntity(entity: ArchEntity, delta: Point): ArchEntity {
     case 'dormer':
       return { ...entity, position: add(entity.position, delta) };
     case 'railing':
+    case 'meprun':
       return { ...entity, path: entity.path.map((p) => add(p, delta)) };
     case 'stair':
       return moveStairEntity(entity, delta);
@@ -2731,6 +2735,7 @@ export function rotateEntity(
     case 'dormer':
       return { ...entity, position: rotatePoint(entity.position, center, angleDeg) };
     case 'railing':
+    case 'meprun':
       return { ...entity, path: entity.path.map((p) => rotatePoint(p, center, angleDeg)) };
     case 'stair':
       return rotateStairEntity(entity, center, angleDeg, rotatePoint);
@@ -3587,7 +3592,8 @@ export function explodeEntity(
       }
       return lines;
     }
-    case 'railing': {
+    case 'railing':
+    case 'meprun': {
       const lines: LineEntity[] = [];
       for (let i = 0; i < entity.path.length - 1; i++) {
         lines.push({
@@ -4058,6 +4064,7 @@ export function getEntityBoundingBox(
     case 'dormer':
       return fromPts([add(entity.position, { x: -entity.width, y: -entity.width }), add(entity.position, { x: entity.width, y: entity.width })]);
     case 'railing':
+    case 'meprun':
       return fromPts(entity.path);
     case 'balcony':
     case 'sweep': {
@@ -5197,6 +5204,11 @@ export function createDefaultLayers(): Layer[] {
     { id: 'S-SLAB', name: 'S-SLAB', color: '#57534e', visible: true, locked: false },
     { id: 'S-REBAR', name: 'S-REBAR', color: '#b91c1c', visible: true, locked: false },
     { id: 'S-ANLY', name: 'S-ANLY', color: '#7e22ce', visible: true, locked: false },
+    { id: 'P-PIPE', name: 'P-PIPE', color: '#0284c7', visible: true, locked: false },
+    { id: 'E-POWR', name: 'E-POWR', color: '#d97706', visible: true, locked: false },
+    { id: 'M-HVAC', name: 'M-HVAC', color: '#2563eb', visible: true, locked: false },
+    { id: 'L-SITE-PARK', name: 'L-SITE-PARK', color: '#475569', visible: true, locked: false },
+    { id: 'L-PLNT', name: 'L-PLNT', color: '#15803d', visible: true, locked: false },
     { id: 'A-CAMR', name: 'A-CAMR', color: '#2563eb', visible: true, locked: false },
   ];
 }
@@ -5320,6 +5332,8 @@ export function createSampleProject(): ArchModel {
       thickness: 6,
       height: 108,
       baseOffset: 0,
+      topLevelId: 'level-2',
+      topOffset: 0,
       justification: 'center',
     },
     {
@@ -5333,6 +5347,8 @@ export function createSampleProject(): ArchModel {
       thickness: 6,
       height: 108,
       baseOffset: 0,
+      topLevelId: 'level-2',
+      topOffset: 0,
       justification: 'center',
     },
     {
@@ -5346,6 +5362,8 @@ export function createSampleProject(): ArchModel {
       thickness: 6,
       height: 108,
       baseOffset: 0,
+      topLevelId: 'level-2',
+      topOffset: 0,
       justification: 'center',
     },
     {
@@ -5359,6 +5377,8 @@ export function createSampleProject(): ArchModel {
       thickness: 6,
       height: 108,
       baseOffset: 0,
+      topLevelId: 'level-2',
+      topOffset: 0,
       justification: 'center',
     },
     {
@@ -5372,6 +5392,8 @@ export function createSampleProject(): ArchModel {
       thickness: 6,
       height: 108,
       baseOffset: 0,
+      topLevelId: 'level-2',
+      topOffset: 0,
       justification: 'center',
     },
     {
@@ -5385,6 +5407,8 @@ export function createSampleProject(): ArchModel {
       thickness: 6,
       height: 108,
       baseOffset: 0,
+      topLevelId: 'level-2',
+      topOffset: 0,
       justification: 'center',
     },
     {
@@ -5398,6 +5422,8 @@ export function createSampleProject(): ArchModel {
       thickness: 6,
       height: 108,
       baseOffset: 0,
+      topLevelId: 'level-2',
+      topOffset: 0,
       justification: 'center',
     },
   ];

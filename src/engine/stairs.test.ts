@@ -13,6 +13,9 @@ import {
   computeStairHeadroomAndOpening,
   syncStairFloorOpenings,
   applyStairGripMove,
+  ensureStairRunsAndLandings,
+  isLandingPolygonMalformed,
+  computeStairRailingPaths,
   STAIR_TEMPLATES,
 } from './stairs';
 import { createHistoryState, pushHistory, undoHistory, redoHistory } from './history';
@@ -421,4 +424,166 @@ test('6. Undo / Redo works across Stair creation, Landing split rebalancing, Gri
   const sAfterRedo2 = history.present.entities.find((e: ArchEntity) => e.id === 'stair-u-1') as StairEntity;
   assert.equal(sAfterRedo2.runs![0].numRisers, 6);
   assert.equal(sAfterRedo2.runs![1].numRisers, 10);
+});
+
+test('7. L-stair, U-stair, 3-run, and straight landings have non-self-intersecting polygons and auto-repair legacy bowties', () => {
+  const shapes = [
+    'straight-landing',
+    'l-left',
+    'l-right',
+    'u-switchback',
+    'u-3run',
+    'winder-l',
+    'winder-u',
+  ] as const;
+
+  for (const shape of shapes) {
+    const stair = createStairFromTemplate({
+      shape,
+      origin: { x: 0, y: 0 },
+      baseLevelId: 'level-1',
+      topLevelId: 'level-2',
+      baseElevation: 0,
+      topElevation: 120,
+      desiredRisers: 16,
+      width: 42,
+      treadDepth: 10,
+      landingDepth: 54,
+      landingWidth: 54,
+      cornerRadius: shape === 'l-left' || shape === 'u-switchback' ? 8 : 0,
+    });
+    assert.ok(stair.landings && stair.landings.length >= 1, `${shape} has landing(s)`);
+    for (const l of stair.landings!) {
+      assert.equal(
+        isLandingPolygonMalformed(l.polygon),
+        false,
+        `${shape} landing ${l.id} polygon must not be self-intersecting`
+      );
+    }
+  }
+
+  // Simulate a legacy persisted L-left stair whose landing.polygon had swapped Run 2 entry vertices (bowtie)
+  const freshL = createStairFromTemplate({
+    shape: 'l-left',
+    origin: { x: 0, y: 0 },
+    baseLevelId: 'level-1',
+    topLevelId: 'level-2',
+    baseElevation: 0,
+    topElevation: 120,
+    desiredRisers: 16,
+    width: 42,
+    treadDepth: 10,
+  });
+  const e1 = getRunEdgeGeometry(freshL.runs![0]);
+  const e2 = getRunEdgeGeometry(freshL.runs![1]);
+  const legacyBowtiePoly: Point[] = [
+    e1.exitLeft,
+    e1.exitRight,
+    { x: e1.exitRight.x + 42, y: e1.exitRight.y },
+    e2.entryLeft,
+    e2.entryRight,
+  ];
+  assert.equal(isLandingPolygonMalformed(legacyBowtiePoly), true, 'Detects legacy bowtie landing');
+
+  const legacyStair: StairEntity = {
+    ...freshL,
+    landings: [{ ...freshL.landings![0], polygon: legacyBowtiePoly }],
+  };
+  const repaired = ensureStairRunsAndLandings(legacyStair, levels);
+  assert.equal(
+    isLandingPolygonMalformed(repaired.landings[0].polygon),
+    false,
+    'ensureStairRunsAndLandings automatically repairs legacy bowtie landing polygon'
+  );
+});
+
+test('8. Stair railings follow the stair and landing perimeter without crossing any landing diagonally', () => {
+  const assertNoDiagonalAcrossLanding = (
+    shape: 'l-left' | 'l-right' | 'u-switchback' | 'u-3run' | 'straight-landing' | 'winder-l',
+    extraOpts?: { landingDepth?: number; landingWidth?: number }
+  ) => {
+    const stair = createStairFromTemplate({
+      shape,
+      origin: { x: 0, y: 0 },
+      direction: { x: 1, y: 0 },
+      baseLevelId: 'level-1',
+      topLevelId: 'level-2',
+      baseElevation: 0,
+      topElevation: 120,
+      desiredRisers: 16,
+      width: 42,
+      treadDepth: 10,
+      wellGap: 6,
+      railingSide: 'both',
+      ...extraOpts,
+    });
+    const paths = computeStairRailingPaths(stair, levels, 1.5);
+    assert.equal(paths.length, 2, `${shape} produces left and right railing paths`);
+
+    for (const rp of paths) {
+      assert.ok(rp.points.length >= 4, `${shape} ${rp.side} railing has continuous vertices`);
+      for (let i = 0; i + 1 < rp.points.length; i++) {
+        const a = rp.points[i];
+        const b = rp.points[i + 1];
+        const dx = Math.abs(b.x - a.x);
+        const dy = Math.abs(b.y - a.y);
+        // For axis-aligned orthogonal stairs (dir = +X, turns = 0/90/180°), every railing segment
+        // MUST be axis-aligned (either horizontal or vertical) — never a diagonal!
+        assert.ok(
+          dx < 0.25 || dy < 0.25,
+          `${shape} ${rp.side} segment ${i} (${a.x.toFixed(1)},${a.y.toFixed(1)})->(${b.x.toFixed(1)},${b.y.toFixed(1)}) must follow orthogonal stair layout, not cross diagonally`
+        );
+      }
+    }
+
+    // Verify outer corner of L-stairs is explicitly visited by the outer railing
+    if (shape === 'l-left') {
+      const outer = paths.find((p) => p.side === 'right')!;
+      const run1 = stair.runs![0];
+      const expectedCornerX = run1.end.x + stair.landings![0].depth - 1.5;
+      const expectedCornerY = run1.end.y + stair.width / 2 - 1.5;
+      assert.ok(
+        outer.points.some(
+          (p) => Math.hypot(p.x - expectedCornerX, p.y - expectedCornerY) < 0.5
+        ),
+        'l-left outer railing traces exact outer 90° corner of landing'
+      );
+    }
+    if (shape === 'l-right') {
+      const outer = paths.find((p) => p.side === 'left')!;
+      const run1 = stair.runs![0];
+      const expectedCornerX = run1.end.x + stair.landings![0].depth - 1.5;
+      const expectedCornerY = run1.end.y - stair.width / 2 + 1.5;
+      assert.ok(
+        outer.points.some(
+          (p) => Math.hypot(p.x - expectedCornerX, p.y - expectedCornerY) < 0.5
+        ),
+        'l-right outer railing traces exact outer 90° corner of landing'
+      );
+    }
+  };
+
+  assertNoDiagonalAcrossLanding('l-left');
+  assertNoDiagonalAcrossLanding('l-left', { landingDepth: 60 });
+  assertNoDiagonalAcrossLanding('l-right');
+  assertNoDiagonalAcrossLanding('l-right', { landingDepth: 60 });
+  assertNoDiagonalAcrossLanding('u-switchback');
+  assertNoDiagonalAcrossLanding('u-3run');
+  assertNoDiagonalAcrossLanding('straight-landing');
+  assertNoDiagonalAcrossLanding('straight-landing', { landingWidth: 56 });
+  assertNoDiagonalAcrossLanding('winder-l');
+
+  // Verify railingSide option filters sides properly
+  const leftOnly = createStairFromTemplate({
+    shape: 'l-left',
+    origin: { x: 0, y: 0 },
+    baseLevelId: 'level-1',
+    topLevelId: 'level-2',
+    baseElevation: 0,
+    topElevation: 120,
+    railingSide: 'left',
+  });
+  const leftPaths = computeStairRailingPaths(leftOnly, levels);
+  assert.equal(leftPaths.length, 1);
+  assert.equal(leftPaths[0].side, 'left');
 });

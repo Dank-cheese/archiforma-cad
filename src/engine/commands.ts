@@ -209,6 +209,20 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     run: (ctx) => ctx.activateTool('walljoin'),
   },
   {
+    id: 'wallsection',
+    name: 'Detailed Wall Section',
+    primaryAlias: 'WSEC',
+    aliases: ['WSEC', 'WALLSECTION', 'WALLDETAIL'],
+    category: 'Build (BIM)',
+    description: 'Generates an interactive architectural & structural Detailed Wall Section from foundation footing to roof eave or top of parapet.',
+    howToUse: [
+      'Type WSEC or WALLSECTION and press Enter, or click Wall Detail in the Build, Structure, or Views ribbon tab.',
+      'Inspect compound wall layers, batt insulation, foundation footing & rebar, 2nd floor slab, and top of parapet or roof eave.',
+      'Click "+ 2nd Floor Slab" or "Connect Roof to Top of Parapet" directly in the Wall Section toolbar.',
+    ],
+    run: (ctx) => ctx.activateTool('wallsection'),
+  },
+  {
     id: 'camera',
     name: 'Camera',
     primaryAlias: 'CAM',
@@ -464,6 +478,86 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     description: 'A railing along a picked path: top rail with balusters or glass panels.',
     howToUse: ['Type RAIL and choose Balusters or Glass panels.', 'Click the path points, then press Enter.'],
     run: (ctx) => ctx.activateTool('railing'),
+  },
+  {
+    id: 'pipe',
+    name: 'Plumbing Pipe',
+    primaryAlias: 'PI',
+    aliases: ['PI', 'PIPE', 'PLUMBPIPE'],
+    category: 'Structure',
+    description: 'Draw cold water, hot water, sanitary drain, or gas piping runs in 2D & 3D.',
+    howToUse: ['Type PI, choose system type and diameter in the options bar.', 'Click pipe route vertices, then press Enter to finish.'],
+    run: (ctx) => ctx.activateTool('pipe'),
+  },
+  {
+    id: 'plumbingfixture',
+    name: 'Plumbing Equipment',
+    primaryAlias: 'PFX',
+    aliases: ['PFX', 'PLUMB', 'PLUMBING'],
+    category: 'Structure',
+    description: 'Place water heaters, plumbing manifolds, floor drains, and plumbing fixtures.',
+    howToUse: ['Type PFX, select equipment in the options bar, press R to rotate, and click to place.'],
+    run: (ctx) => ctx.activateTool('plumbingfixture'),
+  },
+  {
+    id: 'conduit',
+    name: 'Electrical Conduit / Wire',
+    primaryAlias: 'EW',
+    aliases: ['EW', 'CONDUIT', 'WIRE', 'CIRCUIT'],
+    category: 'Structure',
+    description: 'Route power, lighting, or low-voltage data conduit runs in 2D & 3D.',
+    howToUse: ['Type EW, choose circuit system in the options bar.', 'Click route points, then press Enter to finish.'],
+    run: (ctx) => ctx.activateTool('conduit'),
+  },
+  {
+    id: 'electricaldevice',
+    name: 'Electrical Device / Panel',
+    primaryAlias: 'ELP',
+    aliases: ['ELP', 'ELEC', 'PANEL', 'OUTLET'],
+    category: 'Structure',
+    description: 'Place 200A main electrical panels, duplex outlets, wall switches, and recessed LED lights.',
+    howToUse: ['Type ELP, select device in the options bar, press R to rotate, and click to place.'],
+    run: (ctx) => ctx.activateTool('electricaldevice'),
+  },
+  {
+    id: 'duct',
+    name: 'HVAC Ductwork',
+    primaryAlias: 'DT',
+    aliases: ['DT', 'DUCT', 'HVACDUCT'],
+    category: 'Structure',
+    description: 'Draw rectangular or round HVAC supply, return, and exhaust ductwork in 2D & 3D.',
+    howToUse: ['Type DT, pick supply/return/exhaust and duct dimensions in the options bar.', 'Click duct path vertices, then press Enter to finish.'],
+    run: (ctx) => ctx.activateTool('duct'),
+  },
+  {
+    id: 'hvacunit',
+    name: 'HVAC Equipment / Diffuser',
+    primaryAlias: 'HVU',
+    aliases: ['HVU', 'HVAC', 'DIFFUSER', 'AHU'],
+    category: 'Structure',
+    description: 'Place air handlers, outdoor condensers, ceiling supply diffusers, return grilles, and thermostats.',
+    howToUse: ['Type HVU, pick HVAC equipment in the options bar, press R to rotate, and click to place.'],
+    run: (ctx) => ctx.activateTool('hvacunit'),
+  },
+  {
+    id: 'parkinglot',
+    name: 'Parking Lot & Stalls',
+    primaryAlias: 'PK',
+    aliases: ['PK', 'PARKING', 'PARKINGLOT', 'STALL'],
+    category: 'Build (BIM)',
+    description: 'Place 9×18 parking stalls, ADA accessible spaces, multi-space bays, drive aisles, EV chargers, islands, light poles, or generate a complete parking lot.',
+    howToUse: ['Type PK, pick a parking component or configure the multi-stall generator in the options bar.', 'Click in plan to place (press R to rotate 90°), or click "Place Full Parking Lot".'],
+    run: (ctx) => ctx.activateTool('parkinglot'),
+  },
+  {
+    id: 'landscape',
+    name: 'Landscaping & Hardscape',
+    primaryAlias: 'LS',
+    aliases: ['LS', 'LANDSCAPE', 'PLANTING', 'TREES'],
+    category: 'Build (BIM)',
+    description: 'Place shade trees, ornamental maples, boxwood hedges, flower beds, paver walkways, lawn turf, pergolas, or auto-landscape the building perimeter.',
+    howToUse: ['Type LS, pick a landscaping component in the options bar, press R to rotate 90°, and click in plan to place, or click "Auto-Landscape Site".'],
+    run: (ctx) => ctx.activateTool('landscape'),
   },
   {
     id: 'elevations',
@@ -1951,5 +2045,29 @@ export function getToolStepHint(
       return step === 0
         ? 'GRID (GR): Click start point of structural grid line'
         : 'GRID (GR): Click end point of grid line (bubble label A, B, C / 1, 2, 3 assigned automatically)';
+    case 'pipe':
+      return step === 0
+        ? 'PIPE (PI): Click start point of plumbing pipe run (choose system & diameter in options bar)'
+        : 'PIPE (PI): Click next pipe point, or press Enter to finish run';
+    case 'plumbingfixture':
+      return 'PLUMBING EQUIPMENT (PFX): Click to place equipment (press R to rotate 90°, choose item in options bar)';
+    case 'conduit':
+      return step === 0
+        ? 'CONDUIT (EW): Click start point of electrical conduit/wire run'
+        : 'CONDUIT (EW): Click next route point, or press Enter to finish run';
+    case 'electricaldevice':
+      return 'ELECTRICAL DEVICE (ELP): Click to place panel, outlet, switch, or light (press R to rotate 90°)';
+    case 'duct':
+      return step === 0
+        ? 'HVAC DUCT (DT): Click start point of supply/return/exhaust duct run'
+        : 'HVAC DUCT (DT): Click next duct elbow point, or press Enter to finish run';
+    case 'hvacunit':
+      return 'HVAC EQUIPMENT (HVU): Click to place air handler, condenser, diffuser, grille, or thermostat (press R to rotate 90°)';
+    case 'parkinglot':
+      return 'PARKING LOT (PK): Click to place parking stall, bay, ADA space, EV charger, or click "Place Full Parking Lot" in the options bar (press R to rotate 90°)';
+    case 'landscape':
+      return 'LANDSCAPING (LS): Click to place trees, hedges, flower beds, walkways, or click "Auto-Landscape Site" in the options bar (press R to rotate 90°)';
+    case 'wallsection':
+      return 'WALL SECTION (WSEC): Inspecting architectural & structural wall assembly from foundation footing to top of parapet / roof eave';
   }
 }

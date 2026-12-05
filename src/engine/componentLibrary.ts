@@ -212,6 +212,388 @@ const SPECS: Spec[] = [
     libKind: 'boulder', name: 'Boulder', category: 'Stairs, Porches & Site', w: 48, d: 40, h: 30, color: '#8d8a84', tags: ['boulder', 'rock', 'stone', 'landscape'],
     symbol: (w, d) => [poly([[-W2(w), 0], [-W2(w) * 0.6, -W2(d)], [W2(w) * 0.3, -W2(d) * 0.9], [W2(w), -W2(d) * 0.1], [W2(w) * 0.7, W2(d)], [-W2(w) * 0.5, W2(d) * 0.85]])],
   },
+
+  // ------------------------------------------------------------------ PLUMBING MEP EQUIPMENT
+  {
+    libKind: 'mep-water-heater', name: 'Water Heater (50 Gal)', category: 'Plumbing', w: 22, d: 22, h: 60, color: '#0284c7', tags: ['plumbing', 'water heater', 'boiler', 'hot water', 'tank', 'mep'],
+    symbol: (w) => [circle(0, 0, W2(w)), circle(0, 0, W2(w) * 0.72), line(-W2(w) * 0.5, 0, W2(w) * 0.5, 0), line(0, -W2(w) * 0.5, 0, W2(w) * 0.5), circle(-4, -4, 1.8), circle(4, -4, 1.8)],
+  },
+  {
+    libKind: 'mep-manifold', name: 'Plumbing Manifold / Shutoff', category: 'Plumbing', w: 20, d: 8, h: 28, color: '#0369a1', mount: 'wall-high', tags: ['plumbing', 'manifold', 'pex', 'valve', 'shutoff', 'mep'],
+    symbol: (w, d) => [rect(-W2(w), -W2(d), W2(w), W2(d)), line(-W2(w) + 2, -1.5, W2(w) - 2, -1.5), line(-W2(w) + 2, 1.5, W2(w) - 2, 1.5), ...Array.from({ length: 4 }, (_, i) => circle(-W2(w) + 4 + i * 4, 0, 1.2))],
+  },
+  {
+    libKind: 'mep-floor-drain', name: 'Floor Drain', category: 'Plumbing', w: 10, d: 10, h: 2, color: '#16a34a', tags: ['plumbing', 'drain', 'floor drain', 'sanitary', 'mep'],
+    symbol: (w) => [circle(0, 0, W2(w)), circle(0, 0, W2(w) * 0.6), line(-W2(w) * 0.65, -W2(w) * 0.65, W2(w) * 0.65, W2(w) * 0.65), line(W2(w) * 0.65, -W2(w) * 0.65, -W2(w) * 0.65, W2(w) * 0.65)],
+  },
+
+  // ------------------------------------------------------------------ ELECTRICAL DEVICES
+  {
+    libKind: 'mep-elec-panel', name: '200A Main Electrical Panel', category: 'Electrical', w: 20, d: 6, h: 36, color: '#d97706', mount: 'wall-high', tags: ['electrical', 'panel', 'breaker', 'distribution', '200a', 'mep'],
+    symbol: (w, d) => [rect(-W2(w), -W2(d), W2(w), W2(d)), line(-W2(w), -W2(d), W2(w), W2(d)), line(-W2(w), 0, W2(w), 0)],
+  },
+  {
+    libKind: 'mep-outlet', name: 'Duplex Power Outlet', category: 'Electrical', w: 8, d: 6, h: 5, color: '#f59e0b', tags: ['electrical', 'outlet', 'receptacle', 'power', 'duplex', 'mep'],
+    symbol: () => [circle(0, 0, 3.2), line(-4.2, -1.2, 4.2, -1.2), line(-4.2, 1.2, 4.2, 1.2)],
+  },
+  {
+    libKind: 'mep-switch', name: 'Wall Light Switch', category: 'Electrical', w: 8, d: 6, h: 5, color: '#a855f7', mount: 'wall-high', tags: ['electrical', 'switch', 'lighting', 'dimmer', 'mep'],
+    symbol: () => [circle(0, 0, 2.5), line(-2, 2.5, 4, -3.5), line(1.5, -3.5, 4, -3.5)],
+  },
+  {
+    libKind: 'mep-recessed-light', name: 'Recessed Ceiling LED Can', category: 'Electrical', w: 10, d: 10, h: 4, color: '#eab308', mount: 'ceiling', tags: ['electrical', 'light', 'recessed', 'led', 'ceiling', 'fixture', 'mep'],
+    symbol: (w) => [circle(0, 0, W2(w)), circle(0, 0, W2(w) * 0.55), line(-W2(w), 0, W2(w), 0), line(0, -W2(w), 0, W2(w))],
+  },
+
+  // ------------------------------------------------------------------ HVAC EQUIPMENT & DIFFUSERS
+  {
+    libKind: 'mep-air-handler', name: 'HVAC Air Handler / Furnace', category: 'HVAC', w: 28, d: 30, h: 66, color: '#2563eb', tags: ['hvac', 'furnace', 'air handler', 'ahu', 'mechanical', 'mep'],
+    symbol: (w, d) => [rect(-W2(w), -W2(d), W2(w), W2(d)), line(-W2(w), -W2(d), W2(w), W2(d)), line(W2(w), -W2(d), -W2(w), W2(d)), circle(0, 0, Math.min(W2(w), W2(d)) * 0.55)],
+  },
+  {
+    libKind: 'mep-condenser', name: 'Outdoor HVAC Condenser', category: 'HVAC', w: 34, d: 34, h: 36, color: '#475569', tags: ['hvac', 'condenser', 'ac', 'heat pump', 'outdoor', 'mechanical', 'mep'],
+    symbol: (w, d) => [rect(-W2(w), -W2(d), W2(w), W2(d)), circle(0, 0, W2(w) * 0.78), circle(0, 0, 3.5), line(-W2(w) * 0.65, 0, W2(w) * 0.65, 0), line(0, -W2(d) * 0.65, 0, W2(d) * 0.65)],
+  },
+  {
+    libKind: 'mep-supply-diffuser', name: 'Ceiling Supply Diffuser', category: 'HVAC', w: 16, d: 16, h: 4, color: '#3b82f6', mount: 'ceiling', tags: ['hvac', 'diffuser', 'supply', 'register', 'vent', 'ceiling', 'mep'],
+    symbol: (w, d) => [rect(-W2(w), -W2(d), W2(w), W2(d)), rect(-W2(w) * 0.55, -W2(d) * 0.55, W2(w) * 0.55, W2(d) * 0.55), line(-W2(w), -W2(d), W2(w), W2(d)), line(W2(w), -W2(d), -W2(w), W2(d))],
+  },
+  {
+    libKind: 'mep-return-grille', name: 'Return Air Grille', category: 'HVAC', w: 20, d: 14, h: 4, color: '#ea580c', mount: 'ceiling', tags: ['hvac', 'return', 'grille', 'intake', 'vent', 'mep'],
+    symbol: (w, d) => [rect(-W2(w), -W2(d), W2(w), W2(d)), line(-W2(w), -W2(d), W2(w), W2(d)), ...Array.from({ length: 4 }, (_, i) => line(-W2(w) + 2, -W2(d) + 2.5 + i * 3, W2(w) - 2, -W2(d) + 2.5 + i * 3))],
+  },
+  {
+    libKind: 'mep-thermostat', name: 'Smart Thermostat', category: 'HVAC', w: 6, d: 4, h: 6, color: '#0ea5e9', mount: 'wall-high', tags: ['hvac', 'thermostat', 'control', 'sensor', 'mep'],
+    symbol: () => [circle(0, 0, 3), circle(0, 0, 1.5)],
+  },
+
+  // ------------------------------------------------------------------ PARKING LOTS & PAVING
+  {
+    libKind: 'parking-stall-9x18',
+    name: "Parking Stall (9' × 18' Standard)",
+    category: 'Parking & Landscaping',
+    w: 108,
+    d: 216,
+    h: 6,
+    color: '#334155',
+    tags: ['parking', 'stall', 'space', 'asphalt', 'lot', 'paving', 'car'],
+    symbol: (w, d) => [
+      rect(-W2(w), -W2(d), W2(w), W2(d)),
+      line(-W2(w) + 3, -W2(d) + 3, -W2(w) + 3, W2(d) - 3),
+      line(W2(w) - 3, -W2(d) + 3, W2(w) - 3, W2(d) - 3),
+      line(-W2(w) + 3, -W2(d) + 3, W2(w) - 3, -W2(d) + 3),
+      rect(-W2(w) + 18, -W2(d) + 22, W2(w) - 18, -W2(d) + 28),
+    ],
+  },
+  {
+    libKind: 'parking-ada-12x18',
+    name: "ADA Accessible Parking Stall + 5' Access Aisle",
+    category: 'Parking & Landscaping',
+    w: 168,
+    d: 216,
+    h: 72,
+    color: '#1d4ed8',
+    tags: ['parking', 'ada', 'accessible', 'handicap', 'stall', 'lot', 'aisle'],
+    symbol: (w, d) => {
+      const stallRight = -W2(w) + 108;
+      const hatchLines: E[] = [];
+      for (let y = -W2(d) + 18; y <= W2(d) - 18; y += 24) {
+        hatchLines.push(line(stallRight, y, W2(w), y - 14));
+      }
+      return [
+        rect(-W2(w), -W2(d), W2(w), W2(d)),
+        line(stallRight, -W2(d), stallRight, W2(d)),
+        rect(-W2(w) + 18, -W2(d) + 22, stallRight - 18, -W2(d) + 28),
+        circle(-W2(w) + 54, -W2(d) - 10, 4),
+        circle(-W2(w) + 54, 12, 16),
+        arc(-W2(w) + 54, 12, 10, 45, 270),
+        line(-W2(w) + 54, 2, -W2(w) + 54, 14),
+        line(-W2(w) + 54, 14, -W2(w) + 64, 14),
+        ...hatchLines,
+      ];
+    },
+  },
+  {
+    libKind: 'parking-row-4',
+    name: "4-Space Parking Row (36' × 18')",
+    category: 'Parking & Landscaping',
+    w: 432,
+    d: 216,
+    h: 6,
+    color: '#334155',
+    tags: ['parking', 'row', 'bay', 'stalls', 'lot', 'asphalt', '4'],
+    symbol: (w, d) => {
+      const sw = w / 4;
+      const out: E[] = [rect(-W2(w), -W2(d), W2(w), W2(d))];
+      for (let i = 1; i < 4; i++) {
+        const x = -W2(w) + i * sw;
+        out.push(line(x, -W2(d), x, W2(d)));
+      }
+      for (let i = 0; i < 4; i++) {
+        const cx = -W2(w) + (i + 0.5) * sw;
+        out.push(rect(cx - 32, -W2(d) + 22, cx + 32, -W2(d) + 28));
+      }
+      return out;
+    },
+  },
+  {
+    libKind: 'parking-double-8',
+    name: "8-Space Double-Loaded Parking Bay (36' × 36')",
+    category: 'Parking & Landscaping',
+    w: 432,
+    d: 432,
+    h: 6,
+    color: '#334155',
+    tags: ['parking', 'double', 'bay', 'lot', 'stalls', 'asphalt', '8'],
+    symbol: (w, d) => {
+      const sw = w / 4;
+      const out: E[] = [
+        rect(-W2(w), -W2(d), W2(w), W2(d)),
+        line(-W2(w), 0, W2(w), 0),
+      ];
+      for (let i = 1; i < 4; i++) {
+        const x = -W2(w) + i * sw;
+        out.push(line(x, -W2(d), x, W2(d)));
+      }
+      for (let i = 0; i < 4; i++) {
+        const cx = -W2(w) + (i + 0.5) * sw;
+        out.push(rect(cx - 32, -28, cx + 32, -22));
+        out.push(rect(cx - 32, 22, cx + 32, 28));
+      }
+      return out;
+    },
+  },
+  {
+    libKind: 'asphalt-drive',
+    name: "Asphalt Drive Aisle / Driveway Pad (24' × 20')",
+    category: 'Parking & Landscaping',
+    w: 288,
+    d: 240,
+    h: 4,
+    color: '#1e293b',
+    tags: ['parking', 'asphalt', 'driveway', 'aisle', 'road', 'paving', 'lot'],
+    symbol: (w, d) => [
+      rect(-W2(w), -W2(d), W2(w), W2(d)),
+      line(-W2(w) + 24, 0, W2(w) - 24, 0),
+      line(-36, -42, 36, -42),
+      line(24, -50, 36, -42),
+      line(24, -34, 36, -42),
+      line(36, 42, -36, 42),
+      line(-24, 34, -36, 42),
+      line(-24, 50, -36, 42),
+    ],
+  },
+  {
+    libKind: 'parking-island',
+    name: "Curbed Parking Landscape Island (9' × 18')",
+    category: 'Parking & Landscaping',
+    w: 108,
+    d: 216,
+    h: 144,
+    color: '#15803d',
+    tags: ['parking', 'island', 'curb', 'median', 'tree', 'landscape', 'lot'],
+    symbol: (w, d) => [
+      rect(-W2(w), -W2(d), W2(w), W2(d)),
+      rect(-W2(w) + 6, -W2(d) + 6, W2(w) - 6, W2(d) - 6),
+      circle(0, 0, 34),
+      circle(0, 0, 4),
+      circle(0, -W2(d) + 38, 16),
+      circle(0, W2(d) - 38, 16),
+    ],
+  },
+  {
+    libKind: 'parking-ev-station',
+    name: 'EV Dual Charging Station & Bollards',
+    category: 'Parking & Landscaping',
+    w: 72,
+    d: 36,
+    h: 64,
+    color: '#059669',
+    tags: ['parking', 'ev', 'charger', 'electric vehicle', 'station', 'bollard'],
+    symbol: (w, d) => [
+      rect(-W2(w), -W2(d), W2(w), W2(d)),
+      rect(-14, -8, 14, 8),
+      circle(-W2(w) + 10, W2(d) - 8, 4),
+      circle(W2(w) - 10, W2(d) - 8, 4),
+      line(-6, 0, 2, -5),
+      line(2, -5, -2, 0),
+      line(-2, 0, 6, 5),
+    ],
+  },
+  {
+    libKind: 'site-light-pole',
+    name: "Parking Lot LED Light Pole (20' Tall)",
+    category: 'Parking & Landscaping',
+    w: 36,
+    d: 36,
+    h: 240,
+    color: '#475569',
+    tags: ['parking', 'light', 'pole', 'led', 'site lighting', 'lamp'],
+    symbol: (w) => [
+      circle(0, 0, 10),
+      circle(0, 0, 4),
+      rect(-W2(w), -5, -6, 5),
+      rect(6, -5, W2(w), 5),
+      line(-6, 0, 6, 0),
+    ],
+  },
+  {
+    libKind: 'car-sedan',
+    name: 'Parked Passenger Vehicle (Sedan)',
+    category: 'Parking & Landscaping',
+    w: 76,
+    d: 184,
+    h: 58,
+    color: '#2563eb',
+    tags: ['parking', 'car', 'vehicle', 'sedan', 'auto', 'automobile'],
+    symbol: (w, d) => [
+      poly([
+        [-W2(w) + 6, -W2(d)],
+        [W2(w) - 6, -W2(d)],
+        [W2(w), -W2(d) + 22],
+        [W2(w), W2(d) - 18],
+        [W2(w) - 6, W2(d)],
+        [-W2(w) + 6, W2(d)],
+        [-W2(w), W2(d) - 18],
+        [-W2(w), -W2(d) + 22],
+      ]),
+      rect(-W2(w) + 9, -W2(d) + 42, W2(w) - 9, W2(d) - 36),
+      line(-W2(w) + 9, -W2(d) + 66, W2(w) - 9, -W2(d) + 66),
+      line(-W2(w) + 9, W2(d) - 54, W2(w) - 9, W2(d) - 54),
+    ],
+  },
+
+  // ------------------------------------------------------------------ LANDSCAPING & HARDSCAPE
+  {
+    libKind: 'tree-oak',
+    name: 'Oak Shade Tree (Deciduous)',
+    category: 'Parking & Landscaping',
+    w: 180,
+    d: 180,
+    h: 320,
+    color: '#166534',
+    tags: ['landscape', 'landscaping', 'tree', 'oak', 'shade', 'deciduous', 'planting'],
+    symbol: (w) => [
+      circle(0, 0, W2(w)),
+      circle(0, 0, W2(w) * 0.72),
+      circle(0, 0, 7),
+      ...Array.from({ length: 8 }, (_, i) =>
+        line(
+          0,
+          0,
+          W2(w) * 0.85 * Math.cos((i * Math.PI) / 4),
+          W2(w) * 0.85 * Math.sin((i * Math.PI) / 4)
+        )
+      ),
+    ],
+  },
+  {
+    libKind: 'tree-maple',
+    name: 'Ornamental Red Maple Tree',
+    category: 'Parking & Landscaping',
+    w: 144,
+    d: 144,
+    h: 260,
+    color: '#b91c1c',
+    tags: ['landscape', 'landscaping', 'tree', 'maple', 'ornamental', 'autumn', 'planting'],
+    symbol: (w) => [
+      circle(0, 0, W2(w)),
+      circle(0, 0, W2(w) * 0.65),
+      circle(0, 0, 5),
+      ...Array.from({ length: 6 }, (_, i) =>
+        line(
+          0,
+          0,
+          W2(w) * 0.8 * Math.cos((i * Math.PI) / 3),
+          W2(w) * 0.8 * Math.sin((i * Math.PI) / 3)
+        )
+      ),
+    ],
+  },
+  {
+    libKind: 'shrub-boxwood',
+    name: "Boxwood Hedge Row (8' × 2.5')",
+    category: 'Parking & Landscaping',
+    w: 96,
+    d: 30,
+    h: 36,
+    color: '#15803d',
+    tags: ['landscape', 'landscaping', 'shrub', 'hedge', 'boxwood', 'bush', 'planting'],
+    symbol: (w, d) => [
+      rect(-W2(w), -W2(d), W2(w), W2(d)),
+      ...Array.from({ length: 4 }, (_, i) =>
+        circle(-W2(w) + 12 + i * 24, 0, W2(d) * 0.82)
+      ),
+    ],
+  },
+  {
+    libKind: 'flower-bed',
+    name: "Curbed Garden Planter & Flower Bed (10' × 4')",
+    category: 'Parking & Landscaping',
+    w: 120,
+    d: 48,
+    h: 24,
+    color: '#be185d',
+    tags: ['landscape', 'landscaping', 'flower', 'planter', 'garden', 'bed', 'planting'],
+    symbol: (w, d) => [
+      rect(-W2(w), -W2(d), W2(w), W2(d)),
+      rect(-W2(w) + 4, -W2(d) + 4, W2(w) - 4, W2(d) - 4),
+      ...Array.from({ length: 5 }, (_, i) =>
+        circle(-W2(w) + 16 + i * 22, (i % 2 === 0 ? -1 : 1) * 5, 9)
+      ),
+    ],
+  },
+  {
+    libKind: 'pathway-pavers',
+    name: "Flagstone / Paver Walkway (12' × 4')",
+    category: 'Parking & Landscaping',
+    w: 144,
+    d: 48,
+    h: 3,
+    color: '#a8a29e',
+    tags: ['landscape', 'landscaping', 'walkway', 'pathway', 'pavers', 'sidewalk', 'hardscape'],
+    symbol: (w, d) => [
+      rect(-W2(w), -W2(d), W2(w), W2(d)),
+      line(-W2(w), 0, W2(w), 0),
+      ...Array.from({ length: 5 }, (_, i) =>
+        line(-W2(w) + (i + 1) * (w / 6), -W2(d), -W2(w) + (i + 1) * (w / 6), W2(d))
+      ),
+    ],
+  },
+  {
+    libKind: 'lawn-turf',
+    name: "Landscaped Lawn / Turf Area (20' × 15')",
+    category: 'Parking & Landscaping',
+    w: 240,
+    d: 180,
+    h: 2,
+    color: '#22c55e',
+    tags: ['landscape', 'landscaping', 'lawn', 'grass', 'turf', 'yard', 'green'],
+    symbol: (w, d) => [
+      rect(-W2(w), -W2(d), W2(w), W2(d)),
+      rect(-W2(w) + 4, -W2(d) + 4, W2(w) - 4, W2(d) - 4),
+      line(-W2(w) * 0.5, -W2(d) * 0.4, -W2(w) * 0.5 + 8, -W2(d) * 0.4 - 8),
+      line(0, 0, 8, -8),
+      line(W2(w) * 0.45, W2(d) * 0.35, W2(w) * 0.45 + 8, W2(d) * 0.35 - 8),
+    ],
+  },
+  {
+    libKind: 'site-bench',
+    name: "Outdoor Park & Plaza Bench (6')",
+    category: 'Parking & Landscaping',
+    w: 72,
+    d: 26,
+    h: 34,
+    color: '#8a5a33',
+    tags: ['landscape', 'landscaping', 'bench', 'seating', 'park', 'outdoor', 'site'],
+    symbol: (w, d) => [
+      rect(-W2(w), -W2(d), W2(w), W2(d)),
+      rect(-W2(w), -W2(d), W2(w), -W2(d) + 6),
+      line(-W2(w) + 4, 0, W2(w) - 4, 0),
+      rect(-W2(w), -W2(d), -W2(w) + 3, W2(d)),
+      rect(W2(w) - 3, -W2(d), W2(w), W2(d)),
+    ],
+  },
 ];
 
 /** Library component definitions (merged into the project's blocks). */
@@ -243,4 +625,18 @@ export function searchBlocks(blocks: BlockDefinition[], q: string, category?: st
   });
 }
 
-export const LIBRARY_CATEGORIES = ['All', 'Cabin & Living', 'Kitchen & Bath', 'Stairs, Porches & Site', 'Furniture', 'Plumbing', 'Kitchen', 'Architecture', 'Site', 'Custom'];
+export const LIBRARY_CATEGORIES = [
+  'All',
+  'Parking & Landscaping',
+  'Cabin & Living',
+  'Kitchen & Bath',
+  'Stairs, Porches & Site',
+  'Furniture',
+  'Plumbing',
+  'Electrical',
+  'HVAC',
+  'Kitchen',
+  'Architecture',
+  'Site',
+  'Custom',
+];

@@ -73,6 +73,11 @@ import {
   Box as BoxIcon3d,
   ChevronDown,
   PanelLeftClose,
+  Droplets,
+  Zap,
+  Plug,
+  Wind,
+  Fan,
 } from 'lucide-react';
 import { BlockDefinition, ToolId, UnitSystem } from '../types/model';
 import { describeSvgArc, formatLength } from '../engine/geometry';
@@ -458,6 +463,60 @@ const TOOL_GROUPS: Array<{
         alias: 'TRF',
         tooltip: 'Timber Roof Framing (TRF) — Exposed ridge beam, purlins and rafters with decorative tails under a roof',
         icon: Warehouse,
+      },
+      {
+        id: 'wallsection',
+        label: 'Wall Detail',
+        alias: 'WSEC',
+        tooltip: 'Detailed Wall Section (WSEC) — Full assembly cut from footing to roof or parapet',
+        icon: Rows3,
+      },
+    ],
+  },
+  {
+    heading: 'Electrical · Plumbing · HVAC',
+    tools: [
+      {
+        id: 'conduit',
+        label: 'Conduit',
+        alias: 'EW',
+        tooltip: 'Electrical Conduit / Wire (EW) — Power, lighting, or data run',
+        icon: Zap,
+      },
+      {
+        id: 'electricaldevice',
+        label: 'Elec Dev',
+        alias: 'ELP',
+        tooltip: 'Electrical Device (ELP) — 200A panel, outlet, switch & recessed LED',
+        icon: Plug,
+      },
+      {
+        id: 'pipe',
+        label: 'Pipe',
+        alias: 'PI',
+        tooltip: 'Plumbing Pipe (PI) — Cold water, hot water, drain, or gas piping run',
+        icon: Droplets,
+      },
+      {
+        id: 'plumbingfixture',
+        label: 'Plumb Eq',
+        alias: 'PFX',
+        tooltip: 'Plumbing Equipment (PFX) — Water heater, manifold & floor drain',
+        icon: Wrench,
+      },
+      {
+        id: 'duct',
+        label: 'Duct',
+        alias: 'DT',
+        tooltip: 'HVAC Ductwork (DT) — Supply, return, and exhaust ducts',
+        icon: Wind,
+      },
+      {
+        id: 'hvacunit',
+        label: 'HVAC Unit',
+        alias: 'HVU',
+        tooltip: 'HVAC Equipment (HVU) — Air handler, condenser, diffuser & thermostat',
+        icon: Fan,
       },
     ],
   },

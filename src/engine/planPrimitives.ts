@@ -8,6 +8,7 @@
  */
 import { isHostedOpening, openingPlanSymbol, wallExtSign, type HostedOpening } from './openings';
 import { joinGroupKey, joinHubs, mergeOutlines } from './wallJoins';
+import { MEP_SYSTEM_META } from './mep';
 
 /** Continuous outlines of joined walls (one contour per join group; curtain walls excluded). */
 export function joinedWallOutlines(walls: WallEntity[], openings: ArchEntity[]): Point[][] {
@@ -283,6 +284,41 @@ export function buildPlanPrimitives(model: ArchModel, levelId: string, mmPerIn: 
       case 'railing':
         top.push(...buildRoofFacadePlanPrims(model, e, mmPerIn));
         break;
+      case 'meprun': {
+        if (e.path.length < 2) break;
+        const meta = MEP_SYSTEM_META[e.systemType];
+        const col = meta?.color || '#0284c7';
+        if (e.discipline === 'hvac') {
+          const half = Math.max(2, e.size / 2);
+          for (let i = 0; i + 1 < e.path.length; i++) {
+            const a = e.path[i];
+            const b = e.path[i + 1];
+            const len = dist(a, b);
+            if (len < 0.5) continue;
+            const nx = -(b.y - a.y) / len;
+            const ny = (b.x - a.x) / len;
+            const quad = [
+              { x: a.x + nx * half, y: a.y + ny * half },
+              { x: b.x + nx * half, y: b.y + ny * half },
+              { x: b.x - nx * half, y: b.y - ny * half },
+              { x: a.x - nx * half, y: a.y - ny * half },
+            ];
+            top.push({ k: 'poly', pts: quad, closed: true, stroke: col, fill: `${col}18`, w: PEN_MED, id: e.id });
+            top.push({ k: 'poly', pts: [a, b], closed: false, stroke: col, w: PEN_HAIR, dash: [2.2, 1.2], id: e.id });
+          }
+        } else {
+          top.push({
+            k: 'poly',
+            pts: e.path,
+            closed: false,
+            stroke: col,
+            w: e.discipline === 'plumbing' ? PEN_MED : PEN_FINE,
+            dash: e.discipline === 'electrical' ? [2.4, 1.2] : undefined,
+            id: e.id,
+          });
+        }
+        break;
+      }
       case 'room': {
         if (e.polygon.length < 3) break;
         const area = formatArea(polygonArea(e.polygon), units);

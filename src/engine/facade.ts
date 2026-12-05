@@ -8,6 +8,7 @@
  * PAINT, SPLIT FACE, curtain-wall cell editing and tags.
  */
 import type {
+  ArchEntity,
   ArchModel,
   BalconyEntity,
   CurtainGrid,
@@ -178,16 +179,140 @@ export interface WallProfile {
   length: number;
 }
 
-/** Absolute base and top profile of a wall (roof-attached tops follow the roof underside). */
+/** Absolute top elevation of a wall before roof-underside clipping, respecting topLevelId + topOffset. */
+export function wallTopElevation(model: Pick<ArchModel, 'levels'>, wall: WallEntity): number {
+  const base = levelElevation(model as ArchModel, wall.levelId) + (wall.baseOffset || 0);
+  if (wall.topLevelId) {
+    const topLvl = (model.levels || []).find((l) => l.id === wall.topLevelId);
+    if (topLvl) {
+      return Math.max(base + 12, topLvl.elevation + (wall.topOffset || 0));
+    }
+  }
+  return base + (wall.height || 108);
+}
+
+/** Effective vertical height of a wall in inches (tracks topLevelId when constrained). */
+export function effectiveWallHeight(model: Pick<ArchModel, 'levels'>, wall: WallEntity): number {
+  const base = levelElevation(model as ArchModel, wall.levelId) + (wall.baseOffset || 0);
+  return Math.max(12, wallTopElevation(model, wall) - base);
+}
+
+/**
+ * Returns true if a wall belongs to `levelId` or spans continuously from a lower level
+ * up through/to `levelId` (e.g. a Floor 1 wall connected to Floor 2 or Roof).
+ */
+export function wallSpansLevel(model: Pick<ArchModel, 'levels'>, wall: WallEntity, levelId: string): boolean {
+  const baseLevelId = wall.levelId || 'level-1';
+  if (baseLevelId === levelId) return true;
+  if (wall.topLevelId === levelId) return true;
+  const levels = model.levels || [];
+  const target = levels.find((l) => l.id === levelId);
+  if (!target) return false;
+  const baseZ = levelElevation(model as ArchModel, baseLevelId) + (wall.baseOffset || 0);
+  const topZ = wallTopElevation(model, wall);
+  // Visible on an upper floor if the wall passes above that floor's elevation
+  return baseZ < target.elevation && topZ > target.elevation + 1;
+}
+
+/**
+ * Connects selected (or all Floor 1) walls to a target upper level (e.g. 'level-2' or 'level-roof'),
+ * updating height/topLevelId and optionally attaching to any roof above them.
+ */
+export function connectWallsToLevelAndRoof(
+  model: ArchModel,
+  targetLevelId: string,
+  options?: {
+    sourceLevelId?: string;
+    wallIds?: string[];
+    attachToRoof?: boolean;
+  }
+): { entities: ArchEntity[]; updatedCount: number; attachedRoofCount: number } {
+  const levels = model.levels || [];
+  const targetLevel = levels.find((l) => l.id === targetLevelId);
+  if (!targetLevel) return { entities: model.entities, updatedCount: 0, attachedRoofCount: 0 };
+
+  const sourceLevelId = options?.sourceLevelId ?? 'level-1';
+  const idSet = options?.wallIds && options.wallIds.length > 0 ? new Set(options.wallIds) : null;
+  const shouldAttachRoof = Boolean(options?.attachToRoof);
+
+  // If extending walls up to the Roof level and a roof sits below the target roof plate
+  // (e.g. a 1-story roof sitting at 9'-0" when walls are raised to 18'-0"), raise that roof
+  // only if no roof already sits at or above targetLevel.elevation.
+  const rawRoofs = model.entities.filter((e): e is RoofEntity => e.type === 'roof');
+  const roofPlateZ = (r: RoofEntity) =>
+    levelElevation(model, r.levelId) + (r.baseOffset ?? 0);
+  const hasRoofAtTarget = rawRoofs.some((r) => roofPlateZ(r) >= targetLevel.elevation - 1);
+  const liftedRoofIds = new Set<string>();
+  if (shouldAttachRoof && targetLevelId === 'level-roof' && !hasRoofAtTarget && rawRoofs.length > 0) {
+    for (const r of rawRoofs) {
+      if (roofPlateZ(r) < targetLevel.elevation - 1) {
+        liftedRoofIds.add(r.id);
+      }
+    }
+  }
+
+  const effectiveRoofs: RoofEntity[] = rawRoofs
+    .map((r) =>
+      liftedRoofIds.has(r.id) ? { ...r, levelId: targetLevelId, baseOffset: 0 } : r
+    )
+    .sort((a, b) => roofPlateZ(b) - roofPlateZ(a));
+
+  let updatedCount = 0;
+  let attachedRoofCount = 0;
+
+  const entities = model.entities.map((ent) => {
+    if (ent.type === 'roof' && liftedRoofIds.has(ent.id)) {
+      return { ...ent, levelId: targetLevelId, baseOffset: 0 };
+    }
+    if (ent.type !== 'wall') return ent;
+    const matchesTarget = idSet ? idSet.has(ent.id) : (ent.levelId || 'level-1') === sourceLevelId;
+    if (!matchesTarget) return ent;
+
+    const baseZ = levelElevation(model, ent.levelId) + (ent.baseOffset || 0);
+    if (targetLevel.elevation <= baseZ + 12) return ent;
+
+    const nextHeight = Math.max(12, targetLevel.elevation - baseZ);
+    let attachedRoofId = ent.attachedRoofId;
+
+    if (shouldAttachRoof && effectiveRoofs.length > 0) {
+      const mid = { x: (ent.start.x + ent.end.x) / 2, y: (ent.start.y + ent.end.y) / 2 };
+      const matchingRoof =
+        effectiveRoofs.find((r) => {
+          const g = getRoofGeometry(r, levelElevation(model, r.levelId));
+          return g.topAt(mid) !== null || g.topAt(ent.start) !== null || g.topAt(ent.end) !== null;
+        }) ?? effectiveRoofs[0];
+      if (matchingRoof) {
+        attachedRoofId = matchingRoof.id;
+        attachedRoofCount++;
+      }
+    } else if (!shouldAttachRoof && targetLevelId !== 'level-roof') {
+      attachedRoofId = undefined;
+    }
+
+    updatedCount++;
+    return {
+      ...ent,
+      topLevelId: targetLevelId,
+      topOffset: 0,
+      height: nextHeight,
+      attachedRoofId,
+    };
+  });
+
+  return { entities, updatedCount, attachedRoofCount };
+}
+
+/** Absolute base and top profile of a wall (topLevelId & roof-attached tops follow levels/roof underside). */
 export function wallProfile(model: ArchModel, wall: WallEntity): WallProfile {
   const base = levelElevation(model, wall.levelId) + (wall.baseOffset || 0);
   const L = Math.hypot(wall.end.x - wall.start.x, wall.end.y - wall.start.y);
-  const flatTop = base + (wall.height || 108) + (wall.parapetHeight || 0);
+  const wallH = effectiveWallHeight(model, wall);
+  const flatTop = base + wallH + (wall.parapetHeight || 0);
   if (wall.attachedRoofId) {
     const roof = model.entities.find((e): e is RoofEntity => e.type === 'roof' && e.id === wall.attachedRoofId);
     if (roof) {
       const g = getRoofGeometry(roof, levelElevation(model, roof.levelId));
-      const prof = wallTopProfile(wall, g, base + (wall.height || 108));
+      const prof = wallTopProfile(wall, g, base + wallH);
       if (prof.length >= 2) return { baseZ: base, top: prof.map((p) => ({ s: p.s, z: Math.max(base + 12, p.z) })), attached: true, length: L };
     }
   }
@@ -917,7 +1042,7 @@ export function computeElevation(model: ArchModel, dir: ElevationDirection, opts
       } else if (an.kind === 'tag') {
         const wall = walls.find((w) => w.id === an.targetWallId);
         if (!wall) continue;
-        const bands = wallFinishBands(wall, (wall.height || 108) + (wall.parapetHeight || 0));
+        const bands = wallFinishBands(wall, effectiveWallHeight(model, wall) + (wall.parapetHeight || 0));
         const band = an.targetBand !== undefined && an.targetBand !== null ? bands.find((b) => b.index === an.targetBand) : bands[bands.length - 1];
         const label = isCurtainWall(wall) ? 'Curtain Wall' : finishDef(band?.finish).label;
         const p = { x: an.p1.u, y: -an.p1.z };

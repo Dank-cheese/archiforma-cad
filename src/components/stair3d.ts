@@ -10,6 +10,7 @@ import type {
   StairRun,
 } from '../types/model';
 import {
+  computeStairRailingPaths,
   ensureStairRunsAndLandings,
   getRunEdgeGeometry,
 } from '../engine/stairs';
@@ -615,183 +616,140 @@ export function buildStair3D(
   }
 
   // ==========================================================================
-  // 3. CONTINUOUS 3D RAILINGS (Sloped Flights + Horizontal Landing Perimeter)
+  // 3. CONTINUOUS 3D RAILINGS (Sloped Flights + Landing Perimeter + Winders)
   // ==========================================================================
   if (railingSide !== 'none') {
-    const sides: Array<'left' | 'right'> =
-      railingSide === 'both'
-        ? ['left', 'right']
-        : railingSide === 'left'
-        ? ['left']
-        : ['right'];
+    const railingPaths = computeStairRailingPaths(stair, opts.levels, 1.5);
+    const postMat =
+      railingStyle === 'cabin-peeled-log'
+        ? peeledLogMat
+        : railingStyle === 'wood-balusters'
+        ? oakTreadMat
+        : stainlessMat;
+    const topRailMat =
+      railingStyle === 'cabin-peeled-log'
+        ? peeledLogMat
+        : railingStyle === 'wood-balusters'
+        ? oakTreadMat
+        : stainlessMat;
+    const isRound = railingStyle === 'cabin-peeled-log' || railingStyle === 'steel-cable';
+    const newelR = railingStyle === 'cabin-peeled-log' ? 2.4 : 1.5;
+    const railRadius = railingStyle === 'cabin-peeled-log' ? 1.8 : 1.1;
 
-    const buildRailingSegment = (
-      pStart2D: Point,
-      yStart: number,
-      pEnd2D: Point,
-      yEnd: number,
-      includeEndNewel: boolean
-    ) => {
-      const segLen2D = dist2(pStart2D, pEnd2D);
-      if (segLen2D < 4) return;
+    for (const path of railingPaths) {
+      const pts = path.points;
+      if (pts.length < 2) continue;
 
-      const postMat =
-        railingStyle === 'cabin-peeled-log'
-          ? peeledLogMat
-          : railingStyle === 'wood-balusters'
-          ? oakTreadMat
-          : stainlessMat;
-      const topRailMat =
-        railingStyle === 'cabin-peeled-log'
-          ? peeledLogMat
-          : railingStyle === 'wood-balusters'
-          ? oakTreadMat
-          : stainlessMat;
-      const isRound = railingStyle === 'cabin-peeled-log' || railingStyle === 'steel-cable';
-      const newelR = railingStyle === 'cabin-peeled-log' ? 2.4 : 1.5;
-
-      const baseStart = new THREE.Vector3(pStart2D.x, yStart, pStart2D.y);
-      const topStart = new THREE.Vector3(pStart2D.x, yStart + railingHeight, pStart2D.y);
-      const baseEnd = new THREE.Vector3(pEnd2D.x, yEnd, pEnd2D.y);
-      const topEnd = new THREE.Vector3(pEnd2D.x, yEnd + railingHeight, pEnd2D.y);
-
-      // Start & End Newel Posts
-      addMesh(createStrut3D(baseStart, topStart.clone().add(new THREE.Vector3(0, 2, 0)), newelR, newelR, postMat, isRound));
-      if (includeEndNewel) {
-        addMesh(createStrut3D(baseEnd, topEnd.clone().add(new THREE.Vector3(0, 2, 0)), newelR, newelR, postMat, isRound));
-      }
-
-      // Continuous Top Handrail & Bottom Rail
-      const railRadius = railingStyle === 'cabin-peeled-log' ? 1.8 : 1.1;
-      addMesh(createStrut3D(topStart, topEnd, railRadius, railRadius, topRailMat, isRound));
-
-      const botStart = new THREE.Vector3(pStart2D.x, yStart + 4, pStart2D.y);
-      const botEnd = new THREE.Vector3(pEnd2D.x, yEnd + 4, pEnd2D.y);
-      if (railingStyle === 'cabin-peeled-log' || railingStyle === 'wood-balusters') {
-        addMesh(createStrut3D(botStart, botEnd, railRadius * 0.75, railRadius * 0.75, postMat, isRound));
-      }
-
-      // Infill by Railing Style
-      if (railingStyle === 'steel-cable') {
-        // Intermediate posts every ~36" + 6 horizontal/sloped tensioned stainless cables
-        const numPosts = Math.max(1, Math.floor(segLen2D / 36));
-        for (let k = 1; k < numPosts; k++) {
-          const t = k / numPosts;
-          const p2 = lerp2(pStart2D, pEnd2D, t);
-          const py = yStart + (yEnd - yStart) * t;
-          addMesh(
-            createStrut3D(
-              new THREE.Vector3(p2.x, py, p2.y),
-              new THREE.Vector3(p2.x, py + railingHeight, p2.y),
-              0.9,
-              0.9,
-              stainlessMat,
-              true
-            )
-          );
+      // 3a. Newel posts at run endpoints, slope transitions, and sharp corners (deduplicated within 3")
+      const placedNewels: THREE.Vector3[] = [];
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        const isEnd = i === 0 || i === pts.length - 1;
+        if (!isEnd && !pt.isNewel) continue;
+        const basePos = new THREE.Vector3(pt.x, pt.elevation, pt.y);
+        if (!isEnd && placedNewels.some((prev) => prev.distanceTo(basePos) < 3.0)) {
+          continue;
         }
-        for (let c = 1; c <= 6; c++) {
-          const hOff = 4 + (c * (railingHeight - 6)) / 7;
-          addMesh(
-            createStrut3D(
-              new THREE.Vector3(pStart2D.x, yStart + hOff, pStart2D.y),
-              new THREE.Vector3(pEnd2D.x, yEnd + hOff, pEnd2D.y),
-              0.25,
-              0.25,
-              stainlessMat,
-              true
-            )
-          );
-        }
-      } else if (railingStyle === 'glass-panels') {
-        // Tempered glass panel between start and end posts
-        const panelH = Math.max(12, railingHeight - 7);
-        const mid2 = lerp2(pStart2D, pEnd2D, 0.5);
-        const midY = (yStart + yEnd) / 2 + 3 + panelH / 2;
-        const pitch = Math.atan2(yEnd - yStart, segLen2D);
-        const dir = norm2(sub2(pEnd2D, pStart2D));
-        const angY = -Math.atan2(dir.y, dir.x);
-        const glassGeo = new THREE.BoxGeometry(Math.max(4, segLen2D - 4), panelH, 0.5);
-        const glassMesh = new THREE.Mesh(glassGeo, glassRailMat);
-        glassMesh.position.set(mid2.x, midY, mid2.y);
-        glassMesh.rotation.y = angY;
-        glassMesh.rotation.z = pitch;
-        addMesh(glassMesh);
-      } else {
-        // `wood-balusters` or `cabin-peeled-log` vertical balusters every ~6"
-        const spacing = railingStyle === 'cabin-peeled-log' ? 7 : 5.5;
-        const count = Math.max(2, Math.floor(segLen2D / spacing));
-        const balR = railingStyle === 'cabin-peeled-log' ? 0.95 : 0.6;
-        for (let k = 1; k < count; k++) {
-          const t = k / count;
-          const p2 = lerp2(pStart2D, pEnd2D, t);
-          const py = yStart + (yEnd - yStart) * t;
-          addMesh(
-            createStrut3D(
-              new THREE.Vector3(p2.x, py + 4, p2.y),
-              new THREE.Vector3(p2.x, py + railingHeight, p2.y),
-              balR,
-              balR,
-              postMat,
-              railingStyle === 'cabin-peeled-log'
-            )
-          );
-        }
-      }
-    };
-
-    // Build railings along each run and around the connected landing edges
-    for (let rIdx = 0; rIdx < runs.length; rIdx++) {
-      const run = runs[rIdx];
-      const edge = getRunEdgeGeometry(run);
-      const inset = 1.5;
-      const leftStart = add2(edge.entryLeft, scale2(edge.leftNormal, -inset));
-      const leftEnd = add2(edge.exitLeft, scale2(edge.leftNormal, -inset));
-      const rightStart = add2(edge.entryRight, scale2(edge.leftNormal, inset));
-      const rightEnd = add2(edge.exitRight, scale2(edge.leftNormal, inset));
-      const y0 = baseElevation + run.baseElevationOffset;
-      const y1 = baseElevation + run.topElevationOffset;
-
-      for (const side of sides) {
-        const sPt = side === 'left' ? leftStart : rightStart;
-        const ePt = side === 'left' ? leftEnd : rightEnd;
-        buildRailingSegment(sPt, y0, ePt, y1, rIdx === runs.length - 1);
+        placedNewels.push(basePos);
+        const topPos = new THREE.Vector3(pt.x, pt.elevation + railingHeight + 2, pt.y);
+        addMesh(createStrut3D(basePos, topPos, newelR, newelR, postMat, isRound));
       }
 
-      // Connect horizontally around the intermediate landing after `rIdx` into `runs[rIdx + 1]`
-      const landing = landings.find((l) => l.afterRunIndex === rIdx);
-      const nextRun = runs[rIdx + 1];
-      if (landing && nextRun && stair.shape !== 'winder-l' && stair.shape !== 'winder-u') {
-        const nextEdge = getRunEdgeGeometry(nextRun);
-        const yLanding = baseElevation + landing.elevationOffset;
-        const nextLeftStart = add2(nextEdge.entryLeft, scale2(nextEdge.leftNormal, -inset));
-        const nextRightStart = add2(nextEdge.entryRight, scale2(nextEdge.leftNormal, inset));
+      // 3b. Continuous rails & infill along every segment of the railing polyline
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const pA = pts[i];
+        const pB = pts[i + 1];
+        const pStart2D: Point = { x: pA.x, y: pA.y };
+        const pEnd2D: Point = { x: pB.x, y: pB.y };
+        const yStart = pA.elevation;
+        const yEnd = pB.elevation;
+        const segLen2D = dist2(pStart2D, pEnd2D);
+        const segLen3D = Math.hypot(segLen2D, yEnd - yStart);
+        if (segLen3D < 0.25) continue;
 
-        // Trace the outer perimeter of the landing polygon between Run `rIdx` exit and `nextRun` entry
-        if (landing.polygon.length >= 4) {
-          for (let i = 0; i < landing.polygon.length; i++) {
-            const pA = landing.polygon[i];
-            const pB = landing.polygon[(i + 1) % landing.polygon.length];
-            // Skip edges that are the open throat into Run 1 or Run 2
-            const midEdge = lerp2(pA, pB, 0.5);
-            const onRun1Exit =
-              dist2(midEdge, run.end) < run.width * 0.48 &&
-              Math.abs(dist2(pA, pB) - run.width) < 4;
-            const onRun2Entry =
-              dist2(midEdge, nextRun.start) < nextRun.width * 0.48 &&
-              Math.abs(dist2(pA, pB) - nextRun.width) < 4;
-            if (onRun1Exit || onRun2Entry) continue;
+        const topStart = new THREE.Vector3(pStart2D.x, yStart + railingHeight, pStart2D.y);
+        const topEnd = new THREE.Vector3(pEnd2D.x, yEnd + railingHeight, pEnd2D.y);
 
-            // Only draw if it's longer than 6"
-            if (dist2(pA, pB) >= 6) {
-              buildRailingSegment(pA, yLanding, pB, yLanding, true);
+        // Continuous Top Handrail
+        addMesh(createStrut3D(topStart, topEnd, railRadius, railRadius, topRailMat, isRound));
+
+        // Continuous Bottom Rail (for wood & log styles)
+        if (railingStyle === 'cabin-peeled-log' || railingStyle === 'wood-balusters') {
+          const botStart = new THREE.Vector3(pStart2D.x, yStart + 4, pStart2D.y);
+          const botEnd = new THREE.Vector3(pEnd2D.x, yEnd + 4, pEnd2D.y);
+          addMesh(createStrut3D(botStart, botEnd, railRadius * 0.75, railRadius * 0.75, postMat, isRound));
+        }
+
+        // Infill by Railing Style
+        if (railingStyle === 'steel-cable') {
+          if (segLen2D >= 24) {
+            const numPosts = Math.max(1, Math.floor(segLen2D / 36));
+            for (let k = 1; k < numPosts; k++) {
+              const t = k / numPosts;
+              const p2 = lerp2(pStart2D, pEnd2D, t);
+              const py = yStart + (yEnd - yStart) * t;
+              addMesh(
+                createStrut3D(
+                  new THREE.Vector3(p2.x, py, p2.y),
+                  new THREE.Vector3(p2.x, py + railingHeight, p2.y),
+                  0.9,
+                  0.9,
+                  stainlessMat,
+                  true
+                )
+              );
             }
           }
+          for (let c = 1; c <= 6; c++) {
+            const hOff = 4 + (c * (railingHeight - 6)) / 7;
+            addMesh(
+              createStrut3D(
+                new THREE.Vector3(pStart2D.x, yStart + hOff, pStart2D.y),
+                new THREE.Vector3(pEnd2D.x, yEnd + hOff, pEnd2D.y),
+                0.25,
+                0.25,
+                stainlessMat,
+                true
+              )
+            );
+          }
+        } else if (railingStyle === 'glass-panels') {
+          if (segLen2D >= 3) {
+            const pitch = Math.atan2(yEnd - yStart, segLen2D);
+            const panelH = Math.max(12, (railingHeight - 7) * Math.cos(pitch));
+            const mid2 = lerp2(pStart2D, pEnd2D, 0.5);
+            const midY = (yStart + yEnd) / 2 + 3 + (railingHeight - 7) / 2;
+            const dir = norm2(sub2(pEnd2D, pStart2D));
+            const angY = -Math.atan2(dir.y, dir.x);
+            const glassLen = Math.max(1.5, segLen3D - Math.min(2.4, segLen3D * 0.25));
+            const glassGeo = new THREE.BoxGeometry(glassLen, panelH, 0.5);
+            const glassMesh = new THREE.Mesh(glassGeo, glassRailMat);
+            glassMesh.position.set(mid2.x, midY, mid2.y);
+            glassMesh.rotation.y = angY;
+            glassMesh.rotation.z = pitch;
+            addMesh(glassMesh);
+          }
         } else {
-          for (const side of sides) {
-            const fromPt = side === 'left' ? leftEnd : rightEnd;
-            const toPt = side === 'left' ? nextLeftStart : nextRightStart;
-            buildRailingSegment(fromPt, yLanding, toPt, yLanding, true);
+          // `wood-balusters` or `cabin-peeled-log` vertical balusters
+          if (segLen2D >= 4.5) {
+            const spacing = railingStyle === 'cabin-peeled-log' ? 7 : 5.5;
+            const count = Math.max(2, Math.round(segLen2D / spacing));
+            const balR = railingStyle === 'cabin-peeled-log' ? 0.95 : 0.6;
+            for (let k = 1; k < count; k++) {
+              const t = k / count;
+              const p2 = lerp2(pStart2D, pEnd2D, t);
+              const py = yStart + (yEnd - yStart) * t;
+              addMesh(
+                createStrut3D(
+                  new THREE.Vector3(p2.x, py + 4, p2.y),
+                  new THREE.Vector3(p2.x, py + railingHeight, p2.y),
+                  balR,
+                  balR,
+                  postMat,
+                  railingStyle === 'cabin-peeled-log'
+                )
+              );
+            }
           }
         }
       }

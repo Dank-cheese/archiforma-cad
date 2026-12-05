@@ -992,9 +992,61 @@ export const QuickPropertiesPopup: React.FC<QuickPropertiesPopupProps> = ({
   onClose = () => {},
   darkMode = false,
 }) => {
+  const [pinnedPos, setPinnedPos] = useState<{ x: number; y: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const popupRef = React.useRef<HTMLDivElement>(null);
+
   const pos = screenPosition ?? screenPos ?? { x: 40, y: 80 };
-  const left = Math.max(12, Math.min(pos.x + 22, 620));
-  const top = Math.max(44, Math.min(pos.y - 24, 420));
+  const baseLeft = Math.max(12, Math.min(pos.x + 22, 620));
+  const baseTop = Math.max(44, Math.min(pos.y - 24, 420));
+
+  const parentWidth =
+    popupRef.current?.offsetParent instanceof HTMLElement
+      ? popupRef.current.offsetParent.clientWidth
+      : typeof window !== 'undefined'
+      ? window.innerWidth
+      : 1024;
+  const parentHeight =
+    popupRef.current?.offsetParent instanceof HTMLElement
+      ? popupRef.current.offsetParent.clientHeight
+      : typeof window !== 'undefined'
+      ? window.innerHeight
+      : 768;
+
+  const rawLeft = pinnedPos ? pinnedPos.x : baseLeft;
+  const rawTop = pinnedPos ? pinnedPos.y : baseTop;
+  const left = Math.max(8, Math.min(rawLeft, Math.max(8, parentWidth - 252)));
+  const top = Math.max(8, Math.min(rawTop, Math.max(8, parentHeight - 160)));
+
+  const startDrag = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const initX = left;
+    const initY = top;
+    setIsDragging(true);
+
+    const handleMove = (ev: PointerEvent) => {
+      setPinnedPos({
+        x: initX + (ev.clientX - startX),
+        y: initY + (ev.clientY - startY),
+      });
+    };
+
+    const handleUp = () => {
+      setIsDragging(false);
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+      window.removeEventListener('mouseup', handleUp);
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+    window.addEventListener('mouseup', handleUp);
+  };
 
   const selectClass = `w-28 px-1.5 py-0.5 text-xs rounded border ${
     darkMode
@@ -1010,6 +1062,7 @@ export const QuickPropertiesPopup: React.FC<QuickPropertiesPopupProps> = ({
 
   return (
     <div
+      ref={popupRef}
       data-testid="quick-properties-popup"
       role="region"
       aria-label={`Quick Properties for ${entity.type}`}
@@ -1018,26 +1071,56 @@ export const QuickPropertiesPopup: React.FC<QuickPropertiesPopupProps> = ({
       onClick={(e) => e.stopPropagation()}
       className={`absolute z-30 w-60 rounded-lg border shadow-xl p-2.5 space-y-2 text-xs select-none pointer-events-auto ${
         darkMode
-          ? 'bg-stone-900/95 border-stone-700 text-stone-100 backdrop-blur-xs'
-          : 'bg-white/95 border-stone-300 text-stone-900 backdrop-blur-xs'
-      }`}
+          ? 'bg-stone-900 border-stone-700 text-stone-100'
+          : 'bg-white border-stone-300 text-stone-900'
+      } ${isDragging ? 'ring-2 ring-amber-500/60 shadow-2xl' : ''}`}
     >
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-1.5">
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-amber-600" />
-          <span className="font-bold uppercase tracking-wider text-[11px]">
+      {/* Header (draggable via Move handle or header bar) */}
+      <div
+        onPointerDown={startDrag}
+        onDoubleClick={() => setPinnedPos(null)}
+        className={`flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-1.5 ${
+          isDragging ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="font-bold uppercase tracking-wider text-[11px] truncate">
             {entity.type} Quick Props
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close Quick Properties Popup"
-          className="p-0.5 rounded hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-500 cursor-pointer"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            data-testid="quick-props-move-handle"
+            onPointerDown={startDrag}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              setPinnedPos(null);
+            }}
+            aria-label="Move Quick Properties Popup"
+            title="Drag to move popup out of the way (double-click to reset)"
+            className={`p-1 rounded transition-colors ${
+              isDragging
+                ? 'bg-amber-600 text-white cursor-grabbing'
+                : darkMode
+                ? 'bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-amber-400 cursor-grab'
+                : 'bg-stone-100 hover:bg-amber-100 text-stone-600 hover:text-amber-700 cursor-grab'
+            }`}
+          >
+            <Move className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onClose}
+            aria-label="Close Quick Properties Popup"
+            title="Close popup"
+            className="p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-500 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* 2–3 Most Important Fields per Entity Type */}

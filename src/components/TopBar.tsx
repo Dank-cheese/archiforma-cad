@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Undo2,
   Redo2,
@@ -14,14 +14,27 @@ import {
   Image as ImageIcon,
   Box,
   ChevronDown,
+  ChevronRight,
   Check,
   Layers,
   Eye,
   FileUp,
   FileText,
   Cuboid,
+  Keyboard,
+  SlidersHorizontal,
+  ArrowLeft,
+  PanelLeft,
+  LayoutGrid,
+  Sparkles,
 } from 'lucide-react';
-import { Discipline, ElevationDirection, LevelDefinition, UnitSystem, ViewMode } from '../types/model';
+import {
+  Discipline,
+  ElevationDirection,
+  LevelDefinition,
+  UnitSystem,
+  ViewMode,
+} from '../types/model';
 import { formatLength } from '../engine/geometry';
 
 interface TopBarProps {
@@ -47,7 +60,10 @@ interface TopBarProps {
   elevationDir?: ElevationDirection;
   onOpenElevation?: (dir: ElevationDirection) => void;
   onOpenRoofPlan?: () => void;
-  onOpenStructuralView?: (kind: 'foundationplan' | 'framingplan' | 'stsection', sectionId?: string) => void;
+  onOpenStructuralView?: (
+    kind: 'foundationplan' | 'framingplan' | 'stsection',
+    sectionId?: string
+  ) => void;
   sections?: Array<{ id: string; name: string }>;
   discipline?: Discipline;
   onChangeDiscipline?: (d: Discipline) => void;
@@ -68,7 +84,19 @@ interface TopBarProps {
   uiMode?: 'beginner' | 'pro';
   onToggleUiMode?: () => void;
   savedNotice: boolean;
+  /** UI refinement options exposed inside the AF Logo dropdown -> Options */
+  onOpenUiPreferences?: () => void;
+  ribbonCollapsed?: boolean;
+  onToggleRibbonCollapsed?: () => void;
+  propertiesCollapsed?: boolean;
+  onTogglePropertiesCollapsed?: () => void;
+  viewCubeOn?: boolean;
+  onToggleViewCube?: () => void;
+  aiDrawerOpen?: boolean;
+  onToggleAiDrawer?: () => void;
 }
+
+type AfMenuSection = 'main' | 'export' | 'options';
 
 export const TopBar: React.FC<TopBarProps> = ({
   projectName,
@@ -90,11 +118,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   onExport3dPng,
   viewMode,
   onChangeViewMode,
-  elevationDir,
-  onOpenElevation,
-  onOpenRoofPlan,
-  onOpenStructuralView,
-  sections = [],
   discipline = 'combined',
   onChangeDiscipline,
   levels = [],
@@ -114,39 +137,784 @@ export const TopBar: React.FC<TopBarProps> = ({
   uiMode = 'beginner',
   onToggleUiMode,
   savedNotice,
+  onOpenUiPreferences,
+  ribbonCollapsed = false,
+  onToggleRibbonCollapsed,
+  propertiesCollapsed = false,
+  onTogglePropertiesCollapsed,
+  viewCubeOn = true,
+  onToggleViewCube,
+  aiDrawerOpen = false,
+  onToggleAiDrawer,
 }) => {
-  const [elevMenuOpen, setElevMenuOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const elevBtnRef = useRef<HTMLButtonElement>(null);
-  const exportBtnRef = useRef<HTMLButtonElement>(null);
+  const [afMenuOpen, setAfMenuOpen] = useState(false);
+  const [afSection, setAfSection] = useState<AfMenuSection>('main');
+  const afBtnRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dxfInputRef = useRef<HTMLInputElement>(null);
 
   const handleLevelChange = onChangeActiveLevel || onSelectLevel;
   const handleOpenLevelDialog = onOpenLevelModal || onOpenLevelManager;
 
+  useEffect(() => {
+    if (!afMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAfMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [afMenuOpen]);
+
+  const closeMenu = () => {
+    setAfMenuOpen(false);
+    setAfSection('main');
+  };
+
+  const toggleAfMenu = () => {
+    setAfMenuOpen((prev) => {
+      if (!prev) setAfSection('main');
+      return !prev;
+    });
+  };
+
+  const menuRect = afBtnRef.current?.getBoundingClientRect();
+
   return (
     <header
-      className={`h-12 md:h-13 px-2.5 md:px-4 border-b flex items-center justify-between gap-2 md:gap-3 select-none shrink-0 z-30 overflow-x-auto max-w-full ${
+      className={`h-11 md:h-12 px-2.5 md:px-3.5 border-b flex items-center justify-between gap-2 md:gap-3 select-none shrink-0 z-30 overflow-x-auto max-w-full ${
         darkMode
           ? 'bg-stone-900 border-stone-800 text-stone-100'
           : 'bg-white border-stone-200 text-stone-900'
       }`}
     >
-      {/* Left: Brand & Editable Project Name */}
+      {/* Left: Clickable AF Logo Application Menu + Project Name + Undo/Redo */}
       <div className="flex items-center gap-2 shrink-0 min-w-0">
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="w-7 h-7 rounded bg-amber-600 text-white flex items-center justify-center font-bold text-xs tracking-wider shadow-xs">
-            AF
-          </div>
-          <span className="font-bold tracking-tight text-base whitespace-nowrap hidden min-[1700px]:inline">
-            ARCHIFORMA
-          </span>
-        </div>
+        <div className="relative shrink-0">
+          <button
+            ref={afBtnRef}
+            type="button"
+            onClick={toggleAfMenu}
+            data-testid="af-logo-menu-btn"
+            aria-haspopup="menu"
+            aria-expanded={afMenuOpen}
+            aria-label="ARCHIFORMA Application Menu (Save, Export, Shortcuts, Download, Options)"
+            title="ARCHIFORMA Menu — Save, Export, Keyboard Shortcuts, Download & Options"
+            className={`h-8 px-2 rounded-md flex items-center gap-1.5 font-bold text-xs tracking-wider transition-colors cursor-pointer shrink-0 ${
+              afMenuOpen
+                ? 'bg-amber-700 text-white ring-2 ring-amber-500/40'
+                : 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs'
+            }`}
+          >
+            <span>AF</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform ${
+                afMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
 
-        <span className="hidden sm:inline text-stone-300 dark:text-stone-700" aria-hidden="true">
-          /
-        </span>
+          {afMenuOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-40"
+                onClick={closeMenu}
+              />
+              <div
+                role="menu"
+                aria-label="ARCHIFORMA Application Menu"
+                data-testid="af-logo-dropdown"
+                style={{
+                  top: (menuRect?.bottom ?? 46) + 6,
+                  left: Math.max(8, menuRect?.left ?? 12),
+                }}
+                className={`fixed w-76 max-w-[calc(100vw-16px)] max-h-[82vh] overflow-y-auto rounded-xl border shadow-2xl z-50 text-xs ${
+                  darkMode
+                    ? 'bg-stone-900 border-stone-700 text-stone-100'
+                    : 'bg-white border-stone-200 text-stone-800'
+                }`}
+              >
+                {/* Dropdown Top Navigation Strip */}
+                <div
+                  className={`flex items-center justify-between px-3 py-2 border-b ${
+                    darkMode
+                      ? 'bg-stone-950/70 border-stone-800'
+                      : 'bg-stone-50 border-stone-200'
+                  }`}
+                >
+                  {afSection === 'main' ? (
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-bold tracking-tight text-sm text-amber-600 dark:text-amber-400">
+                        ARCHIFORMA
+                      </span>
+                      <span className="text-[11px] text-stone-500 truncate">
+                        · {projectName}
+                      </span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAfSection('main')}
+                      className={`flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
+                        darkMode
+                          ? 'text-stone-200 hover:text-amber-400'
+                          : 'text-stone-700 hover:text-amber-700'
+                      }`}
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>
+                        {afSection === 'export'
+                          ? 'Back · Export'
+                          : 'Back · UI Options'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {/* MAIN MENU VIEW */}
+                {afSection === 'main' && (
+                  <div className="py-1.5">
+                    {/* 1. SAVE & PROJECT */}
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                      Save &amp; Project
+                    </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onSaveLocal();
+                        closeMenu();
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center justify-between cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        {savedNotice ? (
+                          <Check className="w-4 h-4 text-emerald-500" />
+                        ) : (
+                          <Save className="w-4 h-4 text-amber-600" />
+                        )}
+                        <span className="font-medium">
+                          {savedNotice ? 'Saved to Browser' : 'Save Project'}
+                        </span>
+                      </span>
+                      <span className="text-[10px] font-mono text-stone-500">
+                        Ctrl+S
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        onExportJson();
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <Save className="w-4 h-4 text-stone-500" />
+                      <span>Save As File (.json)</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        fileInputRef.current?.click();
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <FolderOpen className="w-4 h-4 text-stone-500" />
+                      <span>Open Project (.json)…</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        dxfInputRef.current?.click();
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <FileUp className="w-4 h-4 text-amber-600" />
+                      <span>Import CAD (.dxf)…</span>
+                    </button>
+                    <div className="grid grid-cols-2 gap-1 px-3 py-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          closeMenu();
+                          onNewBlankProject();
+                        }}
+                        className={`px-2 py-1.5 rounded-md border text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer ${
+                          darkMode
+                            ? 'border-stone-800 hover:bg-stone-800 text-stone-200'
+                            : 'border-stone-200 hover:bg-stone-100 text-stone-700'
+                        }`}
+                      >
+                        <FilePlus2 className="w-3.5 h-3.5 text-amber-600" />
+                        <span>New Blank</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          closeMenu();
+                          onLoadSampleProject();
+                        }}
+                        className={`px-2 py-1.5 rounded-md border text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer ${
+                          darkMode
+                            ? 'border-stone-800 hover:bg-stone-800 text-stone-200'
+                            : 'border-stone-200 hover:bg-stone-100 text-stone-700'
+                        }`}
+                      >
+                        <Home className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Sample House</span>
+                      </button>
+                    </div>
+
+                    <div
+                      className={`my-1.5 border-t ${
+                        darkMode ? 'border-stone-800' : 'border-stone-200'
+                      }`}
+                    />
+
+                    {/* 2. EXPORT */}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="af-menu-export-btn"
+                      onClick={() => setAfSection('export')}
+                      className={`w-full px-3 py-2 text-left flex items-center justify-between cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <FileCode2 className="w-4 h-4 text-amber-600" />
+                        <div>
+                          <div className="font-semibold">Export</div>
+                          <div className="text-[10px] text-stone-500 dark:text-stone-400">
+                            PDF Sheets, AutoCAD DXF, IFC4 BIM, PNG
+                          </div>
+                        </div>
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-stone-400" />
+                    </button>
+
+                    {/* 3. DOWNLOAD */}
+                    <div
+                      className={`my-1.5 border-t ${
+                        darkMode ? 'border-stone-800' : 'border-stone-200'
+                      }`}
+                    />
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                      Download
+                    </div>
+                    <a
+                      href="/archiforma_latest.zip"
+                      download="archiforma_latest.zip"
+                      role="menuitem"
+                      onClick={closeMenu}
+                      className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <Download className="w-4 h-4 text-amber-600" />
+                      <div>
+                        <div className="font-medium">
+                          Download Source Archive (.zip)
+                        </div>
+                        <div className="text-[10px] text-stone-500 dark:text-stone-400">
+                          Complete ARCHIFORMA package &amp; static build
+                        </div>
+                      </div>
+                    </a>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        onExportJson();
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <Download className="w-4 h-4 text-stone-500" />
+                      <span>Download Project Data (.json)</span>
+                    </button>
+
+                    <div
+                      className={`my-1.5 border-t ${
+                        darkMode ? 'border-stone-800' : 'border-stone-200'
+                      }`}
+                    />
+
+                    {/* 4. KEYBOARD SHORTCUTS & HELP */}
+                    {onOpenShortcuts && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="af-menu-shortcuts-btn"
+                        onClick={() => {
+                          closeMenu();
+                          onOpenShortcuts();
+                        }}
+                        className={`w-full px-3 py-2 text-left flex items-center justify-between cursor-pointer ${
+                          darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Keyboard className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                          <span className="font-medium">Keyboard Shortcuts</span>
+                        </span>
+                        <span className="text-[10px] font-mono text-stone-500">
+                          Ctrl+/
+                        </span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        onOpenHelp();
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center justify-between cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <HelpCircle className="w-4 h-4 text-amber-600" />
+                        <span>Help &amp; Command Reference</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-stone-500">
+                        F1
+                      </span>
+                    </button>
+                    {onStartTour && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          closeMenu();
+                          onStartTour();
+                        }}
+                        className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                          darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                        }`}
+                      >
+                        <CompassIconPlaceholder />
+                        <span>Replay 5-Step Guided Tour</span>
+                      </button>
+                    )}
+
+                    <div
+                      className={`my-1.5 border-t ${
+                        darkMode ? 'border-stone-800' : 'border-stone-200'
+                      }`}
+                    />
+
+                    {/* 5. OPTIONS (UI PREFERENCES MODAL) */}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="af-menu-options-btn"
+                      onClick={() => {
+                        if (onOpenUiPreferences) {
+                          closeMenu();
+                          onOpenUiPreferences();
+                        } else {
+                          setAfSection('options');
+                        }
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center justify-between cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <SlidersHorizontal className="w-4 h-4 text-amber-600" />
+                        <div>
+                          <div className="font-semibold">Options…</div>
+                          <div className="text-[10px] text-stone-500 dark:text-stone-400">
+                            UI Preferences, Theme, Ribbon &amp; Sidebar
+                          </div>
+                        </div>
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-stone-400" />
+                    </button>
+                  </div>
+                )}
+
+                {/* EXPORT SUBMENU */}
+                {afSection === 'export' && (
+                  <div className="py-1.5">
+                    {onExportPdf && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          closeMenu();
+                          onExportPdf();
+                        }}
+                        className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                          darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                        }`}
+                      >
+                        <FileText className="w-4 h-4 text-rose-600" />
+                        <div>
+                          <div className="font-medium">Export Sheets (.pdf)</div>
+                          <div className="text-[10px] text-stone-500 dark:text-stone-400">
+                            Multi-page A3 / Tabloid / A1 sheets
+                          </div>
+                        </div>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        onExportDxf('level');
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <FileCode2 className="w-4 h-4 text-amber-600" />
+                      <div>
+                        <div className="font-medium">
+                          Export CAD (.dxf) — Current Level
+                        </div>
+                        <div className="text-[10px] text-stone-500 dark:text-stone-400">
+                          AutoCAD R2000 · layers, dimensions, hatches &amp; blocks
+                        </div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        onExportDxf('all');
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <FileCode2 className="w-4 h-4 text-amber-600/75" />
+                      <div>
+                        <div className="font-medium">
+                          Export CAD (.dxf) — All Levels
+                        </div>
+                        <div className="text-[10px] text-stone-500 dark:text-stone-400">
+                          Every level stacked at its Z elevation
+                        </div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        onExportDxf('elevations');
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <FileCode2 className="w-4 h-4 text-orange-600" />
+                      <div>
+                        <div className="font-medium">
+                          Export CAD (.dxf) — Plan + Elevations
+                        </div>
+                        <div className="text-[10px] text-stone-500 dark:text-stone-400">
+                          N/S/E/W elevations as 2D linework
+                        </div>
+                      </div>
+                    </button>
+                    {onExportIfc && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          closeMenu();
+                          onExportIfc();
+                        }}
+                        className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                          darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                        }`}
+                      >
+                        <Cuboid className="w-4 h-4 text-teal-600" />
+                        <div>
+                          <div className="font-medium">
+                            Export BIM (.ifc — IFC4)
+                          </div>
+                          <div className="text-[10px] text-stone-500 dark:text-stone-400">
+                            Walls, Doors, Windows, Slabs &amp; Spaces
+                          </div>
+                        </div>
+                      </button>
+                    )}
+                    <div
+                      className={`my-1 border-t ${
+                        darkMode ? 'border-stone-800' : 'border-stone-200'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        onExport2dPng();
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <ImageIcon className="w-4 h-4 text-sky-600" />
+                      <span>Export 2D Plan (.png)</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        onExport3dPng();
+                      }}
+                      className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
+                      }`}
+                    >
+                      <Box className="w-4 h-4 text-emerald-600" />
+                      <span>Export 3D View (.png)</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* OPTIONS SUBMENU (UI REFINEMENT) */}
+                {afSection === 'options' && (
+                  <div className="p-3 space-y-3">
+                    {/* Appearance */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium">Appearance</span>
+                      <button
+                        type="button"
+                        onClick={onToggleDarkMode}
+                        className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer ${
+                          darkMode
+                            ? 'bg-stone-800 border-stone-700 text-amber-400'
+                            : 'bg-stone-100 border-stone-200 text-stone-800'
+                        }`}
+                      >
+                        {darkMode ? (
+                          <>
+                            <Moon className="w-3.5 h-3.5" />
+                            <span>Dark</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sun className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Light</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Units */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium">Display Units</span>
+                      <button
+                        type="button"
+                        onClick={onToggleUnits}
+                        className={`px-2.5 py-1 rounded-md border text-[11px] font-mono font-semibold cursor-pointer ${
+                          darkMode
+                            ? 'bg-stone-800 border-stone-700 text-stone-100'
+                            : 'bg-stone-100 border-stone-200 text-stone-800'
+                        }`}
+                      >
+                        {units === 'imperial' ? `Imperial (ft-in)` : 'Metric (mm)'}
+                      </button>
+                    </div>
+
+                    {/* Interface Density */}
+                    {onToggleUiMode && (
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-medium">Toolbar Density</div>
+                          <div className="text-[10px] text-stone-500">
+                            Beginner labels vs. Pro icons
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onToggleUiMode}
+                          className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
+                            uiMode === 'pro'
+                              ? 'bg-amber-600 border-amber-600 text-white'
+                              : darkMode
+                              ? 'bg-stone-800 border-stone-700 text-stone-100'
+                              : 'bg-stone-100 border-stone-200 text-stone-800'
+                          }`}
+                        >
+                          {uiMode === 'pro' ? 'Pro' : 'Beginner'}
+                        </button>
+                      </div>
+                    )}
+
+                    <div
+                      className={`border-t ${
+                        darkMode ? 'border-stone-800' : 'border-stone-200'
+                      }`}
+                    />
+
+                    {/* Workspace Panels */}
+                    {onToggleRibbonCollapsed && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <LayoutGrid className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Command Ribbon</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={onToggleRibbonCollapsed}
+                          className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
+                            !ribbonCollapsed
+                              ? 'bg-amber-600 border-amber-600 text-white'
+                              : darkMode
+                              ? 'bg-stone-800 border-stone-700 text-stone-300'
+                              : 'bg-stone-100 border-stone-200 text-stone-700'
+                          }`}
+                        >
+                          {ribbonCollapsed ? 'Minimized' : 'Expanded'}
+                        </button>
+                      </div>
+                    )}
+
+                    {onTogglePropertiesCollapsed && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <PanelLeft className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Left Properties Panel</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={onTogglePropertiesCollapsed}
+                          className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
+                            !propertiesCollapsed
+                              ? 'bg-amber-600 border-amber-600 text-white'
+                              : darkMode
+                              ? 'bg-stone-800 border-stone-700 text-stone-300'
+                              : 'bg-stone-100 border-stone-200 text-stone-700'
+                          }`}
+                        >
+                          {propertiesCollapsed ? 'Hidden' : 'Visible'}
+                        </button>
+                      </div>
+                    )}
+
+                    {onToggleViewCube && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <Box className="w-3.5 h-3.5 text-amber-600" />
+                          <span>3D ViewCube</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={onToggleViewCube}
+                          className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
+                            viewCubeOn
+                              ? 'bg-amber-600 border-amber-600 text-white'
+                              : darkMode
+                              ? 'bg-stone-800 border-stone-700 text-stone-300'
+                              : 'bg-stone-100 border-stone-200 text-stone-700'
+                          }`}
+                        >
+                          {viewCubeOn ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+                    )}
+
+                    <div
+                      className={`border-t pt-2 flex items-center gap-1.5 ${
+                        darkMode ? 'border-stone-800' : 'border-stone-200'
+                      }`}
+                    >
+                      {onOpenVisibilityModal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeMenu();
+                            onOpenVisibilityModal();
+                          }}
+                          className={`flex-1 px-2 py-1.5 rounded-md border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                            darkMode
+                              ? 'bg-stone-950 border-stone-700 hover:bg-stone-800'
+                              : 'bg-stone-50 border-stone-200 hover:bg-stone-100'
+                          }`}
+                        >
+                          <Eye className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Visibility (VV)</span>
+                        </button>
+                      )}
+                      {handleOpenLevelDialog && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeMenu();
+                            handleOpenLevelDialog();
+                          }}
+                          className={`flex-1 px-2 py-1.5 rounded-md border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                            darkMode
+                              ? 'bg-stone-950 border-stone-700 hover:bg-stone-800'
+                              : 'bg-stone-50 border-stone-200 hover:bg-stone-100'
+                          }`}
+                        >
+                          <Layers className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Levels (LL)</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            aria-label="Open Project JSON File Input"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) onImportJson(file);
+              e.target.value = '';
+            }}
+          />
+
+          <input
+            ref={dxfInputRef}
+            type="file"
+            accept=".dxf"
+            aria-label="Import CAD DXF File Input"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file && onImportDxf) onImportDxf(file);
+              e.target.value = '';
+            }}
+          />
+        </div>
 
         <label className="sr-only" htmlFor="project-name-input">
           Project Name
@@ -157,16 +925,60 @@ export const TopBar: React.FC<TopBarProps> = ({
           value={projectName}
           onChange={(e) => onChangeProjectName(e.target.value)}
           aria-label="Project Name"
-          className={`hidden sm:inline-block px-2 py-1 text-sm font-medium rounded border border-transparent hover:border-stone-300 focus:border-amber-600 focus:outline-none transition-colors w-32 sm:w-44 truncate ${
+          className={`hidden sm:inline-block px-2 py-1 text-sm font-semibold rounded border border-transparent hover:border-stone-300 focus:border-amber-600 focus:outline-none transition-colors w-36 md:w-44 truncate ${
             darkMode
               ? 'bg-transparent hover:bg-stone-800 focus:bg-stone-800 text-stone-100'
               : 'bg-transparent hover:bg-stone-100 focus:bg-white text-stone-800'
           }`}
           title="Click to rename project"
         />
+
+        <div
+          className={`hidden sm:block h-4 w-px ${
+            darkMode ? 'bg-stone-800' : 'bg-stone-200'
+          }`}
+        />
+
+        {/* Quick Access Undo / Redo */}
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={onUndo}
+            disabled={!canUndo}
+            aria-label="Undo (U)"
+            title="Undo (U / Ctrl+Z)"
+            className={`p-1.5 rounded-md transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+              darkMode
+                ? 'hover:bg-stone-800 text-stone-200'
+                : 'hover:bg-stone-100 text-stone-700'
+            }`}
+          >
+            <Undo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onRedo}
+            disabled={!canRedo}
+            aria-label="Redo (REDO)"
+            title="Redo (REDO / Ctrl+Y)"
+            className={`p-1.5 rounded-md transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+              darkMode
+                ? 'hover:bg-stone-800 text-stone-200'
+                : 'hover:bg-stone-100 text-stone-700'
+            }`}
+          >
+            <Redo2 className="w-4 h-4" />
+          </button>
+          {savedNotice && (
+            <span className="ml-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 whitespace-nowrap">
+              <Check className="w-3.5 h-3.5" />
+              Saved
+            </span>
+          )}
+        </div>
       </div>
 
-      {/* Center: Level Switcher + View Switcher + Beginner/Pro Mode Toggle */}
+      {/* Center: Level Switcher + Core Canvas Switcher (2D / 3D / Split) + Discipline */}
       <div className="flex items-center gap-2 shrink-0">
         {levels.length > 0 && (
           <div
@@ -176,15 +988,15 @@ export const TopBar: React.FC<TopBarProps> = ({
                 : 'bg-stone-100 border-stone-200/80'
             }`}
           >
-            <Layers className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 ml-1 shrink-0" />
+            <Layers className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 ml-0.5 shrink-0" />
             <select
               aria-label="Active Building Level"
               value={activeLevelId}
               onChange={(e) =>
                 handleLevelChange && handleLevelChange(e.target.value)
               }
-              title="Active Building Level (LL) — Each level has its own 2D plan; 3D stacks all levels"
-              className={`text-xs font-semibold py-1 pr-1 bg-transparent focus:outline-none cursor-pointer ${
+              title="Active Building Level (LL)"
+              className={`text-xs font-semibold py-0.5 pr-1 bg-transparent focus:outline-none cursor-pointer ${
                 darkMode ? 'text-stone-100' : 'text-stone-800'
               }`}
             >
@@ -224,8 +1036,8 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <div
           role="group"
-          aria-label="View Mode Switcher"
-          className={`flex items-center p-1 rounded-lg border ${
+          aria-label="Canvas View Switcher"
+          className={`flex items-center p-0.5 rounded-lg border ${
             darkMode
               ? 'bg-stone-950 border-stone-800'
               : 'bg-stone-100 border-stone-200/80'
@@ -236,16 +1048,14 @@ export const TopBar: React.FC<TopBarProps> = ({
               { id: '2d', label: '2D Plan' },
               { id: '3d', label: '3D' },
               { id: 'split', label: 'Split' },
-              { id: 'schedules', label: 'Schedules' },
-              { id: 'sheets', label: 'Sheets' },
             ] as const
-          ).map((tab, tabIdx) => {
+          ).map((tab) => {
             const active = viewMode === tab.id;
             return (
               <button
                 key={tab.id}
-                style={{ order: tabIdx < 3 ? tabIdx : tabIdx + 1 }}
                 type="button"
+                data-testid={`view-${tab.id}-btn`}
                 onClick={() => onChangeViewMode(tab.id)}
                 aria-label={`Switch to ${tab.label} view`}
                 aria-pressed={active}
@@ -256,147 +1066,22 @@ export const TopBar: React.FC<TopBarProps> = ({
                     ? 'text-stone-300 hover:text-stone-100'
                     : 'text-stone-700 hover:text-stone-900'
                 }`}
-                title={`Switch to ${tab.label} view`}
               >
                 {tab.label}
               </button>
             );
           })}
-          {onOpenElevation && (
-            <div className="relative" style={{ order: 3 }}>
-              <button
-                ref={elevBtnRef}
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={elevMenuOpen}
-                aria-label="Elevations menu"
-                onClick={() => setElevMenuOpen((o) => !o)}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1 ${
-                  viewMode === 'elevation' || viewMode === 'roofplan' || viewMode === 'foundationplan' || viewMode === 'framingplan' || viewMode === 'stsection'
-                    ? 'bg-amber-600 text-white shadow-xs'
-                    : darkMode
-                    ? 'text-stone-300 hover:text-stone-100'
-                    : 'text-stone-700 hover:text-stone-900'
-                }`}
-                title="Elevations & Roof Plan"
-              >
-                <span>
-                  {viewMode === 'elevation' && elevationDir
-                    ? `${elevationDir[0].toUpperCase()}${elevationDir.slice(1)} Elev.`
-                    : viewMode === 'roofplan'
-                    ? 'Roof Plan'
-                    : viewMode === 'foundationplan'
-                    ? 'Foundation Plan'
-                    : viewMode === 'framingplan'
-                    ? 'Framing Plan'
-                    : viewMode === 'stsection'
-                    ? 'Section'
-                    : 'Elevations'}
-                </span>
-                <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${elevMenuOpen ? 'rotate-180' : ''}`} />
-              </button>
-              {elevMenuOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setElevMenuOpen(false)}
-                  />
-                  <div
-                    role="menu"
-                    style={{
-                      top: (elevBtnRef.current?.getBoundingClientRect().bottom ?? 48) + 4,
-                      left: Math.max(
-                        8,
-                        Math.min(
-                          elevBtnRef.current?.getBoundingClientRect().left ?? 120,
-                          (typeof window !== 'undefined' ? window.innerWidth : 1024) - 200
-                        )
-                      ),
-                    }}
-                    className={`fixed w-48 rounded-lg border shadow-xl z-50 py-1 text-xs ${
-                      darkMode ? 'bg-stone-900 border-stone-700 text-stone-100' : 'bg-white border-stone-200 text-stone-800'
-                    }`}
-                  >
-                    {(['north', 'south', 'east', 'west'] as ElevationDirection[]).map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setElevMenuOpen(false);
-                          onOpenElevation(d);
-                        }}
-                        className={`w-full text-left px-3 py-1.5 cursor-pointer flex items-center justify-between ${darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'}`}
-                      >
-                        <span>{d[0].toUpperCase() + d.slice(1)} Elevation</span>
-                        <span className="text-[10px] font-mono opacity-60">{d[0].toUpperCase()}</span>
-                      </button>
-                    ))}
-                    {onOpenRoofPlan && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setElevMenuOpen(false);
-                          onOpenRoofPlan();
-                        }}
-                        className={`w-full text-left px-3 py-1.5 border-t cursor-pointer ${darkMode ? 'border-stone-800 hover:bg-stone-800' : 'border-stone-100 hover:bg-stone-100'}`}
-                      >
-                        Roof Plan
-                      </button>
-                    )}
-                    {onOpenStructuralView && (
-                      <>
-                        <div className={`px-3 pt-2 pb-0.5 text-[10px] font-bold uppercase tracking-wider border-t ${darkMode ? 'border-stone-800 text-blue-400' : 'border-stone-100 text-blue-700'}`}>Structural</div>
-                        {(
-                          [
-                            ['foundationplan', 'Foundation Plan'],
-                            ['framingplan', 'Framing Plan'],
-                          ] as const
-                        ).map(([k, label]) => (
-                          <button
-                            key={k}
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setElevMenuOpen(false);
-                              onOpenStructuralView(k);
-                            }}
-                            className={`w-full text-left px-3 py-1.5 cursor-pointer ${darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'}`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                        {sections.map((sec) => (
-                          <button
-                            key={sec.id}
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setElevMenuOpen(false);
-                              onOpenStructuralView('stsection', sec.id);
-                            }}
-                            className={`w-full text-left px-3 py-1.5 cursor-pointer ${darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'}`}
-                          >
-                            {sec.name}
-                          </button>
-                        ))}
-                        {sections.length === 0 && <div className="px-3 py-1 text-[11px] text-stone-500">Sections: draw one with SEC</div>}
-                      </>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
         </div>
 
         {onChangeDiscipline && (
           <div
             role="radiogroup"
             aria-label="Discipline"
-            title="Discipline: Architectural hides structural-only elements; Structural fades finishes and shows structure strongly; Combined shows everything"
-            className={`flex items-center p-0.5 rounded-lg border text-[11px] font-semibold ${darkMode ? 'bg-stone-950 border-stone-800' : 'bg-stone-100 border-stone-200/80'}`}
+            className={`hidden lg:flex items-center p-0.5 rounded-lg border text-[11px] font-semibold ${
+              darkMode
+                ? 'bg-stone-950 border-stone-800'
+                : 'bg-stone-100 border-stone-200/80'
+            }`}
           >
             {(
               [
@@ -410,10 +1095,15 @@ export const TopBar: React.FC<TopBarProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={discipline === d}
-                aria-label={`${d[0].toUpperCase()}${d.slice(1)} discipline`}
                 onClick={() => onChangeDiscipline(d)}
-                className={`px-2 py-1 rounded-md cursor-pointer ${
-                  discipline === d ? (d === 'structural' ? 'bg-blue-700 text-white' : 'bg-stone-700 text-white') : darkMode ? 'text-stone-300' : 'text-stone-700'
+                className={`px-2 py-1 rounded-md cursor-pointer whitespace-nowrap ${
+                  discipline === d
+                    ? d === 'structural'
+                      ? 'bg-blue-700 text-white'
+                      : 'bg-stone-700 text-white'
+                    : darkMode
+                    ? 'text-stone-300 hover:text-stone-100'
+                    : 'text-stone-700 hover:text-stone-900'
                 }`}
               >
                 {label}
@@ -421,113 +1111,10 @@ export const TopBar: React.FC<TopBarProps> = ({
             ))}
           </div>
         )}
-
-        {onOpenVisibilityModal && (
-          <button
-            type="button"
-            onClick={onOpenVisibilityModal}
-            aria-label="Visibility and Graphics Overrides (VV)"
-            title="Visibility / Graphics Overrides (VV / VG)"
-            className={`px-2 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer ${
-              darkMode
-                ? 'border-stone-800 bg-stone-950 hover:bg-stone-800 text-stone-200'
-                : 'border-stone-200 bg-stone-100 hover:bg-stone-200 text-stone-800'
-            }`}
-          >
-            <Eye className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-            <span className="font-mono text-[11px] font-semibold">VV</span>
-          </button>
-        )}
-
-        {/* Beginner / Pro Mode Toggle */}
-        {onToggleUiMode && (
-          <div
-            role="group"
-            aria-label="Beginner or Pro Interface Mode"
-            data-testid="ui-mode-toggle"
-            className={`flex items-center p-0.5 rounded-lg border text-xs font-semibold shrink-0 ${
-              darkMode
-                ? 'bg-stone-950 border-stone-800'
-                : 'bg-stone-100 border-stone-200'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => uiMode !== 'beginner' && onToggleUiMode()}
-              aria-label="Switch to Beginner Mode (Toolbar labels and step hints)"
-              aria-pressed={uiMode === 'beginner'}
-              title="Beginner Mode: Shows labels under toolbar icons and step-by-step hints"
-              className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                uiMode === 'beginner'
-                  ? 'bg-amber-600 text-white shadow-xs'
-                  : darkMode
-                  ? 'text-stone-300 hover:text-stone-100'
-                  : 'text-stone-700 hover:text-stone-900'
-              }`}
-            >
-              Beginner
-            </button>
-            <button
-              type="button"
-              onClick={() => uiMode !== 'pro' && onToggleUiMode()}
-              aria-label="Switch to Pro Mode (Icons only and larger command line)"
-              aria-pressed={uiMode === 'pro'}
-              title="Pro Mode: Compact icon-only toolbar and larger AutoCAD/Revit command line"
-              className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                uiMode === 'pro'
-                  ? 'bg-amber-600 text-white shadow-xs'
-                  : darkMode
-                  ? 'text-stone-300 hover:text-stone-100'
-                  : 'text-stone-700 hover:text-stone-900'
-              }`}
-            >
-              Pro
-            </button>
-          </div>
-        )}
       </div>
 
-      {/* Right: Undo, Redo, Units, Save, File/Export Menu, Dark Mode, Help */}
+      {/* Right: Quick Units, Dark Mode, Help */}
       <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={onUndo}
-          disabled={!canUndo}
-          aria-label="Undo (U)"
-          title="Undo (U / Ctrl+Z)"
-          className={`p-2 rounded-md text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-            darkMode
-              ? 'hover:bg-stone-800 text-stone-200'
-              : 'hover:bg-stone-100 text-stone-700'
-          }`}
-        >
-          <Undo2 className="w-4 h-4" />
-          <span className="hidden min-[1800px]:inline">Undo</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onRedo}
-          disabled={!canRedo}
-          aria-label="Redo (REDO)"
-          title="Redo (REDO / Ctrl+Y)"
-          className={`p-2 rounded-md text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-            darkMode
-              ? 'hover:bg-stone-800 text-stone-200'
-              : 'hover:bg-stone-100 text-stone-700'
-          }`}
-        >
-          <Redo2 className="w-4 h-4" />
-          <span className="hidden min-[1800px]:inline">Redo</span>
-        </button>
-
-        <div
-          className={`h-4 w-px mx-1 ${
-            darkMode ? 'bg-stone-800' : 'bg-stone-200'
-          }`}
-        />
-
-        {/* Units Switcher */}
         <button
           type="button"
           onClick={onToggleUnits}
@@ -535,395 +1122,21 @@ export const TopBar: React.FC<TopBarProps> = ({
             units === 'imperial' ? 'Imperial feet and inches' : 'Metric millimeters'
           })`}
           title="Toggle drawing units between Imperial (ft-in) and Metric (mm)"
-          className={`px-2.5 py-1.5 rounded-md text-xs font-mono font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+          className={`px-2 py-1 rounded-md text-xs font-mono font-medium border transition-colors cursor-pointer whitespace-nowrap ${
             darkMode
               ? 'border-stone-700 bg-stone-800 hover:bg-stone-700 text-stone-200'
               : 'border-stone-300 bg-stone-50 hover:bg-stone-100 text-stone-800'
           }`}
         >
-          <span className="hidden min-[1800px]:inline">{units === 'imperial' ? `ft-in (12'-6")` : 'Metric (mm)'}</span>
-          <span className="min-[1800px]:hidden">{units === 'imperial' ? 'ft-in' : 'mm'}</span>
+          {units === 'imperial' ? 'ft-in' : 'mm'}
         </button>
 
-        {/* Save Button */}
-        <button
-          type="button"
-          onClick={onSaveLocal}
-          aria-label="Save project to browser storage (Ctrl+S)"
-          title="Save project to browser storage (Ctrl+S)"
-          className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
-            savedNotice
-              ? 'border-emerald-600 bg-emerald-600 text-white'
-              : darkMode
-              ? 'border-stone-700 hover:bg-stone-800 text-stone-200'
-              : 'border-stone-300 hover:bg-stone-100 text-stone-800'
-          }`}
-        >
-          {savedNotice ? (
-            <>
-              <Check className="w-3.5 h-3.5" />
-              <span>Saved</span>
-            </>
-          ) : (
-            <>
-              <Save className="w-3.5 h-3.5" />
-              <span className="hidden min-[1800px]:inline">Save</span>
-            </>
-          )}
-        </button>
-
-        {/* Project & Export Dropdown */}
-        <div className="relative">
-          <button
-            ref={exportBtnRef}
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            aria-expanded={menuOpen}
-            aria-label="Project and Export Menu"
-            title="Project File & Export Options (DXF, IFC4, PDF, PNG, JSON)"
-            className="px-3 py-1.5 rounded-md text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export &amp; File</span>
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
-          </button>
-
-          {menuOpen && (
-            <>
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setMenuOpen(false)}
-              />
-              <div
-                role="menu"
-                aria-label="Project and Export Options"
-                style={{
-                  top: (exportBtnRef.current?.getBoundingClientRect().bottom ?? 48) + 6,
-                  right: Math.max(
-                    8,
-                    (typeof window !== 'undefined' ? window.innerWidth : 1024) -
-                      (exportBtnRef.current?.getBoundingClientRect().right ?? 1016)
-                  ),
-                }}
-                className={`fixed w-64 max-h-[80vh] overflow-y-auto rounded-lg border shadow-lg py-1.5 z-50 text-xs ${
-                  darkMode
-                    ? 'bg-stone-900 border-stone-700 text-stone-100'
-                    : 'bg-white border-stone-200 text-stone-800'
-                }`}
-              >
-                <div className="px-3 py-1 text-[11px] font-semibold text-stone-500 dark:text-stone-400">
-                  Project Files &amp; CAD Import
-                </div>
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label="New Blank Project"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onNewBlankProject();
-                  }}
-                  className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                    darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                  }`}
-                >
-                  <FilePlus2 className="w-4 h-4 text-amber-600" />
-                  <span>New Blank Project</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label="Load Sample 2-Room House"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onLoadSampleProject();
-                  }}
-                  className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                    darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                  }`}
-                >
-                  <Home className="w-4 h-4 text-amber-600" />
-                  <span>Load Sample 2-Room House</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label="Import CAD DXF File"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    dxfInputRef.current?.click();
-                  }}
-                  className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                    darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                  }`}
-                >
-                  <FileUp className="w-4 h-4 text-amber-600" />
-                  <div>
-                    <div className="font-medium">Import CAD (.dxf)…</div>
-                    <div className="text-[10px] text-stone-500 dark:text-stone-400">
-                      LINE, LWPOLYLINE, CIRCLE, ARC, TEXT
-                    </div>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label="Open Project JSON File"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    fileInputRef.current?.click();
-                  }}
-                  className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                    darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                  }`}
-                >
-                  <FolderOpen className="w-4 h-4 text-stone-500" />
-                  <span>Open Project (.json)…</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label="Save Project JSON File"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onExportJson();
-                  }}
-                  className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                    darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                  }`}
-                >
-                  <Save className="w-4 h-4 text-stone-500" />
-                  <span>Save Project (.json)</span>
-                </button>
-                <a
-                  href="/archiforma_latest.zip"
-                  download="archiforma_latest.zip"
-                  role="menuitem"
-                  aria-label="Download Project Source Code ZIP"
-                  onClick={() => setMenuOpen(false)}
-                  className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                    darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                  }`}
-                >
-                  <Download className="w-4 h-4 text-amber-600" />
-                  <div>
-                    <div className="font-medium">Download Source Code (.zip)</div>
-                    <div className="text-[10px] text-stone-500 dark:text-stone-400">
-                      Complete Archiforma source archive
-                    </div>
-                  </div>
-                </a>
-
-                <div
-                  className={`my-1 border-t ${
-                    darkMode ? 'border-stone-800' : 'border-stone-200'
-                  }`}
-                />
-                <div className="px-3 py-1 text-[11px] font-semibold text-stone-500 dark:text-stone-400">
-                  Documentation, CAD &amp; BIM Export
-                </div>
-
-                {onExportPdf && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    aria-label="Export Multi-Page PDF Sheets"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onExportPdf();
-                    }}
-                    className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                      darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                    }`}
-                  >
-                    <FileText className="w-4 h-4 text-rose-600" />
-                    <div>
-                      <div className="font-medium">Export Sheets (.pdf)</div>
-                      <div className="text-[10px] text-stone-500 dark:text-stone-400">
-                        Multi-page A3 / Tabloid / A1 sheets
-                      </div>
-                    </div>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label="Export CAD DXF File"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onExportDxf('level');
-                  }}
-                  className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                    darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                  }`}
-                >
-                  <FileCode2 className="w-4 h-4 text-amber-600" />
-                  <div>
-                    <div className="font-medium">Export CAD (.dxf) — current level</div>
-                    <div className="text-[10px] text-stone-500 dark:text-stone-400">
-                      AutoCAD R2000 · layers, dimensions, hatches &amp; blocks
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label="Export CAD DXF File with all levels"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onExportDxf('all');
-                  }}
-                  className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                    darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                  }`}
-                >
-                  <FileCode2 className="w-4 h-4 text-amber-600/70" />
-                  <div>
-                    <div className="font-medium">Export CAD (.dxf) — all levels</div>
-                    <div className="text-[10px] text-stone-500 dark:text-stone-400">
-                      Every level stacked at its elevation (Z)
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label="Export CAD DXF File with elevations"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onExportDxf('elevations');
-                  }}
-                  className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                    darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                  }`}
-                >
-                  <FileCode2 className="w-4 h-4 text-orange-600" />
-                  <div>
-                    <div className="font-medium">Export CAD (.dxf) — plan + elevations</div>
-                    <div className="text-[10px] text-stone-500 dark:text-stone-400">
-                      N/S/E/W elevations as 2D linework (A-ELEV layers)
-                    </div>
-                  </div>
-                </button>
-
-                {onExportIfc && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    aria-label="Export IFC4 BIM File"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onExportIfc();
-                    }}
-                    className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                      darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                    }`}
-                  >
-                    <Cuboid className="w-4 h-4 text-teal-600" />
-                    <div>
-                      <div className="font-medium">Export BIM (.ifc — IFC4)</div>
-                      <div className="text-[10px] text-stone-500 dark:text-stone-400">
-                        Walls, Doors, Windows, Slabs &amp; Spaces
-                      </div>
-                    </div>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label="Export 2D Plan PNG"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onExport2dPng();
-                  }}
-                  className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                    darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                  }`}
-                >
-                  <ImageIcon className="w-4 h-4 text-sky-600" />
-                  <span>Export 2D Plan (.png)</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label="Export 3D View PNG"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onExport3dPng();
-                  }}
-                  className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                    darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                  }`}
-                >
-                  <Box className="w-4 h-4 text-emerald-600" />
-                  <span>Export 3D View (.png)</span>
-                </button>
-
-                {onStartTour && (
-                  <>
-                    <div
-                      className={`my-1 border-t ${
-                        darkMode ? 'border-stone-800' : 'border-stone-200'
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      aria-label="Replay 5-Step Guided Tour"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onStartTour();
-                      }}
-                      className={`w-full px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer font-medium text-amber-600 dark:text-amber-400 ${
-                        darkMode ? 'hover:bg-stone-800' : 'hover:bg-stone-100'
-                      }`}
-                    >
-                      <HelpCircle className="w-4 h-4" />
-                      <span>Replay 5-Step Guided Tour</span>
-                    </button>
-                  </>
-                )}
-              </div>
-            </>
-          )}
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            aria-label="Open Project JSON File Input"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) onImportJson(file);
-              e.target.value = '';
-            }}
-          />
-
-          <input
-            ref={dxfInputRef}
-            type="file"
-            accept=".dxf"
-            aria-label="Import CAD DXF File Input"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file && onImportDxf) onImportDxf(file);
-              e.target.value = '';
-            }}
-          />
-        </div>
-
-        {/* Dark mode toggle */}
         <button
           type="button"
           onClick={onToggleDarkMode}
           aria-label={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          className={`p-2 rounded-md transition-colors cursor-pointer ${
+          className={`p-1.5 rounded-md transition-colors cursor-pointer ${
             darkMode
               ? 'hover:bg-stone-800 text-amber-400'
               : 'hover:bg-stone-100 text-stone-700'
@@ -932,40 +1145,57 @@ export const TopBar: React.FC<TopBarProps> = ({
           {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
 
-        {/* Keyboard Shortcut Cheat Sheet (Ctrl+/) */}
-        {onOpenShortcuts && (
-          <button
-            type="button"
-            onClick={onOpenShortcuts}
-            aria-label="Keyboard Shortcut Cheat Sheet (Ctrl+/)"
-            title="Keyboard Shortcut Cheat Sheet (Ctrl+/)"
-            className={`px-2 py-1.5 rounded-md text-xs font-mono font-semibold border transition-colors cursor-pointer hidden sm:inline-flex items-center ${
-              darkMode
-                ? 'border-stone-700 bg-stone-800 hover:bg-stone-700 text-stone-200'
-                : 'border-stone-300 bg-stone-100 hover:bg-stone-200 text-stone-800'
-            }`}
-          >
-            Ctrl+/
-          </button>
-        )}
-
-        {/* Help Button (?) */}
         <button
           type="button"
           onClick={onOpenHelp}
           aria-label="Help and Command Reference (F1)"
           title="Help & AutoCAD/Revit Command Reference (F1)"
-          className={`px-2.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 border transition-colors cursor-pointer ${
+          className={`px-2 py-1 rounded-md text-xs font-semibold flex items-center gap-1 border transition-colors cursor-pointer ${
             darkMode
               ? 'border-stone-700 bg-stone-800 hover:bg-stone-700 text-stone-100'
               : 'border-stone-300 bg-stone-100 hover:bg-stone-200 text-stone-800'
           }`}
         >
-          <HelpCircle className="w-4 h-4 text-amber-600" />
-          <span>?</span>
+          <HelpCircle className="w-3.5 h-3.5 text-amber-600" />
+          <span className="hidden sm:inline">Help</span>
         </button>
+
+        {onToggleAiDrawer && (
+          <button
+            type="button"
+            data-testid="ai-floorplan-btn"
+            onClick={onToggleAiDrawer}
+            aria-expanded={aiDrawerOpen}
+            aria-label="Open AI Floor Plan Designer"
+            title="AI Floor Plan Designer — generate a complete architectural floor plan from natural language"
+            className={`px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              aiDrawerOpen
+                ? 'bg-amber-600 border-amber-500 text-white shadow-sm ring-2 ring-amber-500/35'
+                : darkMode
+                ? 'bg-amber-600/90 hover:bg-amber-500 border-amber-500/70 text-white shadow-xs'
+                : 'bg-amber-600 hover:bg-amber-700 border-amber-600 text-white shadow-xs'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>AI Floor Plan</span>
+          </button>
+        )}
       </div>
     </header>
   );
 };
 
+const CompassIconPlaceholder: React.FC = () => (
+  <svg
+    className="w-4 h-4 text-amber-600"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <circle cx="12" cy="12" r="10" />
+    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+  </svg>
+);

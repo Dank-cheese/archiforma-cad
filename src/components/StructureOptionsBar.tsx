@@ -1,10 +1,19 @@
 import React, { useState } from 'react';
-import type { BeamJustification, LoadKind, RebarLayoutRule, RebarPlacement, RebarShape, SteelConnectionKind, StructuralJointKind, ToolId, UnitSystem } from '../types/model';
+import type { BeamJustification, BlockDefinition, LoadKind, RebarLayoutRule, RebarPlacement, RebarShape, SteelConnectionKind, StructuralJointKind, ToolId, UnitSystem } from '../types/model';
 import { formatLength, parseLengthInput } from '../engine/geometry';
 import { BAR_SIZES, LOAD_UNITS, materialById, profilesFor, STRUCTURAL_MATERIALS, SHAPE_LABEL } from '../engine/structure';
 import { isStructureTool, type StructToolState } from '../engine/structureTools';
 import { TAIL_CUTS, TRUSS_STYLES } from '../engine/timber';
 import type { TailCut, TrussStyle } from '../types/model';
+import {
+  DEFAULT_MEP_TOOL,
+  getSystemsForDiscipline,
+  isMepDeviceTool,
+  isMepTool,
+  mepDeviceBlocksForDiscipline,
+  mepDisciplineForTool,
+  type MepToolState,
+} from '../engine/mep';
 
 const TITLES: Partial<Record<ToolId, string>> = {
   footing: 'FOOTING (FT)',
@@ -23,6 +32,12 @@ const TITLES: Partial<Record<ToolId, string>> = {
   truss: 'TIMBER TRUSS (TR)',
   kneebrace: 'KNEE BRACE (KB)',
   roofframing: 'TIMBER ROOF FRAMING (TRF)',
+  pipe: 'PLUMBING PIPE (PI)',
+  plumbingfixture: 'PLUMBING EQUIPMENT (PFX)',
+  conduit: 'ELECTRICAL CONDUIT (EW)',
+  electricaldevice: 'ELECTRICAL DEVICE (ELP)',
+  duct: 'HVAC DUCTWORK (DT)',
+  hvacunit: 'HVAC EQUIPMENT (HVU)',
 };
 
 const HINTS: Partial<Record<ToolId, string>> = {
@@ -42,18 +57,46 @@ const HINTS: Partial<Record<ToolId, string>> = {
   truss: 'Click inside a room (short span) · or two bearing clicks',
   kneebrace: 'Click a post where beams frame in',
   roofframing: 'Click a roof',
+  pipe: 'Click pipe path vertices · Enter to finish',
+  plumbingfixture: 'Click to place · R to rotate 90°',
+  conduit: 'Click conduit route points · Enter to finish',
+  electricaldevice: 'Click to place · R to rotate 90°',
+  duct: 'Click duct vertices · Enter to finish',
+  hvacunit: 'Click to place · R to rotate 90°',
 };
 
-/** Options bar for the structural tools (common options; advanced ones under More…). */
+/** Options bar for the structural & MEP tools (common options; advanced ones under More…). */
 export const StructureOptionsBar: React.FC<{
   activeTool: ToolId;
   st: StructToolState;
   onChange: (next: StructToolState) => void;
+  mep?: MepToolState;
+  onMepChange?: (next: MepToolState) => void;
+  onFinishMepRun?: () => void;
+  mepDraftCount?: number;
+  blocks?: BlockDefinition[];
+  activeInsertBlockId?: string;
+  onSelectInsertBlock?: (blockId: string) => void;
+  onRotateInsertBlock?: () => void;
   units: UnitSystem;
   darkMode: boolean;
-}> = ({ activeTool, st, onChange, units, darkMode }) => {
+}> = ({
+  activeTool,
+  st,
+  onChange,
+  mep = DEFAULT_MEP_TOOL,
+  onMepChange,
+  onFinishMepRun,
+  mepDraftCount = 0,
+  blocks = [],
+  activeInsertBlockId,
+  onSelectInsertBlock,
+  onRotateInsertBlock,
+  units,
+  darkMode,
+}) => {
   const [more, setMore] = useState(false);
-  if (!isStructureTool(activeTool)) return null;
+  if (!isStructureTool(activeTool) && !isMepTool(activeTool)) return null;
   const box = `absolute top-2 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl border shadow-lg text-xs max-w-[96%] ${
     darkMode ? 'bg-stone-900/95 border-stone-700 text-stone-100' : 'bg-white/95 border-stone-200 text-stone-800'
   }`;
@@ -373,6 +416,159 @@ export const StructureOptionsBar: React.FC<{
           <span className="text-stone-500">{LOAD_UNITS[units][st.load.kind]}</span>
         </>
       )}
+      {activeTool === 'pipe' && onMepChange && (
+        <>
+          <select
+            aria-label="Pipe system"
+            value={mep.pipeSystem}
+            onChange={(e) => {
+              const sys = e.target.value as MepToolState['pipeSystem'];
+              const meta = getSystemsForDiscipline('plumbing').find((m) => m.id === sys);
+              onMepChange({
+                ...mep,
+                pipeSystem: sys,
+                pipeDiameter: meta?.defaultSize ?? mep.pipeDiameter,
+                pipeElevation: meta?.defaultElevation ?? mep.pipeElevation,
+              });
+            }}
+            className={sel}
+          >
+            {getSystemsForDiscipline('plumbing').map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label} ({s.shortCode})
+              </option>
+            ))}
+          </select>
+          <Num label="Ø in" value={mep.pipeDiameter} step={0.5} onSet={(v) => onMepChange({ ...mep, pipeDiameter: Math.max(0.5, v) })} />
+          <Len label="Elev." value={mep.pipeElevation} allowNeg onSet={(v) => onMepChange({ ...mep, pipeElevation: v })} />
+          {mepDraftCount >= 2 && onFinishMepRun && (
+            <button
+              type="button"
+              onClick={onFinishMepRun}
+              className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white font-semibold cursor-pointer"
+            >
+              Finish Pipe (Enter)
+            </button>
+          )}
+        </>
+      )}
+      {activeTool === 'conduit' && onMepChange && (
+        <>
+          <select
+            aria-label="Electrical circuit system"
+            value={mep.conduitSystem}
+            onChange={(e) => {
+              const sys = e.target.value as MepToolState['conduitSystem'];
+              const meta = getSystemsForDiscipline('electrical').find((m) => m.id === sys);
+              onMepChange({
+                ...mep,
+                conduitSystem: sys,
+                conduitSize: meta?.defaultSize ?? mep.conduitSize,
+                conduitElevation: meta?.defaultElevation ?? mep.conduitElevation,
+              });
+            }}
+            className={sel}
+          >
+            {getSystemsForDiscipline('electrical').map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label} ({s.shortCode})
+              </option>
+            ))}
+          </select>
+          <Num label="Ø in" value={mep.conduitSize} step={0.25} onSet={(v) => onMepChange({ ...mep, conduitSize: Math.max(0.5, v) })} />
+          <Len label="Elev." value={mep.conduitElevation} allowNeg onSet={(v) => onMepChange({ ...mep, conduitElevation: v })} />
+          {mepDraftCount >= 2 && onFinishMepRun && (
+            <button
+              type="button"
+              onClick={onFinishMepRun}
+              className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
+            >
+              Finish Conduit (Enter)
+            </button>
+          )}
+        </>
+      )}
+      {activeTool === 'duct' && onMepChange && (
+        <>
+          <select
+            aria-label="HVAC duct system"
+            value={mep.ductSystem}
+            onChange={(e) => {
+              const sys = e.target.value as MepToolState['ductSystem'];
+              const meta = getSystemsForDiscipline('hvac').find((m) => m.id === sys);
+              onMepChange({
+                ...mep,
+                ductSystem: sys,
+                ductShape: meta?.defaultShape ?? mep.ductShape,
+                ductWidth: meta?.defaultSize ?? mep.ductWidth,
+                ductHeight: meta?.defaultHeight ?? mep.ductHeight,
+                ductElevation: meta?.defaultElevation ?? mep.ductElevation,
+              });
+            }}
+            className={sel}
+          >
+            {getSystemsForDiscipline('hvac').map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label} ({s.shortCode})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Duct shape"
+            value={mep.ductShape}
+            onChange={(e) => onMepChange({ ...mep, ductShape: e.target.value as 'rectangular' | 'round' })}
+            className={sel}
+          >
+            <option value="rectangular">Rectangular</option>
+            <option value="round">Round</option>
+          </select>
+          <Num label={mep.ductShape === 'rectangular' ? 'W in' : 'Ø in'} value={mep.ductWidth} step={2} onSet={(v) => onMepChange({ ...mep, ductWidth: Math.max(4, v) })} />
+          {mep.ductShape === 'rectangular' && (
+            <Num label="H in" value={mep.ductHeight} step={2} onSet={(v) => onMepChange({ ...mep, ductHeight: Math.max(4, v) })} />
+          )}
+          <Len label="Elev." value={mep.ductElevation} allowNeg onSet={(v) => onMepChange({ ...mep, ductElevation: v })} />
+          {mepDraftCount >= 2 && onFinishMepRun && (
+            <button
+              type="button"
+              onClick={onFinishMepRun}
+              className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer"
+            >
+              Finish Duct (Enter)
+            </button>
+          )}
+        </>
+      )}
+      {isMepDeviceTool(activeTool) && onSelectInsertBlock && (() => {
+        const disc = mepDisciplineForTool(activeTool);
+        const list = mepDeviceBlocksForDiscipline(blocks, disc);
+        return (
+          <>
+            <select
+              aria-label="MEP equipment"
+              value={list.some((b) => b.id === activeInsertBlockId) ? activeInsertBlockId : list[0]?.id || ''}
+              onChange={(e) => onSelectInsertBlock(e.target.value)}
+              className={sel}
+            >
+              {list.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+            {onRotateInsertBlock && (
+              <button
+                type="button"
+                onClick={onRotateInsertBlock}
+                className={`px-2 py-0.5 rounded border text-[11px] font-medium cursor-pointer ${
+                  darkMode ? 'bg-stone-800 border-stone-700 hover:bg-stone-700' : 'bg-stone-50 border-stone-300 hover:bg-stone-100'
+                }`}
+              >
+                Rotate 90° (R)
+              </button>
+            )}
+          </>
+        );
+      })()}
       <span className="text-stone-500">{HINTS[activeTool]}</span>
       {hasMore && (
         <button type="button" onClick={() => setMore((m) => !m)} className="text-[11px] text-amber-600 hover:underline cursor-pointer">

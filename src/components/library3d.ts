@@ -516,6 +516,430 @@ export function buildLibrary3D(kind: string, w: number, d: number, h: number, co
       put(g, M.stone, 0, h * 0.4, 0);
       break;
     }
+    // ------------------------------------------------------------------ MEP EQUIPMENT (PLUMBING / ELECTRICAL / HVAC)
+    case 'mep-water-heater': {
+      const tankR = Math.min(hw, hd) * 0.94;
+      const bodyMat = mat('#e2e8f0', { roughness: 0.35, metalness: 0.45 });
+      const collarMat = mat('#334155', { roughness: 0.55, metalness: 0.5 });
+      // Drain pan + cylindrical insulated tank + top cap
+      C(tankR + 1.5, tankR + 1.5, 2, 0, 1, 0, collarMat, 20);
+      C(tankR, tankR, h - 8, 0, 2 + (h - 8) / 2, 0, bodyMat, 24);
+      C(tankR * 0.96, tankR, 2.5, 0, h - 5, 0, collarMat, 24);
+      // Center flue vent + cold (blue) and hot (red) copper stubs
+      C(2.2, 2.2, 10, 0, h + 1, 0, M.steel, 14);
+      C(0.7, 0.7, 8, -4.5, h, -1.5, mat('#0284c7', { roughness: 0.3, metalness: 0.65 }), 10);
+      C(0.7, 0.7, 8, 4.5, h, -1.5, mat('#dc2626', { roughness: 0.3, metalness: 0.65 }), 10);
+      // Front control thermostat box + pressure relief valve
+      B(5.5, 7, 2.2, 0, h * 0.25, tankR + 0.6, mat('#1e293b', { roughness: 0.6 }));
+      C(0.8, 0.8, 4, tankR * 0.75, h * 0.78, tankR * 0.45, M.copper, 10);
+      break;
+    }
+    case 'mep-manifold': {
+      const boxMat = mat('#cbd5e1', { roughness: 0.35, metalness: 0.55 });
+      B(w, h, d * 0.6, 0, h / 2, -d * 0.15, boxMat);
+      // Hot (left/red) and Cold (right/blue) headers with shutoff valves
+      LX(1.1, w - 4, 0, h * 0.68, d * 0.22, mat('#dc2626', { roughness: 0.3, metalness: 0.55 }));
+      LX(1.1, w - 4, 0, h * 0.35, d * 0.22, mat('#0284c7', { roughness: 0.3, metalness: 0.55 }));
+      for (let i = 0; i < 4; i++) {
+        const vx = -w * 0.32 + i * (w * 0.21);
+        C(0.65, 0.65, 4.5, vx, h * 0.52, d * 0.22, M.copper, 8);
+        B(1.8, 0.8, 1.4, vx, h * 0.68, d * 0.38, mat('#ef4444', { roughness: 0.4 }));
+        B(1.8, 0.8, 1.4, vx, h * 0.35, d * 0.38, mat('#0ea5e9', { roughness: 0.4 }));
+      }
+      break;
+    }
+    case 'mep-floor-drain': {
+      const r = Math.min(hw, hd);
+      C(r, r, 1.2, 0, 0.6, 0, M.steel, 20);
+      C(r * 0.82, r * 0.82, 1.4, 0, 0.75, 0, mat('#334155', { roughness: 0.5, metalness: 0.6 }), 18);
+      for (let i = -2; i <= 2; i++) {
+        B(r * 1.45, 0.35, 0.7, 0, 1.5, i * (r * 0.26), M.steel);
+      }
+      break;
+    }
+    case 'mep-elec-panel': {
+      const boxMat = mat('#64748b', { roughness: 0.4, metalness: 0.55 });
+      const doorMat = mat('#94a3b8', { roughness: 0.35, metalness: 0.6 });
+      const labelMat = mat('#f59e0b', { roughness: 0.5 });
+      // Flush metal enclosure + recessed front door + latch + warning badge + conduit stubs
+      B(w, h, d * 0.75, 0, h / 2, 0, boxMat);
+      B(w - 1.6, h - 1.6, 0.8, 0, h / 2, d * 0.38 + 0.4, doorMat);
+      B(1.4, 4.5, 1.2, w * 0.34, h * 0.5, d * 0.45, M.iron);
+      B(4.5, 2.2, 0.3, 0, h * 0.72, d * 0.45 + 0.3, labelMat);
+      for (const cx of [-w * 0.25, 0, w * 0.25]) {
+        C(0.75, 0.75, 8, cx, h + 4, 0, M.steel, 10);
+      }
+      break;
+    }
+    case 'mep-outlet': {
+      const y = 16; // standard receptacle mounting height
+      B(3.2, 4.8, 0.6, 0, y, 0, M.white);
+      B(1.8, 1.4, 0.8, 0, y + 1.0, 0.2, mat('#334155', { roughness: 0.6 }));
+      B(1.8, 1.4, 0.8, 0, y - 1.0, 0.2, mat('#334155', { roughness: 0.6 }));
+      break;
+    }
+    case 'mep-switch': {
+      B(3.2, 4.8, 0.6, 0, 0, 0, M.white);
+      B(1.1, 2.4, 0.9, 0, 0, 0.35, mat('#e2e8f0', { roughness: 0.3 }));
+      break;
+    }
+    case 'mep-recessed-light': {
+      const r = Math.min(hw, hd) * 0.9;
+      C(r, r, 0.9, 0, -0.45, 0, M.white, 20);
+      C(r * 0.72, r * 0.72, 1.1, 0, -0.55, 0, mat('#fef9c3', { roughness: 0.2, emissive: '#fde047', emissiveIntensity: 0.55 }), 18);
+      C(r * 0.78, r * 0.78, 3.2, 0, 1.6, 0, M.steel, 16);
+      break;
+    }
+    case 'mep-air-handler': {
+      const cabMat = mat('#64748b', { roughness: 0.42, metalness: 0.52 });
+      const panelMat = mat('#94a3b8', { roughness: 0.35, metalness: 0.58 });
+      const plenumMat = mat('#cbd5e1', { roughness: 0.3, metalness: 0.72 });
+      // Main furnace cabinet + upper/lower service panels + top supply plenum + side return duct boot
+      B(w, h * 0.82, d, 0, h * 0.41, 0, cabMat);
+      B(w - 2.5, h * 0.35, 1.2, 0, h * 0.6, hd + 0.4, panelMat);
+      B(w - 2.5, h * 0.35, 1.2, 0, h * 0.22, hd + 0.4, panelMat);
+      // Supply plenum rising above cabinet
+      B(w * 0.78, h * 0.24, d * 0.78, 0, h * 0.94, 0, plenumMat);
+      // Filter rack & return boot on side
+      B(6, h * 0.34, d * 0.72, -hw - 3, h * 0.2, 0, plenumMat);
+      // Status indicator / louver vents
+      for (let i = 0; i < 4; i++) {
+        B(w * 0.5, 0.7, 0.5, 0, h * 0.14 + i * 2.2, hd + 1.1, M.iron);
+      }
+      break;
+    }
+    case 'mep-condenser': {
+      const padMat = mat('#94a3b8', { roughness: 0.85 });
+      const bodyMat = mat('#475569', { roughness: 0.5, metalness: 0.45 });
+      const coilMat = mat('#334155', { roughness: 0.65, metalness: 0.5 });
+      // Concrete equipment pad
+      B(w + 4, 3, d + 4, 0, 1.5, 0, padMat);
+      // Louvered outer casing + corner posts
+      B(w, h - 3, d, 0, 3 + (h - 3) / 2, 0, bodyMat);
+      B(w - 3, h - 6, d - 3, 0, 3 + (h - 3) / 2, 0, coilMat);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        B(2.6, h - 2.5, 2.6, sx * (hw - 1.3), 3 + (h - 2.5) / 2, sz * (hd - 1.3), mat('#64748b', { roughness: 0.35, metalness: 0.55 }));
+      }
+      // Top circular fan shroud & blades + refrigerant line stubs
+      C(Math.min(hw, hd) * 0.72, Math.min(hw, hd) * 0.76, 2.2, 0, h + 0.8, 0, M.iron, 24);
+      B(Math.min(w, d) * 0.6, 0.6, 3.2, 0, h + 1.2, 0, M.steel, 0.4);
+      B(Math.min(w, d) * 0.6, 0.6, 3.2, 0, h + 1.2, 0, M.steel, 1.97);
+      C(0.8, 0.8, 10, hw + 1.2, 10, -hd * 0.5, M.copper, 10);
+      break;
+    }
+    case 'mep-supply-diffuser': {
+      const trimMat = mat('#f8fafc', { roughness: 0.35 });
+      const louverMat = mat('#cbd5e1', { roughness: 0.4, metalness: 0.3 });
+      B(w, 1.2, d, 0, -0.6, 0, trimMat);
+      B(w * 0.72, 1.6, d * 0.72, 0, -0.9, 0, louverMat);
+      B(w * 0.42, 2.0, d * 0.42, 0, -1.1, 0, trimMat);
+      C(Math.min(hw, hd) * 0.55, Math.min(hw, hd) * 0.55, 4, 0, 2, 0, M.steel, 16);
+      break;
+    }
+    case 'mep-return-grille': {
+      const frameMat = mat('#f1f5f9', { roughness: 0.4 });
+      B(w, 1.2, d, 0, -0.6, 0, frameMat);
+      const slats = 6;
+      for (let i = 0; i < slats; i++) {
+        const z = -hd + 2 + (i * (d - 4)) / (slats - 1);
+        B(w - 2.4, 0.5, 0.9, 0, -1.1, z, mat('#94a3b8', { roughness: 0.45, metalness: 0.35 }));
+      }
+      B(w - 2, 3.5, d - 2, 0, 1.75, 0, M.steel);
+      break;
+    }
+    case 'mep-thermostat': {
+      C(2.6, 2.6, 1.2, 0, 0, 0.6, M.steel, 20);
+      const face = C(2.1, 2.1, 1.35, 0, 0, 0.7, mat('#0f172a', { roughness: 0.18, emissive: '#0284c7', emissiveIntensity: 0.4 }), 20);
+      face.rotation.x = Math.PI / 2;
+      break;
+    }
+    // ------------------------------------------------------------------ PARKING LOTS & PAVING
+    case 'parking-stall-9x18': {
+      const asphalt = mat('#27303f', { roughness: 0.92 });
+      const stripe = mat('#f8fafc', { roughness: 0.55 });
+      const curbMat = mat('#cbd5e1', { roughness: 0.85 });
+      const yellow = mat('#facc15', { roughness: 0.5 });
+      // Asphalt pad
+      B(w, 1.2, d, 0, 0.6, 0, asphalt);
+      // White stall lines (left, right, head)
+      B(4, 1.35, d - 8, -hw + 2.5, 0.7, 2, stripe);
+      B(4, 1.35, d - 8, hw - 2.5, 0.7, 2, stripe);
+      B(w - 4, 1.35, 4, 0, 0.7, -hd + 3, stripe);
+      // Concrete wheel stop bumper with yellow safety accents
+      B(w - 36, 5.5, 7, 0, 3.3, -hd + 25, curbMat);
+      B(10, 5.7, 7.2, -16, 3.35, -hd + 25, yellow);
+      B(10, 5.7, 7.2, 16, 3.35, -hd + 25, yellow);
+      break;
+    }
+    case 'parking-ada-12x18': {
+      const asphalt = mat('#27303f', { roughness: 0.92 });
+      const blueMat = mat('#1d4ed8', { roughness: 0.5 });
+      const whiteMat = mat('#f8fafc', { roughness: 0.5 });
+      const yellowMat = mat('#facc15', { roughness: 0.5 });
+      const stallLeft = -hw;
+      const stallRight = -hw + 108;
+      const stallCx = (stallLeft + stallRight) / 2;
+      // Asphalt pad
+      B(w, 1.2, d, 0, 0.6, 0, asphalt);
+      // Blue stall borders + access aisle border
+      B(4, 1.38, d - 6, stallLeft + 2.5, 0.7, 0, blueMat);
+      B(4, 1.38, d - 6, stallRight, 0.7, 0, blueMat);
+      B(4, 1.38, d - 6, hw - 2.5, 0.7, 0, yellowMat);
+      // Diagonal access aisle hash bars
+      for (let z = -hd + 20; z <= hd - 20; z += 26) {
+        B(54, 1.38, 3.2, (stallRight + hw) / 2, 0.72, z, yellowMat, 0.32);
+      }
+      // Blue ADA emblem box + white wheelchair symbol in center of stall
+      B(42, 1.4, 42, stallCx, 0.72, 12, blueMat);
+      C(9, 9, 1.5, stallCx - 2, 0.76, 16, whiteMat, 18);
+      C(6.8, 6.8, 1.55, stallCx - 2, 0.78, 16, blueMat, 18);
+      B(3, 1.55, 14, stallCx - 1, 0.78, 8, whiteMat);
+      B(11, 1.55, 3, stallCx + 4, 0.78, 13, whiteMat);
+      // Blue painted wheel stop
+      B(72, 5.5, 7, stallCx, 3.3, -hd + 25, blueMat);
+      // ADA Reserved Parking Sign Post at head of stall
+      C(3.5, 4, 6, stallCx, 3, -hd + 6, mat('#94a3b8'), 12);
+      C(1.2, 1.2, 68, stallCx, 36, -hd + 6, M.steel, 10);
+      B(18, 24, 1, stallCx, 62, -hd + 6.6, whiteMat);
+      B(16, 12, 1.2, stallCx, 66, -hd + 6.7, blueMat);
+      break;
+    }
+    case 'parking-row-4': {
+      const asphalt = mat('#27303f', { roughness: 0.92 });
+      const stripe = mat('#f8fafc', { roughness: 0.55 });
+      const curbMat = mat('#cbd5e1', { roughness: 0.85 });
+      const sw = w / 4;
+      B(w, 1.2, d, 0, 0.6, 0, asphalt);
+      B(w - 4, 1.35, 4, 0, 0.7, -hd + 3, stripe);
+      for (let i = 0; i <= 4; i++) {
+        const x = -hw + 2 + i * ((w - 4) / 4);
+        B(4, 1.35, d - 8, x, 0.7, 2, stripe);
+      }
+      for (let i = 0; i < 4; i++) {
+        const cx = -hw + (i + 0.5) * sw;
+        B(sw - 36, 5.5, 7, cx, 3.3, -hd + 25, curbMat);
+      }
+      break;
+    }
+    case 'parking-double-8': {
+      const asphalt = mat('#27303f', { roughness: 0.92 });
+      const stripe = mat('#f8fafc', { roughness: 0.55 });
+      const curbMat = mat('#cbd5e1', { roughness: 0.85 });
+      const sw = w / 4;
+      B(w, 1.2, d, 0, 0.6, 0, asphalt);
+      // Center dividing line
+      B(w - 6, 1.38, 4, 0, 0.72, 0, stripe);
+      for (let i = 0; i <= 4; i++) {
+        const x = -hw + 2 + i * ((w - 4) / 4);
+        B(4, 1.35, d - 10, x, 0.7, 0, stripe);
+      }
+      for (let i = 0; i < 4; i++) {
+        const cx = -hw + (i + 0.5) * sw;
+        B(sw - 36, 5.5, 7, cx, 3.3, -25, curbMat);
+        B(sw - 36, 5.5, 7, cx, 3.3, 25, curbMat);
+      }
+      break;
+    }
+    case 'asphalt-drive': {
+      const asphalt = mat('#1e293b', { roughness: 0.94 });
+      const curbMat = mat('#cbd5e1', { roughness: 0.85 });
+      const yellow = mat('#facc15', { roughness: 0.5 });
+      const white = mat('#f8fafc', { roughness: 0.5 });
+      B(w, 1.2, d, 0, 0.6, 0, asphalt);
+      // Concrete edge curbs along top and bottom
+      B(w, 4.5, 6, 0, 2.25, -hd + 3, curbMat);
+      B(w, 4.5, 6, 0, 2.25, hd - 3, curbMat);
+      // Dashed yellow center lane divider
+      for (let x = -hw + 28; x <= hw - 28; x += 56) {
+        B(28, 1.4, 4, x, 0.72, 0, yellow);
+      }
+      // White directional arrows
+      B(44, 1.4, 4, 0, 0.72, -d * 0.22, white);
+      B(44, 1.4, 4, 0, 0.72, d * 0.22, white);
+      break;
+    }
+    case 'parking-island': {
+      const curbMat = mat('#cbd5e1', { roughness: 0.82 });
+      const mulchMat = mat('#452715', { roughness: 0.96 });
+      const foliageMat = mat('#15803d', { roughness: 0.88 });
+      const shrubMat = mat('#166534', { roughness: 0.9 });
+      // Concrete perimeter curb + dark bark mulch bed
+      B(w, 7, d, 0, 3.5, 0, curbMat);
+      B(w - 12, 7.6, d - 12, 0, 3.8, 0, mulchMat);
+      // Central shade tree in island
+      C(3.8, 5.2, 66, 0, 38, 0, M.bark, 10);
+      S(34, 0, 96, 0, foliageMat, 1.1, 0.95, 1.1);
+      S(24, 14, 110, 8, foliageMat);
+      S(25, -14, 106, -10, foliageMat);
+      // Low manicured boxwood shrubs at north & south island tips
+      for (const sz of [-hd + 40, hd - 40]) {
+        S(16, 0, 17, sz, shrubMat, 1.15, 0.75, 1.15);
+      }
+      break;
+    }
+    case 'parking-ev-station': {
+      const padMat = mat('#cbd5e1', { roughness: 0.85 });
+      const bodyMat = mat('#0f172a', { roughness: 0.35, metalness: 0.55 });
+      const accentMat = mat('#10b981', { roughness: 0.3, emissive: '#059669', emissiveIntensity: 0.35 });
+      const screenMat = mat('#38bdf8', { roughness: 0.15, emissive: '#0284c7', emissiveIntensity: 0.6 });
+      const bollardMat = mat('#eab308', { roughness: 0.4, metalness: 0.3 });
+      // Concrete mounting island pad
+      B(w, 4, d, 0, 2, 0, padMat);
+      // EV dual fast-charger tower
+      B(24, h - 4, 12, 0, 4 + (h - 4) / 2, -2, bodyMat);
+      B(26, 4, 14, 0, h + 1, -2, accentMat);
+      // Glowing touch display + dual LED status strips
+      B(12, 16, 0.8, 0, h * 0.62, 4.2, screenMat);
+      B(1.6, h - 12, 0.8, -10.5, 4 + (h - 8) / 2, 4.2, accentMat);
+      B(1.6, h - 12, 0.8, 10.5, 4 + (h - 8) / 2, 4.2, accentMat);
+      // Two yellow protective steel bollards
+      for (const sx of [-hw + 12, hw - 12]) {
+        C(3.2, 3.2, 38, sx, 21, hd - 8, bollardMat, 14);
+        S(3.2, sx, 40, hd - 8, bollardMat);
+      }
+      break;
+    }
+    case 'site-light-pole': {
+      const concMat = mat('#cbd5e1', { roughness: 0.85 });
+      const poleMat = mat('#334155', { roughness: 0.4, metalness: 0.65 });
+      const lensMat = mat('#fef9c3', { roughness: 0.2, emissive: '#fde047', emissiveIntensity: 0.75 });
+      // 28" concrete pedestal base
+      C(8, 9, 28, 0, 14, 0, concMat, 16);
+      // Tapered steel light pole rising to h
+      C(2.2, 3.8, h - 28, 0, 28 + (h - 28) / 2, 0, poleMat, 14);
+      // Dual outreach arms + LED shoebox fixtures
+      B(w, 2.2, 2.2, 0, h - 4, 0, poleMat);
+      for (const sx of [-1, 1]) {
+        B(14, 3.2, 9, sx * (hw - 6), h - 3.5, 0, poleMat);
+        B(12, 0.8, 7.5, sx * (hw - 6), h - 5.2, 0, lensMat);
+      }
+      break;
+    }
+    case 'car-sedan': {
+      const bodyMat = mat(color || '#2563eb', { roughness: 0.25, metalness: 0.65 });
+      const cabinMat = mat('#1e293b', { roughness: 0.2, metalness: 0.4 });
+      const tireMat = mat('#171717', { roughness: 0.88 });
+      const rimMat = mat('#e2e8f0', { roughness: 0.3, metalness: 0.8 });
+      const headLight = mat('#fef08a', { emissive: '#fef08a', emissiveIntensity: 0.6 });
+      const tailLight = mat('#ef4444', { emissive: '#dc2626', emissiveIntensity: 0.55 });
+      // Lower car chassis
+      B(w - 4, 20, d - 6, 0, 18, 0, bodyMat);
+      // Front hood & rear trunk bevels
+      B(w - 8, 16, d, 0, 17, 0, bodyMat);
+      // Upper cabin greenhouse + glass windows
+      B(w - 14, 19, d * 0.52, 0, 36, 4, bodyMat);
+      B(w - 12, 15, d * 0.46, 0, 35.5, 4, cabinMat);
+      B(w - 16, 15, d * 0.54, 0, 35.5, 4, M.glass);
+      // Headlights & Taillights
+      for (const sx of [-hw + 12, hw - 12]) {
+        B(10, 4.5, 2, sx, 20, -hd + 1, headLight);
+        B(11, 4.5, 2, sx, 21, hd - 1, tailLight);
+      }
+      // 4 wheels + alloy hubs
+      for (const sx of [-hw + 3, hw - 3]) {
+        for (const sz of [-hd + 34, hd - 34]) {
+          LX(13, 8, sx, 13, sz, tireMat);
+          LX(8.5, 8.6, sx, 13, sz, rimMat);
+        }
+      }
+      break;
+    }
+    // ------------------------------------------------------------------ LANDSCAPING & HARDSCAPE
+    case 'tree-oak':
+    case 'tree-maple': {
+      const isMaple = kind === 'tree-maple';
+      const leafMain = mat(isMaple ? '#b91c1c' : '#166534', { roughness: 0.88 });
+      const leafAccent = mat(isMaple ? '#dc2626' : '#15803d', { roughness: 0.88 });
+      const leafLight = mat(isMaple ? '#ea580c' : '#22c55e', { roughness: 0.88 });
+      // Trunk + root flare + primary branches
+      C(hw * 0.08, hw * 0.13, h * 0.36, 0, h * 0.18, 0, M.bark, 12);
+      strut(V3(0, h * 0.28, 0), V3(hw * 0.28, h * 0.52, hw * 0.15), 5, 5, M.bark);
+      strut(V3(0, h * 0.3, 0), V3(-hw * 0.26, h * 0.54, -hw * 0.18), 5, 5, M.bark);
+      // Multi-clustered deciduous canopy
+      S(hw * 0.56, 0, h * 0.64, 0, leafMain, 1.15, 0.92, 1.15);
+      S(hw * 0.42, hw * 0.32, h * 0.58, hw * 0.22, leafAccent, 1.1, 0.9, 1.05);
+      S(hw * 0.44, -hw * 0.3, h * 0.6, -hw * 0.2, leafAccent, 1.05, 0.9, 1.1);
+      S(hw * 0.38, -hw * 0.22, h * 0.66, hw * 0.28, leafLight);
+      S(hw * 0.38, hw * 0.24, h * 0.68, -hw * 0.25, leafLight);
+      S(hw * 0.4, 0, h * 0.82, 0, leafMain, 1.05, 0.85, 1.05);
+      break;
+    }
+    case 'shrub-boxwood': {
+      const hedgeMat = mat('#15803d', { roughness: 0.9 });
+      const hedgeLight = mat('#16a34a', { roughness: 0.9 });
+      B(w - 10, h * 0.78, d - 6, 0, (h * 0.78) / 2, 0, hedgeMat);
+      const count = 4;
+      for (let i = 0; i < count; i++) {
+        const cx = -hw + 12 + (i * (w - 24)) / (count - 1);
+        S(hd * 0.88, cx, h * 0.6, 0, i % 2 === 0 ? hedgeMat : hedgeLight, 1.15, 0.85, 1.0);
+      }
+      break;
+    }
+    case 'flower-bed': {
+      const curbMat = mat('#a8a29e', { roughness: 0.9 });
+      const soilMat = mat('#3f2314', { roughness: 0.96 });
+      const leafMat = mat('#15803d', { roughness: 0.88 });
+      const blooms = ['#e11d48', '#f59e0b', '#ec4899', '#a855f7', '#fb7185'];
+      // Raised stone planter box + dark soil fill
+      B(w, 10, d, 0, 5, 0, curbMat);
+      B(w - 8, 10.6, d - 8, 0, 5.3, 0, soilMat);
+      for (let i = 0; i < 5; i++) {
+        const cx = -hw + 16 + i * ((w - 32) / 4);
+        const cz = (i % 2 === 0 ? -1 : 1) * (hd * 0.25);
+        S(10, cx, 13, cz, leafMat, 1.2, 0.7, 1.1);
+        S(5.5, cx, 18.5, cz, mat(blooms[i % blooms.length], { roughness: 0.7 }));
+        S(4.2, cx + 4, 17, cz - 3, mat(blooms[(i + 1) % blooms.length], { roughness: 0.7 }));
+      }
+      break;
+    }
+    case 'pathway-pavers': {
+      const bedMat = mat('#78716c', { roughness: 0.95 });
+      const paver1 = mat('#d6d3d1', { roughness: 0.85 });
+      const paver2 = mat('#a8a29e', { roughness: 0.88 });
+      B(w, 1.2, d, 0, 0.6, 0, bedMat);
+      const cols = 6;
+      const rows = 2;
+      const pw = (w - 6) / cols;
+      const pd = (d - 4) / rows;
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < rows; r++) {
+          const cx = -hw + 3 + (c + 0.5) * pw;
+          const cz = -hd + 2 + (r + 0.5) * pd;
+          B(pw - 1.5, 2.2, pd - 1.5, cx, 1.2, cz, (c + r) % 2 === 0 ? paver1 : paver2);
+        }
+      }
+      break;
+    }
+    case 'lawn-turf': {
+      const turf1 = mat('#22c55e', { roughness: 0.94 });
+      const turf2 = mat('#16a34a', { roughness: 0.94 });
+      const borderMat = mat('#78716c', { roughness: 0.9 });
+      B(w, 1.2, d, 0, 0.6, 0, borderMat);
+      const stripes = 6;
+      const sw = (w - 6) / stripes;
+      for (let i = 0; i < stripes; i++) {
+        const cx = -hw + 3 + (i + 0.5) * sw;
+        B(sw, 1.8, d - 6, cx, 1.0, 0, i % 2 === 0 ? turf1 : turf2);
+      }
+      break;
+    }
+    case 'site-bench': {
+      const seatH = 17;
+      for (const sx of [-hw + 6, 0, hw - 6]) {
+        B(2.5, seatH, d - 4, sx, seatH / 2, 0, M.iron);
+        B(2.5, h - seatH, 2.5, sx, seatH + (h - seatH) / 2, -hd + 3, M.iron);
+      }
+      for (const sx of [-hw + 6, hw - 6]) {
+        B(2.5, 2, d - 2, sx, seatH + 7, 0, M.iron);
+      }
+      for (let i = 0; i < 4; i++) {
+        B(w - 4, 1.5, 3.8, 0, seatH + 0.75, -hd + 6 + i * 4.5, M.wood);
+      }
+      for (let i = 0; i < 3; i++) {
+        B(w - 4, 3.6, 1.5, 0, seatH + 5 + i * 4.5, -hd + 3.8, M.wood);
+      }
+      break;
+    }
     default:
       B(w, h, d, 0, h / 2, 0, M.base);
   }

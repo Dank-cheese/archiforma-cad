@@ -9,6 +9,7 @@ import {
   Check,
   ArrowUp,
   ArrowDown,
+  Move,
 } from 'lucide-react';
 import {
   LevelDefinition,
@@ -309,7 +310,36 @@ export const VisibilityModal: React.FC<VisibilityModalProps> = ({
   gridOpacity,
   onGridOpacityChange,
 }) => {
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+
   if (!isOpen) return null;
+
+  const startDrag = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const init = { ...dragOffset };
+    setIsDragging(true);
+    const onMove = (ev: PointerEvent) => {
+      setDragOffset({
+        x: init.x + (ev.clientX - startX),
+        y: init.y + (ev.clientY - startY),
+      });
+    };
+    const onUp = () => {
+      setIsDragging(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('mouseup', onUp);
+  };
 
   const toggleCategory = (view: 'plan2d' | 'view3d', cat: VisibilityCategory) => {
     onUpdateVisibility({
@@ -333,46 +363,68 @@ export const VisibilityModal: React.FC<VisibilityModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
       <div
-        className="w-full max-w-xl rounded-lg border shadow-2xl overflow-hidden"
+        data-testid="visibility-modal"
+        className="w-full max-w-xl rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xl overflow-hidden"
         style={{
-          backgroundColor: 'var(--bg-panel)',
-          borderColor: 'var(--border-main)',
-          color: 'var(--text-main)',
+          transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)`,
         }}
       >
         <div
-          className="flex items-center justify-between px-4 py-3 border-b"
-          style={{
-            borderColor: 'var(--border-main)',
-            backgroundColor: 'var(--bg-elevated)',
-          }}
+          onPointerDown={startDrag}
+          onDoubleClick={() => setDragOffset({ x: 0, y: 0 })}
+          className={`flex items-center justify-between px-4 py-3 border-b border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 select-none ${
+            isDragging ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
         >
           <div className="flex items-center gap-2">
             <Eye className="w-4 h-4 text-amber-600 dark:text-amber-400" />
             <div>
-              <h2 className="text-sm font-semibold">
+              <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                 Visibility / Graphics Overrides (VV / VG)
               </h2>
-              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-[11px] text-stone-600 dark:text-stone-300">
                 Show or hide element categories independently for 2D Plan and 3D views
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded hover:bg-stone-500/15"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              data-testid="visibility-modal-move-handle"
+              onPointerDown={startDrag}
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                setDragOffset({ x: 0, y: 0 });
+              }}
+              aria-label="Move Visibility and Graphics Overrides Window"
+              title="Drag to move window out of the way (double-click to center)"
+              className={`p-1.5 rounded transition-colors ${
+                isDragging
+                  ? 'bg-amber-600 text-white cursor-grabbing'
+                  : 'hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-600 dark:text-stone-300 cursor-grab'
+              }`}
+            >
+              <Move className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={onClose}
+              aria-label="Close Visibility and Graphics Overrides"
+              className="p-1.5 rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-600 dark:text-stone-300 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="p-4 space-y-3 max-h-[75vh] overflow-y-auto">
+        <div className="p-4 space-y-3 max-h-[75vh] overflow-y-auto bg-white dark:bg-stone-900">
           {onGridOpacityChange && (
-            <label className="flex items-center gap-3 px-3 py-2 rounded border text-xs" style={{ borderColor: 'var(--border-main)' }} title="The grid always draws behind lines and fills">
-              <span className="font-semibold whitespace-nowrap">Plan grid opacity</span>
+            <label className="flex items-center gap-3 px-3 py-2 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/80 text-xs" title="The grid always draws behind lines and fills">
+              <span className="font-semibold whitespace-nowrap text-stone-800 dark:text-stone-100">Plan grid opacity</span>
               <input
                 type="range"
                 aria-label="Plan grid opacity"
@@ -383,11 +435,11 @@ export const VisibilityModal: React.FC<VisibilityModalProps> = ({
                 onChange={(e) => onGridOpacityChange(Number(e.target.value) / 100)}
                 className="flex-1 accent-amber-500"
               />
-              <span className="font-mono w-10 text-right">{Math.round((gridOpacity ?? 1) * 100)}%</span>
+              <span className="font-mono w-10 text-right text-stone-700 dark:text-stone-200">{Math.round((gridOpacity ?? 1) * 100)}%</span>
             </label>
           )}
           {(tempHiddenCount > 0 || tempIsolatedCount > 0) && (
-            <div className="flex items-center justify-between px-3 py-2 rounded border border-amber-500/50 bg-amber-500/10 text-xs">
+            <div className="flex items-center justify-between px-3 py-2 rounded border border-amber-500/60 bg-amber-50 dark:bg-amber-950/60 text-xs text-stone-900 dark:text-amber-100">
               <span>
                 Temporary Hide/Isolate active ({tempIsolatedCount > 0 ? `${tempIsolatedCount} isolated` : `${tempHiddenCount} hidden`})
               </span>
@@ -402,41 +454,29 @@ export const VisibilityModal: React.FC<VisibilityModalProps> = ({
           )}
 
           <div className="flex items-center justify-between text-xs pb-1">
-            <span style={{ color: 'var(--text-muted)' }}>
+            <span className="text-stone-600 dark:text-stone-300">
               Check or uncheck categories per viewport:
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setAll(true)}
-                className="px-2 py-1 rounded border text-[11px] hover:bg-stone-500/10"
-                style={{ borderColor: 'var(--border-main)' }}
+                className="px-2.5 py-1 rounded border border-stone-300 dark:border-stone-600 bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-100 text-[11px] font-medium hover:bg-stone-200 dark:hover:bg-stone-700 cursor-pointer"
               >
                 Show All
               </button>
               <button
                 type="button"
                 onClick={() => setAll(false)}
-                className="px-2 py-1 rounded border text-[11px] hover:bg-stone-500/10"
-                style={{ borderColor: 'var(--border-main)' }}
+                className="px-2.5 py-1 rounded border border-stone-300 dark:border-stone-600 bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-100 text-[11px] font-medium hover:bg-stone-200 dark:hover:bg-stone-700 cursor-pointer"
               >
                 Hide All
               </button>
             </div>
           </div>
 
-          <div
-            className="rounded border overflow-hidden"
-            style={{ borderColor: 'var(--border-main)' }}
-          >
-            <div
-              className="grid grid-cols-12 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider border-b"
-              style={{
-                borderColor: 'var(--border-main)',
-                backgroundColor: 'var(--bg-elevated)',
-                color: 'var(--text-muted)',
-              }}
-            >
+          <div className="rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 overflow-hidden">
+            <div className="grid grid-cols-12 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider border-b border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
               <div className="col-span-8">Category</div>
               <div className="col-span-2 text-center">2D Plan</div>
               <div className="col-span-2 text-center">3D View</div>
@@ -448,15 +488,11 @@ export const VisibilityModal: React.FC<VisibilityModalProps> = ({
               return (
                 <div
                   key={item.key}
-                  className="grid grid-cols-12 items-center px-3 py-2 text-xs border-b last:border-b-0 hover:bg-stone-500/5"
-                  style={{ borderColor: 'var(--border-main)' }}
+                  className="grid grid-cols-12 items-center px-3 py-2 text-xs border-b border-stone-200 dark:border-stone-800 last:border-b-0 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800/80"
                 >
                   <div className="col-span-8 flex items-center gap-2">
-                    <span className="font-medium">{item.label}</span>
-                    <span
-                      className="text-[10px]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
+                    <span className="font-medium text-stone-900 dark:text-stone-100">{item.label}</span>
+                    <span className="text-[10px] text-stone-500 dark:text-stone-400">
                       · {item.group}
                     </span>
                   </div>
@@ -482,19 +518,12 @@ export const VisibilityModal: React.FC<VisibilityModalProps> = ({
           </div>
         </div>
 
-        <div
-          className="px-4 py-2.5 border-t flex items-center justify-between text-[11px]"
-          style={{
-            borderColor: 'var(--border-main)',
-            backgroundColor: 'var(--bg-elevated)',
-            color: 'var(--text-muted)',
-          }}
-        >
+        <div className="px-4 py-2.5 border-t border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 flex items-center justify-between text-[11px]">
           <span>Shortcuts: HH = Hide Element · HI = Isolate · HR = Reset</span>
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1 rounded bg-stone-800 text-white dark:bg-stone-200 dark:text-stone-900 font-medium"
+            className="px-3 py-1 rounded bg-stone-800 text-white dark:bg-stone-200 dark:text-stone-900 font-medium cursor-pointer"
           >
             Close
           </button>

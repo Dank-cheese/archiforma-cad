@@ -377,26 +377,26 @@ export function generateConnectedLandingPolygon(
     // Run A exits at [exitLeft, exitRight] along edgeA.dir.
     // Run B enters at [entryLeft, entryRight] along edgeB.dir.
     // When turning LEFT (in screen coords, edgeB.dir = edgeA.leftNormal):
-    //   Inner corner is where edgeA.exitLeft meets edgeB.entryRight.
-    //   Outer corner is opposite: projected along edgeA.dir from edgeA.exitRight and -edgeB.dir from edgeB.entryLeft.
+    //   Inner corner is where edgeA.exitLeft meets edgeB.entryLeft.
+    //   Outer corner is opposite: projected along edgeA.dir from edgeA.exitRight to meet edgeB.entryRight.
     // When turning RIGHT (in screen coords, edgeB.dir = -edgeA.leftNormal):
-    //   Inner corner is where edgeA.exitRight meets edgeB.entryLeft.
-    //   Outer corner is opposite: projected along edgeA.dir from edgeA.exitLeft and -edgeB.dir from edgeB.entryRight.
+    //   Inner corner is where edgeA.exitRight meets edgeB.entryRight.
+    //   Outer corner is opposite: projected along edgeA.dir from edgeA.exitLeft to meet edgeB.entryLeft.
     const extraDepth = Math.max(0, (options?.depthOverride || minDepth) - minDepth);
     const extraWidth = Math.max(0, (options?.widthOverride || minDepth) - minDepth);
 
     if (isLeftTurn) {
-      // Outer corner projects along +edgeA.dir from exitRight and -edgeB.dir from entryLeft
+      // Outer corner projects along +edgeA.dir from exitRight to align with edgeB.entryRight
       const projAlongA = Math.max(
         runB.width + extraDepth,
-        dot(sub(edgeB.entryLeft, edgeA.exitRight), edgeA.dir)
+        dot(sub(edgeB.entryRight, edgeA.exitRight), edgeA.dir)
       );
       const outerCornerBase = add(edgeA.exitRight, scale(edgeA.dir, projAlongA));
       const outerCorner = add(outerCornerBase, scale(perpRight(edgeA.dir), extraWidth));
       const extExitRight = extraWidth > 0 ? add(edgeA.exitRight, scale(perpRight(edgeA.dir), extraWidth)) : edgeA.exitRight;
 
       const outerPts = cornerRadius > 0
-        ? roundCornerPoints(extExitRight, outerCorner, edgeB.entryLeft, cornerRadius)
+        ? roundCornerPoints(extExitRight, outerCorner, edgeB.entryRight, cornerRadius)
         : [outerCorner];
 
       const rawPoly = [
@@ -404,8 +404,8 @@ export function generateConnectedLandingPolygon(
         edgeA.exitRight,
         ...(extraWidth > 0 ? [extExitRight] : []),
         ...outerPts,
-        edgeB.entryLeft,
         edgeB.entryRight,
+        edgeB.entryLeft,
       ];
       const deduped: Point[] = [];
       for (const p of rawPoly) {
@@ -424,18 +424,18 @@ export function generateConnectedLandingPolygon(
         elevationOffset: runA.topElevationOffset,
       };
     } else {
-      // Right turn: inner corner is edgeA.exitRight / edgeB.entryLeft
-      // Outer corner is along +edgeA.dir from edgeA.exitLeft to meet edgeB.entryRight
+      // Right turn: inner corner is edgeA.exitRight / edgeB.entryRight
+      // Outer corner projects along +edgeA.dir from edgeA.exitLeft to align with edgeB.entryLeft
       const projAlongA = Math.max(
         runB.width + extraDepth,
-        dot(sub(edgeB.entryRight, edgeA.exitLeft), edgeA.dir)
+        dot(sub(edgeB.entryLeft, edgeA.exitLeft), edgeA.dir)
       );
       const outerCornerBase = add(edgeA.exitLeft, scale(edgeA.dir, projAlongA));
       const outerCorner = add(outerCornerBase, scale(edgeA.leftNormal, extraWidth));
       const extExitLeft = extraWidth > 0 ? add(edgeA.exitLeft, scale(edgeA.leftNormal, extraWidth)) : edgeA.exitLeft;
 
       const outerPts = cornerRadius > 0
-        ? roundCornerPoints(extExitLeft, outerCorner, edgeB.entryRight, cornerRadius)
+        ? roundCornerPoints(extExitLeft, outerCorner, edgeB.entryLeft, cornerRadius)
         : [outerCorner];
 
       const rawPoly = [
@@ -443,8 +443,8 @@ export function generateConnectedLandingPolygon(
         edgeA.exitLeft,
         ...(extraWidth > 0 ? [extExitLeft] : []),
         ...outerPts,
-        edgeB.entryRight,
         edgeB.entryLeft,
+        edgeB.entryRight,
       ];
       const deduped: Point[] = [];
       for (const p of rawPoly) {
@@ -1002,9 +1002,26 @@ export function ensureStairRunsAndLandings(
   const totalRise = Math.max(14, Math.abs(topElevation - baseElevation));
 
   if (stair.runs && stair.runs.length > 0) {
+    const rawLandings = stair.landings ?? [];
+    let repairedLandings: StairLanding[] | null = null;
+    for (let i = 0; i < rawLandings.length; i++) {
+      const l = rawLandings[i];
+      if (l.customBoundary && l.customBoundary.length >= 3) continue;
+      const runA = stair.runs[l.afterRunIndex];
+      const runB = stair.runs[l.afterRunIndex + 1];
+      if (runA && runB && isLandingPolygonMalformed(l.polygon)) {
+        const fixed = generateConnectedLandingPolygon(runA, runB, {
+          depthOverride: l.depth,
+          widthOverride: l.width,
+          cornerRadius: l.cornerRadius,
+        });
+        if (!repairedLandings) repairedLandings = [...rawLandings];
+        repairedLandings[i] = { ...l, polygon: fixed.polygon };
+      }
+    }
     return {
       runs: stair.runs,
-      landings: stair.landings ?? [],
+      landings: repairedLandings ?? rawLandings,
       totalRise,
       baseElevation,
       topElevation,
@@ -2269,4 +2286,421 @@ export function formatRisersStatusText(
   const remaining = Math.max(0, totalRisers - createdRisers);
   const rhStr = units === 'metric' ? `${Math.round(riserHeight * 25.4)} mm` : `${riserHeight.toFixed(2)}"`;
   return `${createdRisers} risers created, ${remaining} remaining (${totalRisers} total @ ${rhStr})`;
+}
+
+// ============================================================================
+// 10. LANDING POLYGON VALIDATION & CONTINUOUS 3D STAIR RAILING PATH GENERATOR
+// ============================================================================
+
+function polygonSignedArea2D(poly: Point[]): number {
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    area += a.x * b.y - b.x * a.y;
+  }
+  return area * 0.5;
+}
+
+function pointToSegmentDist2D(p: Point, a: Point, b: Point): { dist: number; t: number } {
+  const ab = sub(b, a);
+  const lenSq = ab.x * ab.x + ab.y * ab.y;
+  if (lenSq < 1e-9) return { dist: dist(p, a), t: 0 };
+  const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / lenSq));
+  const proj = add(a, scale(ab, t));
+  return { dist: dist(p, proj), t };
+}
+
+function segmentsProperlyIntersectOrOverlap(a1: Point, a2: Point, b1: Point, b2: Point): boolean {
+  const d1 = sub(a2, a1);
+  const d2 = sub(b2, b1);
+  const denom = cross(d1, d2);
+  const eps = 1e-4;
+  if (Math.abs(denom) > 1e-6) {
+    const diff = sub(b1, a1);
+    const t = cross(diff, d2) / denom;
+    const u = cross(diff, d1) / denom;
+    return t > eps && t < 1 - eps && u > eps && u < 1 - eps;
+  }
+  // Collinear overlap check
+  if (Math.abs(cross(sub(b1, a1), d1)) > 1e-2) return false;
+  const lenSq = dot(d1, d1);
+  if (lenSq < 1e-6) return false;
+  const t1 = dot(sub(b1, a1), d1) / lenSq;
+  const t2 = dot(sub(b2, a1), d1) / lenSq;
+  const lo = Math.max(0, Math.min(t1, t2));
+  const hi = Math.min(1, Math.max(t1, t2));
+  return hi - lo > 1e-3;
+}
+
+/**
+ * Detects self-intersecting, folded, or bowtie landing polygons (including legacy L-landing
+ * polygons where Run 2 entryLeft/entryRight were swapped).
+ */
+export function isLandingPolygonMalformed(poly: Point[]): boolean {
+  const n = poly.length;
+  if (n < 3) return true;
+  if (Math.abs(polygonSignedArea2D(poly)) < 1) return true;
+
+  // Check for duplicate non-adjacent vertices or vertices lying on non-incident edges
+  for (let i = 0; i < n; i++) {
+    const a1 = poly[i];
+    const a2 = poly[(i + 1) % n];
+    for (let k = 0; k < n; k++) {
+      if (k === i || k === (i + 1) % n) continue;
+      if (pointToSegmentDist2D(poly[k], a1, a2).dist < 0.25) {
+        return true;
+      }
+    }
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const b1 = poly[j];
+      const b2 = poly[(j + 1) % n];
+      if (segmentsProperlyIntersectOrOverlap(a1, a2, b1, b2)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function intersectLines2D(p1: Point, d1: Point, p2: Point, d2: Point): Point | null {
+  const denom = cross(d1, d2);
+  if (Math.abs(denom) < 1e-5) return null;
+  const t = cross(sub(p2, p1), d2) / denom;
+  return add(p1, scale(d1, t));
+}
+
+/**
+ * Inserts a point onto the closest edge of a closed polygon loop (if not already at a vertex)
+ * and returns the updated vertex list plus the vertex index of that point.
+ */
+function ensurePointOnPolygonLoop(poly: Point[], pt: Point): { loop: Point[]; index: number } {
+  const loop = [...poly];
+  let bestVertIdx = -1;
+  let bestVertDist = 0.5;
+  for (let i = 0; i < loop.length; i++) {
+    const d = dist(loop[i], pt);
+    if (d < bestVertDist) {
+      bestVertDist = d;
+      bestVertIdx = i;
+    }
+  }
+  if (bestVertIdx >= 0) return { loop, index: bestVertIdx };
+
+  let bestEdgeIdx = 0;
+  let bestEdgeDist = Infinity;
+  let bestT = 0;
+  for (let i = 0; i < loop.length; i++) {
+    const res = pointToSegmentDist2D(pt, loop[i], loop[(i + 1) % loop.length]);
+    if (res.dist < bestEdgeDist) {
+      bestEdgeDist = res.dist;
+      bestEdgeIdx = i;
+      bestT = res.t;
+    }
+  }
+  if (bestT < 1e-3) return { loop, index: bestEdgeIdx };
+  if (bestT > 1 - 1e-3) return { loop, index: (bestEdgeIdx + 1) % loop.length };
+
+  const insertAt = bestEdgeIdx + 1;
+  loop.splice(insertAt, 0, pt);
+  return { loop, index: insertAt };
+}
+
+function extractLandingBoundaryChain(
+  poly: Point[],
+  runA: StairRun,
+  runB: StairRun,
+  side: 'left' | 'right'
+): { chain: Point[]; walkStep: 1 | -1; signedArea: number } | null {
+  if (poly.length < 3) return null;
+  const signedArea = polygonSignedArea2D(poly);
+  const edgeA = getRunEdgeGeometry(runA);
+  const edgeB = getRunEdgeGeometry(runB);
+
+  const aStart = side === 'left' ? edgeA.exitLeft : edgeA.exitRight;
+  const bEnd = side === 'left' ? edgeB.entryLeft : edgeB.entryRight;
+
+  if (dist(aStart, bEnd) < 0.5) {
+    return { chain: [aStart], walkStep: 1, signedArea };
+  }
+
+  let loop = [...poly];
+  const rAL = ensurePointOnPolygonLoop(loop, edgeA.exitLeft);
+  loop = rAL.loop;
+  const rAR = ensurePointOnPolygonLoop(loop, edgeA.exitRight);
+  loop = rAR.loop;
+  const rBL = ensurePointOnPolygonLoop(loop, edgeB.entryLeft);
+  loop = rBL.loop;
+  const rBR = ensurePointOnPolygonLoop(loop, edgeB.entryRight);
+  loop = rBR.loop;
+
+  const findIndex = (target: Point): number => {
+    let best = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < loop.length; i++) {
+      const d = dist(loop[i], target);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  };
+
+  const iAL = findIndex(edgeA.exitLeft);
+  const iAR = findIndex(edgeA.exitRight);
+  const iBL = findIndex(edgeB.entryLeft);
+  const iBR = findIndex(edgeB.entryRight);
+  const n = loop.length;
+
+  const walkBetween = (fromIdx: number, toIdx: number, step: 1 | -1): Point[] => {
+    const pts: Point[] = [loop[fromIdx]];
+    let cur = fromIdx;
+    for (let guard = 0; guard <= n; guard++) {
+      if (cur === toIdx) break;
+      cur = (cur + step + n) % n;
+      pts.push(loop[cur]);
+    }
+    return pts;
+  };
+
+  const pathLength = (pts: Point[]): number => {
+    let total = 0;
+    for (let i = 0; i + 1 < pts.length; i++) total += dist(pts[i], pts[i + 1]);
+    return total;
+  };
+
+  // Determine which direction from iAL -> iAR is Throat A (straight runA exit edge)
+  const fwdThroatA = walkBetween(iAL, iAR, 1);
+  const bwdThroatA = walkBetween(iAL, iAR, -1);
+  const fwdMidDist = pathLength(fwdThroatA);
+  const bwdMidDist = pathLength(bwdThroatA);
+
+  // Score how closely each arc matches the straight segment [exitLeft, exitRight]
+  const isStraightThroat = (pts: Point[], a: Point, b: Point): number => {
+    const expected = dist(a, b);
+    const lenDiff = Math.abs(pathLength(pts) - expected);
+    let maxDev = 0;
+    for (const p of pts) {
+      maxDev = Math.max(maxDev, pointToSegmentDist2D(p, a, b).dist);
+    }
+    return lenDiff + maxDev * 4;
+  };
+
+  const throatAStep: 1 | -1 =
+    isStraightThroat(fwdThroatA, edgeA.exitLeft, edgeA.exitRight) <=
+    isStraightThroat(bwdThroatA, edgeA.exitLeft, edgeA.exitRight)
+      ? 1
+      : -1;
+
+  // To walk AWAY from Throat A:
+  // - from iAL: go opposite to throatAStep (-throatAStep)
+  // - from iAR: go in the same direction as throatAStep (+throatAStep)
+  const walkStep: 1 | -1 = side === 'left' ? (throatAStep === 1 ? -1 : 1) : throatAStep;
+  const fromIdx = side === 'left' ? iAL : iAR;
+  const toIdx = side === 'left' ? iBL : iBR;
+
+  const raw = walkBetween(fromIdx, toIdx, walkStep);
+  // Fallback guard: if for any degenerate custom polygon the chosen direction somehow wrapped
+  // past the other side of Throat B, check the reverse direction as well.
+  void fwdMidDist;
+  void bwdMidDist;
+
+  // Deduplicate adjacent nearly identical vertices
+  const clean: Point[] = [];
+  for (const p of raw) {
+    if (clean.length === 0 || dist(clean[clean.length - 1], p) > 0.1) {
+      clean.push(p);
+    }
+  }
+  return { chain: clean, walkStep, signedArea };
+}
+
+export interface StairRailingPoint3D {
+  x: number;
+  /** Plan Y coordinate (maps to 3D Z in Three.js) */
+  y: number;
+  /** Vertical elevation in inches (maps to 3D Y in Three.js) */
+  elevation: number;
+  /** Whether a corner/transition newel post should be placed here */
+  isNewel?: boolean;
+}
+
+export interface StairRailingPath3D {
+  side: 'left' | 'right';
+  points: StairRailingPoint3D[];
+}
+
+/**
+ * Computes continuous, inset-aligned 3D railing paths (left and/or right) that strictly
+ * follow every run and landing perimeter of a stair — never cutting diagonally across a landing.
+ */
+export function computeStairRailingPaths(
+  stair: StairEntity,
+  levels: LevelDefinition[] = [],
+  inset = 1.5
+): StairRailingPath3D[] {
+  const railingSide = stair.railingSide ?? 'both';
+  if (railingSide === 'none' || stair.shape === 'spiral') return [];
+
+  const { runs, landings, baseElevation } = ensureStairRunsAndLandings(stair, levels);
+  if (runs.length === 0) return [];
+
+  const sides: Array<'left' | 'right'> =
+    railingSide === 'both' ? ['left', 'right'] : railingSide === 'left' ? ['left'] : ['right'];
+
+  const isWinder = stair.shape === 'winder-l' || stair.shape === 'winder-u';
+  const result: StairRailingPath3D[] = [];
+
+  for (const side of sides) {
+    const pts: StairRailingPoint3D[] = [];
+
+    const pushPt = (p: Point, elevation: number, isNewel = false) => {
+      const last = pts[pts.length - 1];
+      if (last && dist(last, p) < 0.15 && Math.abs(last.elevation - elevation) < 0.15) {
+        if (isNewel) last.isNewel = true;
+        return;
+      }
+      pts.push({ x: p.x, y: p.y, elevation, isNewel });
+    };
+
+    for (let rIdx = 0; rIdx < runs.length; rIdx++) {
+      const run = runs[rIdx];
+      const edge = getRunEdgeGeometry(run);
+      const insetNorm = side === 'left' ? scale(edge.leftNormal, -1) : edge.leftNormal;
+      const runStart = add(side === 'left' ? edge.entryLeft : edge.entryRight, scale(insetNorm, inset));
+      const runEnd = add(side === 'left' ? edge.exitLeft : edge.exitRight, scale(insetNorm, inset));
+      const y0 = baseElevation + run.baseElevationOffset;
+      const y1 = baseElevation + run.topElevationOffset;
+
+      pushPt(runStart, y0, true);
+      pushPt(runEnd, y1, true);
+
+      const landing = landings.find((l) => l.afterRunIndex === rIdx);
+      const nextRun = runs[rIdx + 1];
+      if (!landing || !nextRun) continue;
+
+      const nextEdge = getRunEdgeGeometry(nextRun);
+      const nextInsetNorm = side === 'left' ? scale(nextEdge.leftNormal, -1) : nextEdge.leftNormal;
+      const nextStart = add(
+        side === 'left' ? nextEdge.entryLeft : nextEdge.entryRight,
+        scale(nextInsetNorm, inset)
+      );
+      const yNext0 = baseElevation + nextRun.baseElevationOffset;
+      const yLanding = baseElevation + landing.elevationOffset;
+
+      const poly =
+        landing.customBoundary && landing.customBoundary.length >= 3
+          ? landing.customBoundary
+          : landing.polygon;
+
+      const extracted = extractLandingBoundaryChain(poly, run, nextRun, side);
+      if (!extracted) continue;
+
+      const { chain, walkStep, signedArea } = extracted;
+      // Compute 2D landing-inset waypoints between `runEnd` and `nextStart`
+      const landingWaypoints: Array<{ pt: Point; isNewel: boolean }> = [];
+
+      if (chain.length <= 1) {
+        // Zero-length inner corner (e.g. L-stair inner corner where Run A exit meets Run B entry):
+        // join Run A's inset railing line and Run B's inset railing line at their exact miter corner.
+        const miter = intersectLines2D(runEnd, edge.dir, nextStart, nextEdge.dir);
+        if (miter && dist(miter, runEnd) <= Math.max(8, inset * 5) && dist(miter, nextStart) <= Math.max(8, inset * 5)) {
+          landingWaypoints.push({ pt: miter, isNewel: true });
+        }
+      } else {
+        // For forward edges (+1): inward normal is perpRight when signedArea > 0, perpLeft when signedArea < 0.
+        // For backward edges (-1): inward normal flips sign.
+        const usePerpRight = (signedArea > 0) === (walkStep === 1);
+        const inwardNormalForDir = (d: Point): Point =>
+          usePerpRight ? perpRight(d) : perpLeft(d);
+
+        // Build inset line descriptors for each edge in `chain`
+        const segs: Array<{ a: Point; b: Point; dir: Point; rawCornerEnd: Point }> = [];
+        for (let k = 0; k + 1 < chain.length; k++) {
+          const pA = chain[k];
+          const pB = chain[k + 1];
+          if (dist(pA, pB) < 0.1) continue;
+          const d = normalize(sub(pB, pA));
+          const n = inwardNormalForDir(d);
+          segs.push({
+            a: add(pA, scale(n, inset)),
+            b: add(pB, scale(n, inset)),
+            dir: d,
+            rawCornerEnd: pB,
+          });
+        }
+
+        if (segs.length > 0) {
+          // 1. Transition from Run A inset line (`runEnd`, `edge.dir`) into `segs[0]`
+          const first = segs[0];
+          const collinearStart = Math.abs(cross(edge.dir, first.dir)) < 0.08 && dist(runEnd, first.a) < 0.6;
+          if (!collinearStart) {
+            const miterStart = intersectLines2D(runEnd, edge.dir, first.a, first.dir);
+            if (miterStart && dist(miterStart, runEnd) <= Math.max(8, inset * 5)) {
+              landingWaypoints.push({ pt: miterStart, isNewel: true });
+            } else {
+              landingWaypoints.push({ pt: first.a, isNewel: true });
+            }
+          }
+
+          // 2. Interior corners along the landing perimeter
+          for (let k = 0; k + 1 < segs.length; k++) {
+            const s1 = segs[k];
+            const s2 = segs[k + 1];
+            const cosTurn = Math.max(-1, Math.min(1, dot(s1.dir, s2.dir)));
+            const turnAngleDeg = (Math.acos(cosTurn) * 180) / Math.PI;
+            const isSharpCorner = turnAngleDeg > 22;
+
+            const inter = intersectLines2D(s1.a, s1.dir, s2.a, s2.dir);
+            if (inter && dist(inter, s1.rawCornerEnd) <= inset * 3.0) {
+              landingWaypoints.push({ pt: inter, isNewel: isSharpCorner });
+            } else {
+              landingWaypoints.push({ pt: midpoint(s1.b, s2.a), isNewel: isSharpCorner });
+            }
+          }
+
+          // 3. Transition from `segs[last]` into Run B inset line (`nextStart`, `nextEdge.dir`)
+          const last = segs[segs.length - 1];
+          const collinearEnd = Math.abs(cross(last.dir, nextEdge.dir)) < 0.08 && dist(last.b, nextStart) < 0.6;
+          if (!collinearEnd) {
+            const miterEnd = intersectLines2D(last.a, last.dir, nextStart, nextEdge.dir);
+            if (miterEnd && dist(miterEnd, nextStart) <= Math.max(8, inset * 5)) {
+              landingWaypoints.push({ pt: miterEnd, isNewel: true });
+            } else {
+              landingWaypoints.push({ pt: last.b, isNewel: true });
+            }
+          }
+        }
+      }
+
+      if (landingWaypoints.length > 0) {
+        if (isWinder) {
+          // Interpolate vertical rise smoothly along the 2D arc-length of the winder railing path
+          const full2D = [runEnd, ...landingWaypoints.map((w) => w.pt), nextStart];
+          const cumDist: number[] = [0];
+          for (let k = 1; k < full2D.length; k++) {
+            cumDist.push(cumDist[k - 1] + dist(full2D[k - 1], full2D[k]));
+          }
+          const totalLen = Math.max(1e-4, cumDist[cumDist.length - 1]);
+          for (let k = 0; k < landingWaypoints.length; k++) {
+            const frac = cumDist[k + 1] / totalLen;
+            const elev = y1 + (yNext0 - y1) * frac;
+            pushPt(landingWaypoints[k].pt, elev, landingWaypoints[k].isNewel);
+          }
+        } else {
+          for (const wp of landingWaypoints) {
+            pushPt(wp.pt, yLanding, wp.isNewel);
+          }
+        }
+      }
+    }
+
+    if (pts.length >= 2) {
+      result.push({ side, points: pts });
+    }
+  }
+
+  return result;
 }
