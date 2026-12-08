@@ -26,6 +26,12 @@ import {
 } from '../engine/roof';
 import { formatArea, formatLength, parseLengthInput, polygonArea } from '../engine/geometry';
 import { RoofStyleIcon, ROOF_STYLES } from './ToolOptionsBar';
+import {
+  ROOF_PITCH_PRESETS,
+  findWallsUnderRoof,
+  roofEdgeCompass,
+  rotateRoofSlopes90,
+} from './RoofModifyBar';
 
 interface Props {
   entity: ArchEntity;
@@ -34,6 +40,7 @@ interface Props {
   units: UnitSystem;
   darkMode: boolean;
   onUpdateEntity: (next: ArchEntity, label: string) => void;
+  onAttachWallsToRoof?: (roofId: string, attach: boolean) => void;
 }
 
 const rowCls = 'flex items-center justify-between gap-2';
@@ -57,7 +64,15 @@ export function upgradeRoof(r: RoofEntity): RoofEntity {
   };
 }
 
-export const RoofFacadeProperties: React.FC<Props> = ({ entity, allEntities, levels, units, darkMode, onUpdateEntity }) => {
+export const RoofFacadeProperties: React.FC<Props> = ({
+  entity,
+  allEntities,
+  levels,
+  units,
+  darkMode,
+  onUpdateEntity,
+  onAttachWallsToRoof,
+}) => {
   const [more, setMore] = useState(false);
   const inputCls = `w-28 px-2 py-1 text-xs font-mono text-right rounded border ${darkMode ? 'bg-stone-950 border-stone-700 text-stone-100' : 'bg-stone-50 border-stone-300 text-stone-900'}`;
   const selectCls = `w-36 px-2 py-1 text-xs rounded border ${darkMode ? 'bg-stone-950 border-stone-700 text-stone-100' : 'bg-stone-50 border-stone-300 text-stone-900'}`;
@@ -106,8 +121,14 @@ export const RoofFacadeProperties: React.FC<Props> = ({ entity, allEntities, lev
     const r = entity;
     const up = (patch: Partial<RoofEntity>, label: string) => onUpdateEntity({ ...upgradeRoof(r), ...patch }, label);
     const v2 = upgradeRoof(r);
-    const geom = computeRoofGeometry(roofSpecFromEntity(v2, levelElev(v2.levelId)));
+    const elev = levelElev(v2.levelId);
+    const geom = computeRoofGeometry(roofSpecFromEntity(v2, elev));
     const flags = v2.edgeSlopes && v2.edgeSlopes.length === v2.polygon.length ? v2.edgeSlopes : geom.flags;
+    const risePer12 = Math.max(0, Math.min(16, Math.tan(((v2.slope || 0) * Math.PI) / 180) * 12));
+    const wallsUnder = findWallsUnderRoof(v2, allEntities, levels);
+    const attachedCount = wallsUnder.filter((w) => w.attachedRoofId === v2.id).length;
+    const allAttached = wallsUnder.length > 0 && attachedCount === wallsUnder.length;
+
     return (
       <div className="space-y-2.5">
         <div className={section}>
@@ -139,33 +160,70 @@ export const RoofFacadeProperties: React.FC<Props> = ({ entity, allEntities, lev
             ))}
           </div>
           {r.roofStyle !== 'flat' && (
-            <div className={rowCls}>
-              <label className={labelCls}>Slope</label>
-              <div className="flex items-center gap-1">
-                <input
-                  aria-label="Slope rise:run"
-                  key={`s1:${v2.slope}`}
-                  defaultValue={formatSlope(v2.slope)}
-                  className={`${inputCls} w-16`}
-                  onBlur={(e) => {
-                    const v = parseSlopeInput(e.target.value);
-                    if (v && v > 0 && v < 80) up({ slope: v }, `Roof Slope ${formatSlope(v)}`);
-                    else e.target.value = formatSlope(v2.slope);
-                  }}
-                  onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                />
-                <input
-                  aria-label="Slope degrees"
-                  key={`s2:${v2.slope}`}
-                  defaultValue={`${v2.slope.toFixed(1)}°`}
-                  className={`${inputCls} w-16`}
-                  onBlur={(e) => {
-                    const v = parseSlopeInput(e.target.value);
-                    if (v && v > 0 && v < 80) up({ slope: v }, `Roof Slope ${v.toFixed(1)}°`);
-                    else e.target.value = `${v2.slope.toFixed(1)}°`;
-                  }}
-                  onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                />
+            <div className="space-y-1.5">
+              <div className={rowCls}>
+                <label className={labelCls}>Slope</label>
+                <div className="flex items-center gap-1">
+                  <input
+                    aria-label="Slope rise:run"
+                    key={`s1:${v2.slope}`}
+                    defaultValue={formatSlope(v2.slope)}
+                    className={`${inputCls} w-14 px-1.5`}
+                    onBlur={(e) => {
+                      const v = parseSlopeInput(e.target.value);
+                      if (v && v > 0 && v < 80) up({ slope: v }, `Roof Slope ${formatSlope(v)}`);
+                      else e.target.value = formatSlope(v2.slope);
+                    }}
+                    onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                  />
+                  <input
+                    aria-label="Slope degrees"
+                    key={`s2:${v2.slope}`}
+                    defaultValue={`${v2.slope.toFixed(1)}°`}
+                    className={`${inputCls} w-14 px-1.5`}
+                    onBlur={(e) => {
+                      const v = parseSlopeInput(e.target.value);
+                      if (v && v > 0 && v < 80) up({ slope: v }, `Roof Slope ${v.toFixed(1)}°`);
+                      else e.target.value = `${v2.slope.toFixed(1)}°`;
+                    }}
+                    onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                  />
+                </div>
+              </div>
+              <input
+                type="range"
+                aria-label="Slope live slider"
+                min={1}
+                max={14}
+                step={0.5}
+                value={Math.max(1, Math.min(14, Math.round(risePer12 * 2) / 2))}
+                onChange={(e) => {
+                  const rise = Number(e.target.value);
+                  const deg = Math.round(((Math.atan(rise / 12) * 180) / Math.PI) * 100) / 100;
+                  up({ slope: deg }, `Roof Slope ${rise}:12`);
+                }}
+                className="w-full accent-amber-600 cursor-pointer"
+              />
+              <div className="grid grid-cols-5 gap-1">
+                {ROOF_PITCH_PRESETS.map((p) => {
+                  const active = Math.abs(v2.slope - p.deg) < 1.2;
+                  return (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => up({ slope: Math.round(p.deg * 100) / 100 }, `Roof Pitch ${p.label}`)}
+                      className={`py-0.5 rounded border text-[10px] font-mono font-semibold cursor-pointer ${
+                        active
+                          ? 'bg-amber-600 border-amber-600 text-white'
+                          : darkMode
+                          ? 'bg-stone-900 border-stone-700 text-stone-300 hover:border-amber-500'
+                          : 'bg-white border-stone-300 text-stone-700 hover:border-amber-500'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -185,6 +243,72 @@ export const RoofFacadeProperties: React.FC<Props> = ({ entity, allEntities, lev
             onChange={(v) => up({ material: v }, 'Roof Material')}
           />
           {r.roofStyle === 'flat' && <Len label="Parapet height" value={v2.parapetHeight ?? 0} onChange={(v) => up({ parapetHeight: v }, 'Roof Parapet')} />}
+
+          {/* Revit Footprint & Wall Attachment Actions */}
+          <div className="pt-1 flex flex-wrap gap-1.5">
+            {r.roofStyle !== 'flat' && (
+              <button
+                type="button"
+                onClick={() => onUpdateEntity(rotateRoofSlopes90(v2, elev), 'Rotate Roof Slope 90°')}
+                className={`px-2 py-1 rounded border text-[10px] font-semibold cursor-pointer ${
+                  darkMode
+                    ? 'bg-stone-900 border-stone-700 text-stone-200 hover:border-amber-500'
+                    : 'bg-white border-stone-300 text-stone-800 hover:border-amber-500'
+                }`}
+              >
+                ↻ Rotate Slope 90°
+              </button>
+            )}
+            <button
+              type="button"
+              title="Offset roof footprint outward by 1'"
+              onClick={() => up({ polygon: offsetPolygon(v2.polygon, 12) }, 'Expand Roof Footprint (+1\')')}
+              className={`px-2 py-1 rounded border text-[10px] font-semibold cursor-pointer ${
+                darkMode
+                  ? 'bg-stone-900 border-stone-700 text-stone-200 hover:border-amber-500'
+                  : 'bg-white border-stone-300 text-stone-800 hover:border-amber-500'
+              }`}
+            >
+              +1′ Footprint
+            </button>
+            <button
+              type="button"
+              title="Offset roof footprint inward by 1'"
+              onClick={() => {
+                const shrunk = offsetPolygon(v2.polygon, -12);
+                if (shrunk.length >= 3 && Math.abs(polygonArea(shrunk)) > 400) {
+                  up({ polygon: shrunk }, 'Shrink Roof Footprint (-1\')');
+                }
+              }}
+              className={`px-2 py-1 rounded border text-[10px] font-semibold cursor-pointer ${
+                darkMode
+                  ? 'bg-stone-900 border-stone-700 text-stone-200 hover:border-amber-500'
+                  : 'bg-white border-stone-300 text-stone-800 hover:border-amber-500'
+              }`}
+            >
+              −1′ Footprint
+            </button>
+          </div>
+
+          {onAttachWallsToRoof && wallsUnder.length > 0 && (
+            <div className="pt-1 flex items-center justify-between gap-1.5 border-t border-stone-200 dark:border-stone-800">
+              <span className="text-[10px] text-stone-500">
+                Walls attached: <b className="font-mono">{attachedCount}/{wallsUnder.length}</b>
+              </span>
+              <button
+                type="button"
+                onClick={() => onAttachWallsToRoof(v2.id, !allAttached)}
+                className={`px-2 py-1 rounded text-[10px] font-semibold cursor-pointer ${
+                  allAttached
+                    ? 'border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
+                    : 'bg-amber-600 text-white hover:bg-amber-700'
+                }`}
+              >
+                {allAttached ? 'Detach All Walls' : 'Attach Top/Base'}
+              </button>
+            </div>
+          )}
+
           <button type="button" onClick={() => setMore((m) => !m)} className="text-[11px] font-semibold text-amber-600 hover:underline cursor-pointer">
             {more ? 'Less' : 'More… (fascia, gutter, mansard)'}
           </button>
@@ -216,25 +340,27 @@ export const RoofFacadeProperties: React.FC<Props> = ({ entity, allEntities, lev
         {r.roofStyle !== 'flat' && r.roofStyle !== 'mansard' && (
           <div className={section}>
             <div className={heading}>Edges — defines slope</div>
-            <p className="text-[10px] text-stone-500">Unticked edges become gable ends. Shed roofs slope from the first ticked edge.</p>
-            <div className="max-h-40 overflow-y-auto space-y-1">
+            <p className="text-[10px] text-stone-500">Ticked edges slope upward (⊿); unticked edges become gable ends. You can also click edge badges directly in 2D Plan.</p>
+            <div className="max-h-44 overflow-y-auto space-y-1">
               {v2.polygon.map((p, i) => {
                 const q = v2.polygon[(i + 1) % v2.polygon.length];
                 const len = Math.hypot(q.x - p.x, q.y - p.y);
+                const compass = roofEdgeCompass(p, q, v2.polygon);
                 return (
                   <label key={i} className={`${rowCls} cursor-pointer`}>
                     <span className="text-xs font-mono">
-                      Edge {i + 1} · {formatLength(len, units)}
+                      {flags[i] ? '⊿ ' : '— '}
+                      {compass.full} Edge · {formatLength(len, units)}
                     </span>
                     <input
                       type="checkbox"
                       className="accent-amber-600"
-                      aria-label={`Edge ${i + 1} defines slope`}
+                      aria-label={`${compass.full} edge defines slope`}
                       checked={!!flags[i]}
                       onChange={(e) => {
                         const next = flags.slice();
                         next[i] = e.target.checked;
-                        up({ edgeSlopes: next }, `Edge ${i + 1} ${e.target.checked ? 'defines slope' : 'gable end'}`);
+                        up({ edgeSlopes: next }, `${compass.full} Edge ${e.target.checked ? 'defines slope' : 'gable end'}`);
                       }}
                     />
                   </label>

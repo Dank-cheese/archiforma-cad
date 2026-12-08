@@ -128,17 +128,22 @@ export function finishTexture(finish: ExteriorFinish): THREE.Texture | null {
     switch (finish) {
       case 'brick': {
         const bw = 8 * px, bh = (8 / 3) * px;
+        // Mortar bed background so head & bed joints read cleanly at orbit distance
+        g.fillStyle = '#c8bfb2';
+        g.fillRect(0, 0, S, S);
         for (let row = 0; row * bh < S; row++) {
           const off = row % 2 ? bw / 2 : 0;
           for (let x = -bw; x < S + bw; x += bw) {
-            g.fillStyle = shadeHex(def.color, 0.86 + r() * 0.24);
-            g.fillRect(x + off + 0.6, row * bh + 0.6, bw - 1.2, bh - 1.2);
+            const tone = 0.76 + r() * 0.34;
+            g.fillStyle = shadeHex(def.color, tone);
+            g.fillRect(x + off + 1.1, row * bh + 1.1, bw - 2.2, bh - 2.2);
+            // Subtle top highlight / bottom shadow per brick course for tactile relief
+            g.fillStyle = 'rgba(255,255,255,0.08)';
+            g.fillRect(x + off + 1.1, row * bh + 1.1, bw - 2.2, 1.1);
+            g.fillStyle = 'rgba(0,0,0,0.12)';
+            g.fillRect(x + off + 1.1, (row + 1) * bh - 2.0, bw - 2.2, 1.0);
           }
         }
-        g.globalAlpha = 0.55;
-        g.fillStyle = def.joint;
-        for (let row = 0; row * bh < S; row++) g.fillRect(0, row * bh, S, 0.9);
-        g.globalAlpha = 1;
         break;
       }
       case 'lap-siding': {
@@ -310,6 +315,34 @@ export function roofTexture(m: RoofMaterial | undefined): THREE.Texture | null {
           g.fillStyle = shadeHex(def.color, 0.7);
           g.fillRect(x + 1.2 * px, 0, 0.8 * px, S);
         }
+        break;
+      }
+      case 'corrugated-metal': {
+        // Bold industrial corrugation ribs sized so ridges & troughs stay crisp at orbit distance
+        const ribW = 6 * px;
+        for (let x = 0; x < S; x += ribW) {
+          const gr = g.createLinearGradient(x, 0, x + ribW, 0);
+          gr.addColorStop(0, shadeHex(def.color, 0.52));
+          gr.addColorStop(0.24, shadeHex(def.color, 1.32));
+          gr.addColorStop(0.48, shadeHex(def.color, 1.08));
+          gr.addColorStop(0.76, shadeHex(def.color, 0.48));
+          gr.addColorStop(1, shadeHex(def.color, 0.64));
+          g.fillStyle = gr;
+          g.fillRect(x, 0, ribW + 0.5, S);
+        }
+        // Horizontal panel lap seams + subtle fastener dots across sheets
+        for (const frac of [0.25, 0.75]) {
+          const yy = Math.round(S * frac);
+          g.fillStyle = 'rgba(15,23,42,0.34)';
+          g.fillRect(0, yy, S, 2.2);
+          g.fillStyle = 'rgba(255,255,255,0.22)';
+          g.fillRect(0, yy + 2.2, S, 1.2);
+          g.fillStyle = 'rgba(15,23,42,0.45)';
+          for (let x = ribW * 0.4; x < S; x += ribW * 2) {
+            g.fillRect(x, yy - 3, 2, 2);
+          }
+        }
+        noise(g, S, 0.04, 11);
         break;
       }
       case 'clay-tile': {
@@ -520,9 +553,23 @@ export function buildRoof3D(rf: RoofEntity, o: RoofBuildOpts): Built | null {
   const sel = o.selectedIds.has(rf.id);
   const def = roofMaterialDef(rf.material);
   const tex = roofTexture(rf.material);
-  const roofMat = std(0xffffff, { map: tex, color: tex ? 0xffffff : def.color, roughness: def.id === 'standing-seam' ? 0.45 : 0.85, metalness: def.id === 'standing-seam' ? 0.35 : 0.02 }, sel);
-  const trimMat = std('#f4f1ea', { roughness: 0.6, side: THREE.DoubleSide }, sel);
-  const soffitMat = std('#ece6da', { roughness: 0.8 }, sel);
+  const isMetalRoof = def.id === 'standing-seam' || def.id === 'corrugated-metal';
+  const roofMat = std(0xffffff, {
+    map: tex,
+    color: tex ? 0xffffff : def.color,
+    roughness: def.id === 'corrugated-metal' ? 0.36 : isMetalRoof ? 0.42 : 0.85,
+    metalness: def.id === 'corrugated-metal' ? 0.52 : isMetalRoof ? 0.38 : 0.02,
+  }, sel);
+  const trimMat = std(
+    isMetalRoof ? '#334155' : '#f4f1ea',
+    { roughness: isMetalRoof ? 0.42 : 0.6, metalness: isMetalRoof ? 0.45 : 0.02, side: THREE.DoubleSide },
+    sel
+  );
+  const soffitMat = std(
+    isMetalRoof ? '#475569' : '#ece6da',
+    { roughness: isMetalRoof ? 0.55 : 0.8, metalness: isMetalRoof ? 0.25 : 0.02 },
+    sel
+  );
   const group = new THREE.Group();
   const meshes: THREE.Object3D[] = [];
   const add = (m: THREE.Object3D | null) => {
@@ -621,7 +668,15 @@ export function buildRoof3D(rf: RoofEntity, o: RoofBuildOpts): Built | null {
   }
   add(mesh(mergeOrNull(fasciaGeos), trimMat, rf.id, {}, o.shadows));
   add(mesh(mergeOrNull(soffitGeos), soffitMat, rf.id, {}, false));
-  add(mesh(mergeOrNull(gutterGeos), std('#e7e5e4', { metalness: 0.4, roughness: 0.4, side: THREE.DoubleSide }, sel), rf.id, {}, false));
+  add(
+    mesh(
+      mergeOrNull(gutterGeos),
+      std(isMetalRoof ? '#1e293b' : '#d6d3d1', { metalness: 0.5, roughness: 0.38, side: THREE.DoubleSide }, sel),
+      rf.id,
+      {},
+      false
+    )
+  );
 
   // flat-roof parapet
   if (geom.style === 'flat' && (rf.parapetHeight ?? 0) > 0) {
@@ -1176,7 +1231,17 @@ function add3DOpening(group: THREE.Group, meshes: THREE.Object3D[], op: Op3, t: 
     const metalGeos: Array<THREE.BufferGeometry | null> = [];
     const leafGlass: Array<THREE.BufferGeometry | null> = [];
     const woodLook = lay.style === 'plank' || lay.style === 'arched' || lay.style === 'carriage';
-    const leafColor = sel ? '#fbbf24' : lay.style === 'sectional' || lay.style === 'roll-up' ? '#f1f0ee' : lay.style === 'glass' ? fcol : woodLook ? '#6f4a2c' : '#7c4a21';
+    const leafColor = sel
+      ? '#fbbf24'
+      : lay.style === 'sectional'
+      ? '#cbd5e1'
+      : lay.style === 'roll-up'
+      ? '#94a3b8'
+      : lay.style === 'glass'
+      ? fcol
+      : woodLook
+      ? '#6f4a2c'
+      : '#7c4a21';
     // ---- frame: jambs + head (an arch for arched doors), sidelight mullions, transom bar
     frameGeos.push(box(fw, h, fd, op.x0 + fw / 2, h / 2, zc), box(fw, h, fd, op.x1 - fw / 2, h / 2, zc));
     if (lay.arched) {
@@ -1288,14 +1353,76 @@ function add3DOpening(group: THREE.Group, meshes: THREE.Object3D[], op: Op3, t: 
         case 'roll-up':
         case 'carriage': {
           if (lay.style === 'roll-up') {
-            for (let y = 1.5; y < lhh; y += 3) solid.push(Bx(lw, 2.8, th * 0.6, lw / 2, y, 0));
+            for (let y = 1.5; y < lhh; y += 3.5) {
+              solid.push(Bx(lw, 2.7, th * 0.65, lw / 2, y, 0));
+              metal.push(Bx(lw, 0.55, th * 0.72, lw / 2, y + 1.65, 0));
+            }
+            // Heavy steel bottom bar + side guide tracks
+            metal.push(
+              Bx(lw, 2.5, th + 0.6, lw / 2, 1.25, 0),
+              Bx(2.2, lhh, th + 1.0, 1.1, lhh / 2, 0),
+              Bx(2.2, lhh, th + 1.0, lw - 1.1, lhh / 2, 0)
+            );
           } else if (lay.style === 'sectional') {
-            for (let i = 0; i < 4; i++) {
-              const y0 = (lhh * i) / 4 + 0.3;
-              const y1 = (lhh * (i + 1)) / 4 - 0.3;
-              solid.push(Bx(lw, y1 - y0, th, lw / 2, (y0 + y1) / 2, 0));
-              const n = Math.max(2, Math.round(lw / 48));
-              for (let j = 0; j < n; j++) for (const zz of [th / 2 + 0.2, -th / 2 - 0.2]) solid.push(Bx(lw / n - 6, y1 - y0 - 6, 0.4, (lw * (j + 0.5)) / n, (y0 + y1) / 2, zz));
+            const sections = 4;
+            const nCols = Math.max(2, Math.round(lw / 36));
+            // Dark rubber bottom weatherseal + dark steel perimeter tracks
+            metal.push(
+              Bx(lw, 2.0, th + 0.5, lw / 2, 1.0, 0),
+              Bx(1.8, lhh, th + 0.8, 0.9, lhh / 2, 0),
+              Bx(1.8, lhh, th + 0.8, lw - 0.9, lhh / 2, 0)
+            );
+            for (let i = 0; i < sections; i++) {
+              const y0 = (lhh * i) / sections + 0.45;
+              const y1 = (lhh * (i + 1)) / sections - 0.45;
+              const sh = y1 - y0;
+              const yc = (y0 + y1) / 2;
+              // Crisp dark shadow reveal strip between horizontal sections
+              if (i > 0) {
+                metal.push(Bx(lw - 2, 0.85, th + 0.35, lw / 2, (lhh * i) / sections, 0));
+              }
+              if (i === sections - 1 && lw >= 72) {
+                // Top glazed industrial lite row (aluminum mullions + tinted glass)
+                const rail = Math.min(4.5, sh * 0.22);
+                solid.push(
+                  Bx(lw, rail, th, lw / 2, y0 + rail / 2, 0),
+                  Bx(lw, rail, th, lw / 2, y1 - rail / 2, 0),
+                  Bx(rail, sh, th, rail / 2, yc, 0),
+                  Bx(rail, sh, th, lw - rail / 2, yc, 0)
+                );
+                const paneAreaW = lw - rail * 2;
+                const mullW = 2.6;
+                const paneW = (paneAreaW - mullW * (nCols - 1)) / nCols;
+                for (let j = 0; j < nCols; j++) {
+                  const px0 = rail + j * (paneW + mullW);
+                  glassP.push(Bx(paneW - 0.8, sh - rail * 2, 0.35, px0 + paneW / 2, yc, 0));
+                  metal.push(
+                    Bx(paneW, 0.9, th + 0.45, px0 + paneW / 2, y0 + rail, 0),
+                    Bx(paneW, 0.9, th + 0.45, px0 + paneW / 2, y1 - rail, 0)
+                  );
+                  if (j < nCols - 1) {
+                    solid.push(Bx(mullW, sh - rail * 2, th, px0 + paneW + mullW / 2, yc, 0));
+                  }
+                }
+              } else {
+                solid.push(Bx(lw, sh, th, lw / 2, yc, 0));
+                for (let j = 0; j < nCols; j++) {
+                  const cw = lw / nCols;
+                  const cxP = cw * (j + 0.5);
+                  const pw = Math.max(8, cw - 7);
+                  const ph = Math.max(6, sh - 6);
+                  for (const zz of [th / 2 + 0.25, -th / 2 - 0.25]) {
+                    solid.push(Bx(pw, ph, 0.55, cxP, yc, zz));
+                  }
+                  // Dark bevel border lines on exterior face for crisp panel definition
+                  metal.push(
+                    Bx(pw + 0.8, 0.65, 0.35, cxP, yc - ph / 2 - 0.25, th / 2 + 0.35),
+                    Bx(pw + 0.8, 0.65, 0.35, cxP, yc + ph / 2 + 0.25, th / 2 + 0.35),
+                    Bx(pw + 0.8, 0.65, 0.35, cxP, yc - ph / 2 - 0.25, -th / 2 - 0.35),
+                    Bx(pw + 0.8, 0.65, 0.35, cxP, yc + ph / 2 + 0.25, -th / 2 - 0.35)
+                  );
+                }
+              }
             }
           } else {
             const gy = lhh * 0.75;

@@ -49,7 +49,9 @@ import {
 import { trimAt, extendAt } from './trimExtend';
 import { createLibraryBlocks } from './componentLibrary';
 import { joinedWallCorners, wallPlanPieces, wallEndCuts, cutStations, crossingCuts, wallFaces } from './wallJoins';
+import { movePolygonEdgeParallel } from './floorSnap';
 import {
+  exteriorSideOf,
   isHostedOpening,
   planCutGaps,
   openingSpan,
@@ -554,6 +556,22 @@ export function getEntitySegments(entity: ArchEntity): Segment[] {
         { a: c4, b: c1, entityId: entity.id },
       ];
     }
+    case 'custom': {
+      const hw = (entity.width || 36) / 2;
+      const hd = (entity.depth || 36) / 2;
+      const pos = entity.position || { x: 0, y: 0 };
+      const rot = entity.rotation || 0;
+      const c1 = rotatePoint({ x: pos.x - hw, y: pos.y - hd }, pos, rot);
+      const c2 = rotatePoint({ x: pos.x + hw, y: pos.y - hd }, pos, rot);
+      const c3 = rotatePoint({ x: pos.x + hw, y: pos.y + hd }, pos, rot);
+      const c4 = rotatePoint({ x: pos.x - hw, y: pos.y + hd }, pos, rot);
+      return [
+        { a: c1, b: c2, entityId: entity.id },
+        { a: c2, b: c3, entityId: entity.id },
+        { a: c3, b: c4, entityId: entity.id },
+        { a: c4, b: c1, entityId: entity.id },
+      ];
+    }
     case 'grid':
       return [{ a: entity.start, b: entity.end, entityId: entity.id }];
     case 'stair': {
@@ -572,18 +590,40 @@ export function getEntitySegments(entity: ArchEntity): Segment[] {
       }
       return segs;
     }
+    case 'beam':
+    case 'sjoint':
+    case 'section':
+    case 'truss':
+      return [{ a: entity.start, b: entity.end, entityId: entity.id }];
+    case 'load': {
+      const segs: Segment[] = [];
+      for (let i = 0; i + 1 < entity.points.length; i++) {
+        segs.push({ a: entity.points[i], b: entity.points[i + 1], entityId: entity.id });
+      }
+      return segs;
+    }
     case 'railing':
     case 'meprun': {
       const segs: Segment[] = [];
       for (let i = 0; i + 1 < entity.path.length; i++) segs.push({ a: entity.path[i], b: entity.path[i + 1], entityId: entity.id });
       return segs;
     }
+    case 'room':
+    case 'hatch':
     case 'floor':
     case 'roof': {
       const segs: Segment[] = [];
       for (let i = 0; i < entity.polygon.length; i++) {
         const j = (i + 1) % entity.polygon.length;
         segs.push({ a: entity.polygon[i], b: entity.polygon[j], entityId: entity.id });
+      }
+      return segs;
+    }
+    case 'beamsystem': {
+      const segs: Segment[] = [];
+      for (let i = 0; i < entity.boundary.length; i++) {
+        const j = (i + 1) % entity.boundary.length;
+        segs.push({ a: entity.boundary[i], b: entity.boundary[j], entityId: entity.id });
       }
       return segs;
     }
@@ -2350,13 +2390,42 @@ export function getEntityGrips(
         { entityId: entity.id, gripIndex: 'corner', point: cornerPt, kind: 'endpoint' },
       ];
     }
-    case 'floor':
-      return entity.polygon.map((pt, idx) => ({
+    case 'custom': {
+      const hw = (entity.width || 36) / 2;
+      const hd = (entity.depth || 36) / 2;
+      const pos = entity.position || { x: 0, y: 0 };
+      const cornerPt = rotatePoint(
+        { x: pos.x + hw, y: pos.y + hd },
+        pos,
+        entity.rotation || 0
+      );
+      return [
+        { entityId: entity.id, gripIndex: 'position', point: pos, kind: 'center' },
+        { entityId: entity.id, gripIndex: 'corner', point: cornerPt, kind: 'endpoint' },
+      ];
+    }
+    case 'floor': {
+      const grips: GripPoint[] = entity.polygon.map((pt, idx) => ({
         entityId: entity.id,
         gripIndex: `vertex-${idx}`,
         point: pt,
-        kind: 'endpoint',
+        kind: 'endpoint' as const,
       }));
+      const n = entity.polygon.length;
+      if (n >= 3) {
+        for (let idx = 0; idx < n; idx++) {
+          const a = entity.polygon[idx];
+          const b = entity.polygon[(idx + 1) % n];
+          grips.push({
+            entityId: entity.id,
+            gripIndex: `edge-${idx}`,
+            point: midpoint(a, b),
+            kind: 'midpoint' as const,
+          });
+        }
+      }
+      return grips;
+    }
     case 'roof': {
       const grips: GripPoint[] = entity.polygon.map((pt, idx) => ({
         entityId: entity.id,
@@ -2549,12 +2618,32 @@ export function applyGripMove(
       }
       return entity;
     }
+    case 'custom': {
+      if (gripIndex === 'position') {
+        return { ...entity, position: newPoint };
+      }
+      if (gripIndex === 'corner') {
+        const pos = entity.position || { x: 0, y: 0 };
+        const unrot = rotatePoint(newPoint, pos, -(entity.rotation || 0));
+        const nextW = Math.max(6, Math.round(Math.abs(unrot.x - pos.x) * 2));
+        const nextD = Math.max(6, Math.round(Math.abs(unrot.y - pos.y) * 2));
+        return { ...entity, width: nextW, depth: nextD };
+      }
+      return entity;
+    }
     case 'floor':
     case 'roof': {
       if (gripIndex.startsWith('vertex-')) {
         const idx = parseInt(gripIndex.replace('vertex-', ''), 10);
         const pts = entity.polygon.map((p, i) => (i === idx ? newPoint : p));
         return { ...entity, polygon: pts };
+      }
+      if (entity.type === 'floor' && gripIndex.startsWith('edge-')) {
+        const idx = parseInt(gripIndex.replace('edge-', ''), 10);
+        return {
+          ...entity,
+          polygon: movePolygonEdgeParallel(entity.polygon, idx, newPoint),
+        };
       }
       if (entity.type === 'roof' && (gripIndex === 'overhang' || gripIndex === 'ridge')) {
         return applyRoofHandle(entity, gripIndex, newPoint);
@@ -2700,6 +2789,7 @@ export function moveEntity(entity: ArchEntity, delta: Point): ArchEntity {
     case 'tag':
     case 'block':
     case 'column':
+    case 'custom':
       return {
         ...entity,
         position: add(entity.position, delta),
@@ -2816,6 +2906,7 @@ export function rotateEntity(
       };
     case 'block':
     case 'column':
+    case 'custom':
       return {
         ...entity,
         position: rotatePoint(entity.position, center, angleDeg),
@@ -2927,6 +3018,7 @@ export function mirrorEntity(entity: ArchEntity, a: Point, b: Point): ArchEntity
       };
     case 'block':
     case 'column':
+    case 'custom':
       return {
         ...entity,
         position: mirrorPoint(entity.position, a, b),
@@ -3040,6 +3132,14 @@ export function scaleEntityByBase(
         position: scalePt(entity.position),
         width: Math.max(2, entity.width * factor),
         depth: Math.max(2, entity.depth * factor),
+      };
+    case 'custom':
+      return {
+        ...entity,
+        position: scalePt(entity.position),
+        width: Math.max(6, (entity.width || 36) * factor),
+        depth: Math.max(6, (entity.depth || 36) * factor),
+        height: Math.max(6, (entity.height || 48) * factor),
       };
     case 'door':
     case 'window':
@@ -4059,10 +4159,16 @@ export function getEntityBoundingBox(
       const host = allEntities.find((h) => h.id === hostId);
       return host && host.type !== 'rebar' && host.type !== 'areareinf' && host.type !== 'connection' ? getEntityBoundingBox(host, allEntities) : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
     }
-    case 'skylight':
-      return fromPts([add(entity.position, { x: -entity.length, y: -entity.length }), add(entity.position, { x: entity.length, y: entity.length })]);
-    case 'dormer':
-      return fromPts([add(entity.position, { x: -entity.width, y: -entity.width }), add(entity.position, { x: entity.width, y: entity.width })]);
+    case 'skylight': {
+      const hl = entity.length / 2;
+      const hw = entity.width / 2;
+      const r = Math.max(hl, hw);
+      return fromPts([add(entity.position, { x: -r, y: -r }), add(entity.position, { x: r, y: r })]);
+    }
+    case 'dormer': {
+      const r = entity.width / 2;
+      return fromPts([add(entity.position, { x: -r, y: -r }), add(entity.position, { x: r, y: r })]);
+    }
     case 'railing':
     case 'meprun':
       return fromPts(entity.path);
@@ -4097,8 +4203,21 @@ export function getEntityBoundingBox(
       );
       if (!host) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
       const c = lerpPoint(host.start, host.end, entity.offset);
-      const r = entity.width / 2;
-      return { minX: c.x - r, minY: c.y - r, maxX: c.x + r, maxY: c.y + r };
+      const wallLen = Math.hypot(host.end.x - host.start.x, host.end.y - host.start.y) || 1;
+      const ux = (host.end.x - host.start.x) / wallLen;
+      const uy = (host.end.y - host.start.y) / wallLen;
+      const nx = -uy;
+      const ny = ux;
+      const hw = entity.width / 2;
+      const ht = Math.max((host.thickness || 6) / 2, 2);
+      const p1 = { x: c.x - ux * hw, y: c.y - uy * hw };
+      const p2 = { x: c.x + ux * hw, y: c.y + uy * hw };
+      return fromPts([
+        { x: p1.x + nx * ht, y: p1.y + ny * ht },
+        { x: p1.x - nx * ht, y: p1.y - ny * ht },
+        { x: p2.x + nx * ht, y: p2.y + ny * ht },
+        { x: p2.x - nx * ht, y: p2.y - ny * ht },
+      ]);
     }
     case 'room':
       return fromPts(entity.polygon);
@@ -4169,15 +4288,24 @@ export function getEntityBoundingBox(
     case 'grid':
       return fromPts([entity.start, entity.end]);
     case 'custom': {
-      const hw = ((entity as any).width || 36) / 2;
-      const hd = ((entity as any).depth || 36) / 2;
-      const pos = (entity as any).position || { x: 0, y: 0 };
-      return {
-        minX: pos.x - hw,
-        minY: pos.y - hd,
-        maxX: pos.x + hw,
-        maxY: pos.y + hd,
-      };
+      const hw = (entity.width || 36) / 2;
+      const hd = (entity.depth || 36) / 2;
+      const pos = entity.position || { x: 0, y: 0 };
+      const rot = entity.rotation || 0;
+      if (!rot) {
+        return {
+          minX: pos.x - hw,
+          minY: pos.y - hd,
+          maxX: pos.x + hw,
+          maxY: pos.y + hd,
+        };
+      }
+      return fromPts([
+        rotatePoint({ x: pos.x - hw, y: pos.y - hd }, pos, rot),
+        rotatePoint({ x: pos.x + hw, y: pos.y - hd }, pos, rot),
+        rotatePoint({ x: pos.x + hw, y: pos.y + hd }, pos, rot),
+        rotatePoint({ x: pos.x - hw, y: pos.y + hd }, pos, rot),
+      ]);
     }
   }
 }
@@ -4228,6 +4356,12 @@ export function isEntityInSelectionBox(
     bbox.maxX >= minX && bbox.minX <= maxX && bbox.maxY >= minY && bbox.minY <= maxY;
   if (!bboxOverlaps) return false;
 
+  if (entity.type === 'circle' || entity.type === 'arc') {
+    const clampedX = Math.max(minX, Math.min(entity.center.x, maxX));
+    const clampedY = Math.max(minY, Math.min(entity.center.y, maxY));
+    return Math.hypot(entity.center.x - clampedX, entity.center.y - clampedY) <= entity.radius;
+  }
+
   const segs = getEntitySegments(entity);
   if (segs.length === 0) return true;
 
@@ -4253,6 +4387,23 @@ export function isEntityInSelectionBox(
     }
     for (const [b1, b2] of boxEdges) {
       if (segmentIntersection(s.a, s.b, b1, b2)) return true;
+    }
+  }
+
+  // Area polygon entities (room, floor, roof, hatch, beamsystem): if the marquee box lies inside the polygon, Crossing selects it
+  const areaPoly =
+    entity.type === 'room' ||
+    entity.type === 'floor' ||
+    entity.type === 'roof' ||
+    entity.type === 'hatch'
+      ? entity.polygon
+      : entity.type === 'beamsystem'
+      ? entity.boundary
+      : null;
+  if (areaPoly && areaPoly.length >= 3) {
+    const center = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+    if (isPointInPolygon(center, areaPoly) || boxCorners.some((c) => isPointInPolygon(c, areaPoly))) {
+      return true;
     }
   }
 
@@ -4648,18 +4799,11 @@ export function createStarterWallTypes(): WallType[] {
       defaultHeight: 108,
       layers: [
         {
-          id: 'lyr-ext-gyp',
-          name: 'Gypsum 5/8"',
+          id: 'lyr-ext-siding',
+          name: 'Siding 3/4"',
           function: 'finish1',
-          thickness: 0.625,
-          color: '#e7e5e4',
-        },
-        {
-          id: 'lyr-ext-stud',
-          name: 'Stud 5-1/2"',
-          function: 'structure',
-          thickness: 5.5,
-          color: '#f59e0b',
+          thickness: 0.75,
+          color: '#78716c',
         },
         {
           id: 'lyr-ext-sheath',
@@ -4669,11 +4813,18 @@ export function createStarterWallTypes(): WallType[] {
           color: '#a8a29e',
         },
         {
-          id: 'lyr-ext-siding',
-          name: 'Siding 3/4"',
+          id: 'lyr-ext-stud',
+          name: 'Stud 5-1/2"',
+          function: 'structure',
+          thickness: 5.5,
+          color: '#f59e0b',
+        },
+        {
+          id: 'lyr-ext-gyp',
+          name: 'Gypsum 5/8"',
           function: 'finish2',
-          thickness: 0.75,
-          color: '#78716c',
+          thickness: 0.625,
+          color: '#e7e5e4',
         },
       ],
     },
@@ -4779,10 +4930,10 @@ export function createStarterWallTypes(): WallType[] {
       exteriorFinish: 'cedar-bb',
       interiorFinish: 'knotty-pine',
       layers: [
-        { id: 'lyr-cbb-pine', name: 'Knotty pine T&G 3/4"', function: 'finish1', thickness: 0.75, color: '#e3c48f' },
-        { id: 'lyr-cbb-stud', name: 'Stud 2x6 + insulation', function: 'structure', thickness: 5.5, color: '#f2d6a2' },
+        { id: 'lyr-cbb-cedar', name: 'Cedar board & batten 1"', function: 'finish1', thickness: 1, color: '#a4623d' },
         { id: 'lyr-cbb-sheath', name: 'Sheathing 1/2"', function: 'substrate', thickness: 0.5, color: '#c9a46b' },
-        { id: 'lyr-cbb-cedar', name: 'Cedar board & batten 1"', function: 'finish2', thickness: 1, color: '#a4623d' },
+        { id: 'lyr-cbb-stud', name: 'Stud 2x6 + insulation', function: 'structure', thickness: 5.5, color: '#f2d6a2' },
+        { id: 'lyr-cbb-pine', name: 'Knotty pine T&G 3/4"', function: 'finish2', thickness: 0.75, color: '#e3c48f' },
       ],
     },
     {
@@ -4998,17 +5149,28 @@ export function computeWallLayerBands(
   const totalThickness = getWallTypeTotalThickness(wallType) || wall.thickness;
   const scaleRatio = wall.thickness / Math.max(0.125, totalThickness);
 
+  const hosted = openings.filter((o): o is HostedOpening => isHostedOpening(o) && o.wallId === wall.id);
+  const wallLevel = wall.levelId || 'level-1';
+  const sameLevel = sameLevelWalls.filter((w) => (w.levelId || 'level-1') === wallLevel);
+  const levelWalls = sameLevel.length ? sameLevel : [wall];
+
+  // Canonical wallType.layers runs Exterior (index 0) -> Interior (last).
+  // Across offsets run from left face (+leftOffset) -> right face (-rightOffset), so orient
+  // the layer stack to match exteriorSideOf(w, levelWalls) — identical to 3D & elevations.
+  const orientedLayersFor = (w: WallEntity, wt: WallType): WallAssemblyLayer[] =>
+    exteriorSideOf(w, levelWalls) === 'right' ? [...wt.layers].reverse() : wt.layers;
+
+  const orderedLayers = orientedLayersFor(wall, wallType);
+
   // across ranges of each layer from the location line (left face first)
   let cur = leftOffset;
-  const layers = wallType.layers.map((lyr) => {
+  const layers = orderedLayers.map((lyr) => {
     const thick = lyr.thickness * scaleRatio;
     const r = { ...lyr, hi: cur, lo: cur - thick };
     cur -= thick;
     return r;
   });
 
-  const hosted = openings.filter((o): o is HostedOpening => isHostedOpening(o) && o.wallId === wall.id);
-  const levelWalls = sameLevelWalls.length ? sameLevelWalls : [wall];
   // X-crossings split this wall like gaps (square, no finish returns)
   const crossings = crossingCuts(wall, levelWalls).map((x) => ({ s0: x.s0, s1: x.s1, ids: [] as string[], noReturn: true }));
   const gaps = [...planCutGaps(wall, hosted).map((g) => ({ ...g, noReturn: false })), ...crossings].sort((a, b) => a.s0 - b.s0);
@@ -5021,10 +5183,11 @@ export function computeWallLayerBands(
     if (!wt || wt.layers.length < 2) return { left: 0, right: 0 };
     const k = w.thickness / Math.max(0.125, getWallTypeTotalThickness(wt) || w.thickness);
     const isF = (l: WallAssemblyLayer) => l.function === 'finish1' || l.function === 'finish2';
+    const oLayers = orientedLayersFor(w, wt);
     let left = 0;
-    for (const l of wt.layers) { if (!isF(l)) break; left += l.thickness * k; }
+    for (const l of oLayers) { if (!isF(l)) break; left += l.thickness * k; }
     let right = 0;
-    for (const l of [...wt.layers].reverse()) { if (!isF(l)) break; right += l.thickness * k; }
+    for (const l of [...oLayers].reverse()) { if (!isF(l)) break; right += l.thickness * k; }
     return { left, right };
   };
   const cuts = wallEndCuts(wall, levelWalls, { finishOf });
@@ -5080,7 +5243,7 @@ export function computeWallLayerBands(
     return null;
   }, { endS, finishGaps });
   return bands.map((b, i) => ({
-    layer: wallType.layers[i],
+    layer: orderedLayers[i],
     polygons: b.polygons,
     dividerLine: b.dividers.length ? b.dividers.map(([start, end]) => ({ start, end })) : undefined,
   }));
@@ -5705,6 +5868,7 @@ export function getEntityAnchorPoint(
     case 'tag':
     case 'block':
     case 'column':
+    case 'custom':
       return entity.position;
     case 'leader':
       return entity.landingPoint;

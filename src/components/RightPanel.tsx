@@ -26,6 +26,7 @@ import {
   Link2,
 } from 'lucide-react';
 import { effectiveWallHeight } from '../engine/facade';
+import { snapFloorPolygonToWallExteriorFinish } from '../engine/floorSnap';
 import {
   formatMepRunTag,
   getSystemsForDiscipline,
@@ -98,6 +99,7 @@ interface RightPanelProps {
   units: UnitSystem;
   settings: ProjectSettings;
   onUpdateEntity: (updated: ArchEntity, actionLabel: string) => void;
+  onAttachWallsToRoof?: (roofId: string, attach: boolean) => void;
   onDeleteSelected: () => void;
   onSetActiveLayer: (id: LayerId) => void;
   onUpdateLayer: (updated: Layer) => void;
@@ -206,6 +208,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   units,
   settings,
   onUpdateEntity,
+  onAttachWallsToRoof,
   onDeleteSelected,
   onSetActiveLayer,
   onUpdateLayer,
@@ -1886,6 +1889,42 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     <option value="tile">Ceramic Tile</option>
                   </select>
                 </div>
+
+                <div className="pt-1.5 border-t border-stone-500/20 space-y-1">
+                  <button
+                    type="button"
+                    data-testid="snap-floor-exterior-finish-btn"
+                    onClick={() => {
+                      const levelWalls = allEntities.filter(
+                        (e): e is import('../types/model').WallEntity =>
+                          e.type === 'wall' &&
+                          ((e.levelId || 'level-1') === (single.levelId || 'level-1') ||
+                            (e.levelId || 'level-1') === 'level-1')
+                      );
+                      const snapped = snapFloorPolygonToWallExteriorFinish(
+                        single,
+                        levelWalls,
+                        24
+                      );
+                      if (snapped.snappedEdges > 0 || snapped.snappedVertices > 0) {
+                        onUpdateEntity(
+                          { ...single, polygon: snapped.polygon },
+                          'Snap Floor Slab to Wall Exterior Finish'
+                        );
+                      }
+                    }}
+                    className={`w-full py-1.5 px-2.5 rounded-md border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      darkMode
+                        ? 'bg-emerald-950/60 border-emerald-700/70 text-emerald-300 hover:bg-emerald-900/70'
+                        : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                    }`}
+                  >
+                    <span>Snap Edges to Wall Ext. Finish</span>
+                  </button>
+                  <p className="text-[10px] text-stone-500 dark:text-stone-400 leading-snug">
+                    Drag any blue corner or edge handle in 2D Plan to snap directly onto a wall&apos;s exterior finish line.
+                  </p>
+                </div>
               </>
             )}
 
@@ -1904,6 +1943,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 units={units}
                 darkMode={darkMode}
                 onUpdateEntity={onUpdateEntity}
+                onAttachWallsToRoof={onAttachWallsToRoof}
               />
             )}
 
@@ -2512,9 +2552,55 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               </>
             )}
 
-            {/* CUSTOM / REGISTERED ELEMENT PROPERTIES (e.g. TestBox) */}
+            {/* CUSTOM / REGISTERED ELEMENT PROPERTIES (e.g. TestBox & AI Custom 3D BIM) */}
             {single.type === 'custom' && (
               <>
+                {single.customCategory === 'ai-3d-bim' && (
+                  <div className="space-y-2 pb-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                          darkMode
+                            ? 'bg-amber-900/40 text-amber-300 border border-amber-700/50'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        {single.bimCategory || 'architecture'} BIM
+                      </span>
+                      <span className="text-[10px] text-stone-500 dark:text-stone-400">
+                        {Array.isArray(single.parts) ? `${single.parts.length} 3D parts` : '3D Solid'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-medium text-stone-600 dark:text-stone-300">
+                        Name
+                      </label>
+                      <input
+                        type="text"
+                        value={single.name || ''}
+                        onChange={(e) =>
+                          onUpdateEntity(
+                            { ...single, name: e.target.value },
+                            'Rename Custom 3D BIM'
+                          )
+                        }
+                        className={`w-36 px-2 py-1 text-xs font-medium rounded border focus:outline-none focus:border-amber-600 ${
+                          darkMode
+                            ? 'bg-stone-950 border-stone-700 text-stone-100'
+                            : 'bg-stone-50 border-stone-300 text-stone-900'
+                        }`}
+                      />
+                    </div>
+
+                    {single.description && (
+                      <p className="text-[11px] leading-snug text-stone-500 dark:text-stone-400">
+                        {single.description}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {/* Instance Parameter: testParam (required by Acceptance Check 1!) */}
                 {single.customCategory === 'test-box' && (
                   <div className="flex items-center justify-between gap-2">
@@ -2553,6 +2639,19 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 />
 
                 <LengthInput
+                  label="Depth"
+                  inches={single.depth || 36}
+                  units={units}
+                  onChange={(val) =>
+                    onUpdateEntity(
+                      { ...single, depth: Math.max(6, val) },
+                      'Change Depth'
+                    )
+                  }
+                  darkMode={darkMode}
+                />
+
+                <LengthInput
                   label="Height (3D)"
                   inches={single.height || 48}
                   units={units}
@@ -2560,6 +2659,44 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     onUpdateEntity(
                       { ...single, height: Math.max(6, val) },
                       'Change Height'
+                    )
+                  }
+                  darkMode={darkMode}
+                />
+
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-stone-600 dark:text-stone-300">
+                    Rotation (°)
+                  </label>
+                  <input
+                    type="number"
+                    step={15}
+                    value={Math.round(single.rotation || 0)}
+                    onChange={(e) => {
+                      const deg = Number(e.target.value);
+                      if (Number.isFinite(deg)) {
+                        onUpdateEntity(
+                          { ...single, rotation: ((deg % 360) + 360) % 360 },
+                          'Rotate Custom 3D BIM'
+                        );
+                      }
+                    }}
+                    className={`w-24 px-2 py-1 text-xs font-medium rounded border focus:outline-none focus:border-amber-600 ${
+                      darkMode
+                        ? 'bg-stone-950 border-stone-700 text-stone-100'
+                        : 'bg-stone-50 border-stone-300 text-stone-900'
+                    }`}
+                  />
+                </div>
+
+                <LengthInput
+                  label="Elevation Offset"
+                  inches={single.elevationOffset || 0}
+                  units={units}
+                  onChange={(val) =>
+                    onUpdateEntity(
+                      { ...single, elevationOffset: val },
+                      'Change Elevation Offset'
                     )
                   }
                   darkMode={darkMode}

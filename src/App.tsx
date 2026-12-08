@@ -172,6 +172,7 @@ import {
 } from './engine/wallSection';
 import { syncStairFloorOpenings } from './engine/stairs';
 import { StructureOptionsBar } from './components/StructureOptionsBar';
+import { RoofModifyBar, findWallsUnderRoof } from './components/RoofModifyBar';
 import type { StructuralAction } from './components/StructuralProperties';
 import { hasStructuralContent } from './engine/documentation';
 import { STRUCTURAL_DISCLAIMER } from './engine/structure';
@@ -238,7 +239,25 @@ function loadInitialModel(): ArchModel {
               ? parsed.levels
               : createStarterLevels(),
           activeLevelId: parsed.activeLevelId || 'level-1',
-          wallTypes: mergeById(parsed.wallTypes, createStarterWallTypes()),
+          wallTypes: mergeById(parsed.wallTypes, createStarterWallTypes()).map((wt) => {
+            if (
+              wt.id === 'wt-ext-2x6' &&
+              wt.layers?.[0]?.id === 'lyr-ext-gyp' &&
+              wt.layers?.[wt.layers.length - 1]?.id === 'lyr-ext-siding'
+            ) {
+              const canonical = createStarterWallTypes().find((s) => s.id === 'wt-ext-2x6');
+              return canonical ? { ...wt, layers: canonical.layers } : wt;
+            }
+            if (
+              wt.id === 'wt-cabin-bb' &&
+              wt.layers?.[0]?.id === 'lyr-cbb-pine' &&
+              wt.layers?.[wt.layers.length - 1]?.id === 'lyr-cbb-cedar'
+            ) {
+              const canonical = createStarterWallTypes().find((s) => s.id === 'wt-cabin-bb');
+              return canonical ? { ...wt, layers: canonical.layers } : wt;
+            }
+            return wt;
+          }),
           floorTypes:
             parsed.floorTypes && parsed.floorTypes.length > 0
               ? parsed.floorTypes
@@ -4229,6 +4248,29 @@ export default function App() {
                 );
                 updateEntities(next, label);
               }}
+              onAttachWallsToRoof={(roofId, attach) => {
+                const targetRoof = model.entities.find(
+                  (e): e is RoofEntity => e.type === 'roof' && e.id === roofId
+                );
+                if (!targetRoof) return;
+                const wallsUnder = findWallsUnderRoof(targetRoof, model.entities, model.levels || []);
+                const wallIdSet = new Set(wallsUnder.map((w) => w.id));
+                const nextEntities = model.entities.map((e) => {
+                  if (e.type !== 'wall') return e;
+                  if (attach && wallIdSet.has(e.id)) {
+                    return { ...e, attachedRoofId: roofId };
+                  }
+                  if (!attach && e.attachedRoofId === roofId) {
+                    return { ...e, attachedRoofId: undefined };
+                  }
+                  return e;
+                });
+                const label = attach
+                  ? `Attach ${wallsUnder.length} Wall(s) to Roof`
+                  : 'Detach Walls from Roof';
+                updateEntities(nextEntities, label);
+                logMessage(label, 'result');
+              }}
               onDeleteSelected={handleDeleteSelectionOrStartErase}
               onSetActiveLayer={(layerId: LayerId) =>
                 commitModel({ ...model, activeLayer: layerId }, 'Set Active Layer')
@@ -4555,6 +4597,53 @@ export default function App() {
                   darkMode={darkMode}
                 />
               )}
+              {(() => {
+                const selRoof =
+                  selectedIds.length === 1
+                    ? model.entities.find(
+                        (e): e is RoofEntity => e.type === 'roof' && e.id === selectedIds[0]
+                      )
+                    : undefined;
+                if (!selRoof || activeCamera) return null;
+                return (
+                  <RoofModifyBar
+                    roof={selRoof}
+                    allEntities={model.entities}
+                    levels={model.levels || []}
+                    units={model.settings.units}
+                    darkMode={darkMode}
+                    onUpdateRoof={(nextRoof, label) => {
+                      const next = model.entities.map((e) =>
+                        e.id === nextRoof.id ? nextRoof : e
+                      );
+                      updateEntities(next, label);
+                    }}
+                    onAttachWallsToRoof={(roofId, attach) => {
+                      const wallsUnder = findWallsUnderRoof(
+                        selRoof,
+                        model.entities,
+                        model.levels || []
+                      );
+                      const wallIdSet = new Set(wallsUnder.map((w) => w.id));
+                      const nextEntities = model.entities.map((e) => {
+                        if (e.type !== 'wall') return e;
+                        if (attach && wallIdSet.has(e.id)) {
+                          return { ...e, attachedRoofId: roofId };
+                        }
+                        if (!attach && e.attachedRoofId === roofId) {
+                          return { ...e, attachedRoofId: undefined };
+                        }
+                        return e;
+                      });
+                      const label = attach
+                        ? `Attach ${wallsUnder.length} Wall(s) to Roof`
+                        : 'Detach Walls from Roof';
+                      updateEntities(nextEntities, label);
+                      logMessage(label, 'result');
+                    }}
+                  />
+                );
+              })()}
             </div>
           )}
 
@@ -5045,24 +5134,50 @@ export default function App() {
         darkMode={darkMode}
       />
 
-      {/* 13. TOP-RIGHT FLOATING AI FLOOR PLAN DESIGNER TAB */}
+      {/* 13. TOP-RIGHT FLOATING AI HELPER PANEL (FLOOR PLAN & CUSTOM 3D BIM) */}
       <AiFloorPlanDrawer
         open={aiDrawerOpen}
         onClose={() => setAiDrawerOpen(false)}
         model={model}
-        onApplyModel={(nextModel, label) => {
+        onApplyModel={(nextModel, label, selectIds) => {
           commitModel(nextModel, label);
-          setSelectedIds([]);
+          setSelectedIds(selectIds && selectIds.length > 0 ? selectIds : []);
           setDrawingPoints([]);
           setTempHiddenIds([]);
           setTempIsolatedIds([]);
-          setViewTransform({ panX: 160, panY: 110, zoom: 1.15 });
+          const ext = computeModelExtents(nextModel.entities.filter((e) => e.type !== 'camera'));
+          const rect = svgRef.current?.getBoundingClientRect();
+          const viewW = rect?.width || 960;
+          const viewH = rect?.height || 640;
+          const drawerInset = aiDrawerOpen ? Math.min(440, viewW * 0.38) : 0;
+          const usableW = Math.max(320, viewW - drawerInset);
+          const modelW = Math.max(120, ext.maxX - ext.minX);
+          const modelH = Math.max(120, ext.maxY - ext.minY);
+          const nextZoom = Math.max(
+            0.25,
+            Math.min(4, Math.min(usableW / (modelW * 1.32), viewH / (modelH * 1.32)))
+          );
+          const cx = (ext.minX + ext.maxX) / 2;
+          const cy = (ext.minY + ext.maxY) / 2;
+          setViewTransform({
+            zoom: nextZoom,
+            panX: usableW / 2 - cx * nextZoom,
+            panY: viewH / 2 - cy * nextZoom,
+          });
+          requestAnimationFrame(() => {
+            canvas3dRef.current?.setCameraPreset('fit');
+          });
           logMessage(label, 'result');
           addToast(label, 'success');
         }}
         onSwitchView={(mode) => {
           setActiveCameraId(null);
           setViewMode(mode);
+          if (mode === '3d' || mode === 'split') {
+            requestAnimationFrame(() => {
+              canvas3dRef.current?.setCameraPreset('fit');
+            });
+          }
         }}
         darkMode={darkMode}
       />

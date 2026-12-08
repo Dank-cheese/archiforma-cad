@@ -44,6 +44,7 @@ import {
 import {
   AlertTriangle,
   Box as BoxIcon,
+  BoxSelect,
   Camera as CameraIcon,
   ChevronDown,
   ChevronUp,
@@ -314,6 +315,11 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
     const siteContextOnRef = useRef<boolean>(siteContextOn);
     siteContextOnRef.current = siteContextOn;
     const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
+    const [boxSelectMode3D, setBoxSelectMode3D] = useState<boolean>(false);
+    const boxSelectMode3DRef = useRef<boolean>(false);
+    boxSelectMode3DRef.current = boxSelectMode3D;
+    const marquee3dRef = useRef<HTMLDivElement>(null);
+    const marquee3dBadgeRef = useRef<HTMLDivElement>(null);
     const navRef = useRef({ ground, sectionBox, showMarkers: false, issuesOpen: false });
     navRef.current = { ground, sectionBox, showMarkers: navRef.current.showMarkers, issuesOpen };
     const applyNavRef = useRef<() => void>(() => {});
@@ -323,6 +329,8 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
     const badgeRef = useRef<HTMLDivElement>(null);
     const hoverTipRef = useRef<HTMLDivElement>(null);
     const markersRef = useRef<HTMLDivElement>(null);
+    const onLogRef = useRef(onLog);
+    onLogRef.current = onLog;
     const unitsRef = useRef(model.settings.units);
     unitsRef.current = model.settings.units;
     const issues: BelowGradeIssue[] = React.useMemo(
@@ -1051,8 +1059,20 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           scene.environmentIntensity = cfg.envIntensity;
           renderer.toneMappingExposure = cfg.exposure;
 
-          dirLight.position.set(cfg.keyPos[0], cfg.keyPos[1], cfg.keyPos[2]);
-          dirLight.target.position.set(0, 0, 0);
+          const ext = extentsNoCameras(modelRef.current);
+          const cxL = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? (ext.minX + ext.maxX) / 2 : 0;
+          const czL = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? (ext.minY + ext.maxY) / 2 : 0;
+          const spanL = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX)
+            ? Math.max(360, ext.maxX - ext.minX, ext.maxY - ext.minY)
+            : 400;
+          const distScale = Math.max(1, spanL / 420);
+
+          dirLight.position.set(
+            cxL + cfg.keyPos[0] * distScale,
+            cfg.keyPos[1] * distScale,
+            czL + cfg.keyPos[2] * distScale
+          );
+          dirLight.target.position.set(cxL, 0, czL);
           dirLight.target.updateMatrixWorld();
           dirLight.color.setHex(cfg.keyColor);
           dirLight.intensity = cfg.keyIntensity;
@@ -1062,13 +1082,14 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           rimLight.color.setHex(cfg.rimColor);
           rimLight.intensity = cfg.rimIntensity;
 
+          const shadowHalf = Math.max(d, spanL * 0.95 + 160);
           const sc = dirLight.shadow.camera;
-          sc.left = -d;
-          sc.right = d;
-          sc.top = d;
-          sc.bottom = -d;
+          sc.left = -shadowHalf;
+          sc.right = shadowHalf;
+          sc.top = shadowHalf;
+          sc.bottom = -shadowHalf;
           sc.near = 10;
-          sc.far = 1800;
+          sc.far = Math.max(2200, spanL * 3.5 + 1200);
           sc.updateProjectionMatrix();
           ensureShadows(!isSoftwareGl);
         }
@@ -1080,6 +1101,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         string,
         { sig: string; obj: THREE.Object3D; meshes: THREE.Object3D[] }
       >();
+      let lastProjectName = modelRef.current.projectName;
 
       const edgeLineMat = new THREE.LineBasicMaterial({
         color: darkModeRef.current ? 0x78716c : 0x57534e,
@@ -1826,21 +1848,169 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           });
         }
 
-        // 7. CUSTOM / REGISTERED ELEMENT CATEGORIES (e.g. TestBox)
+        // 7. CUSTOM / REGISTERED ELEMENT CATEGORIES (e.g. TestBox & AI Custom 3D BIM)
         const customEntities = currentModel.entities.filter(
           (e) => e.type === 'custom'
         );
         for (const ce of customEntities) {
           const isSel = currSelected.has(ce.id);
           const levelElev = getLevelElev(ce.levelId);
-          const w = (ce as any).width || 36;
-          const d = (ce as any).depth || 36;
-          const h = (ce as any).height || 48;
-          const elevOff = (ce as any).elevationOffset || 0;
-          const colorHex = (ce as any).boxColor || '#6366f1';
-          const sig = `${ce.id}|${levelElev}|${elevOff}|${w}|${d}|${h}|${colorHex}|${isSel}|${(ce as any).testParam}`;
+          const w = ce.width || 36;
+          const d = ce.depth || 36;
+          const h = ce.height || 48;
+          const baseW = ce.baseWidth || w;
+          const baseD = ce.baseDepth || d;
+          const baseH = ce.baseHeight || h;
+          const rotDeg = ce.rotation || 0;
+          const elevOff = ce.elevationOffset || 0;
+          const colorHex = ce.boxColor || '#6366f1';
+          const parts = Array.isArray(ce.parts) && ce.parts.length > 0 ? ce.parts : null;
+          const partsSig = parts
+            ? `${parts.length}:${parts.map((p) => `${p.shape[0]}${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)},${p.color}`).join(';')}`
+            : 'box';
+          const sig = `${ce.id}|${levelElev}|${elevOff}|${ce.position.x}|${ce.position.y}|${rotDeg}|${w}|${d}|${h}|${baseW}|${baseD}|${baseH}|${colorHex}|${isSel}|${ce.testParam ?? ''}|${partsSig}`;
 
           upsertCached(ce.id, sig, () => {
+            if (parts) {
+              const group = new THREE.Group();
+              group.position.set(ce.position.x, levelElev + elevOff, ce.position.y);
+              group.rotation.y = (-rotDeg * Math.PI) / 180;
+              group.scale.set(
+                baseW > 0.1 ? w / baseW : 1,
+                baseH > 0.1 ? h / baseH : 1,
+                baseD > 0.1 ? d / baseD : 1
+              );
+              const localMeshes: THREE.Object3D[] = [];
+
+              for (const part of parts) {
+                const pw = Math.max(0.5, part.width || 12);
+                const ph = Math.max(0.5, part.height || 12);
+                const pd = Math.max(0.5, part.depth || 12);
+                let geo: THREE.BufferGeometry;
+                let scaleX = 1;
+                let scaleY = 1;
+                let scaleZ = 1;
+
+                switch (part.shape) {
+                  case 'cylinder': {
+                    const radius = Math.max(0.25, Math.min(pw, pd) / 2);
+                    geo = new THREE.CylinderGeometry(radius, radius, ph, 24);
+                    scaleX = pw / (radius * 2);
+                    scaleZ = pd / (radius * 2);
+                    break;
+                  }
+                  case 'cone': {
+                    const radius = Math.max(0.25, Math.min(pw, pd) / 2);
+                    geo = new THREE.ConeGeometry(radius, ph, 24);
+                    scaleX = pw / (radius * 2);
+                    scaleZ = pd / (radius * 2);
+                    break;
+                  }
+                  case 'sphere': {
+                    geo = new THREE.SphereGeometry(0.5, 22, 16);
+                    scaleX = pw;
+                    scaleY = ph;
+                    scaleZ = pd;
+                    break;
+                  }
+                  case 'torus': {
+                    const majorR = Math.max(0.5, Math.min(pw, pd) / 2);
+                    const tubeR = Math.max(0.25, Math.min(ph / 2, majorR * 0.45));
+                    geo = new THREE.TorusGeometry(majorR, tubeR, 14, 28);
+                    geo.rotateX(Math.PI / 2);
+                    break;
+                  }
+                  case 'capsule': {
+                    const radius = Math.max(0.25, Math.min(pw, pd) / 2);
+                    const straightLen = Math.max(0.5, ph - radius * 2);
+                    geo = new THREE.CapsuleGeometry(radius, straightLen, 8, 16);
+                    scaleX = pw / (radius * 2);
+                    scaleZ = pd / (radius * 2);
+                    break;
+                  }
+                  case 'extruded-polygon': {
+                    if (Array.isArray(part.polygon) && part.polygon.length >= 3) {
+                      const shape = new THREE.Shape();
+                      shape.moveTo(part.polygon[0].x, -part.polygon[0].z);
+                      for (let i = 1; i < part.polygon.length; i++) {
+                        shape.lineTo(part.polygon[i].x, -part.polygon[i].z);
+                      }
+                      shape.closePath();
+                      const extrude = new THREE.ExtrudeGeometry(shape, {
+                        depth: ph,
+                        bevelEnabled: true,
+                        bevelThickness: Math.min(0.4, ph * 0.08),
+                        bevelSize: Math.min(0.4, Math.min(pw, pd) * 0.04),
+                        bevelSegments: 2,
+                      });
+                      extrude.rotateX(-Math.PI / 2);
+                      extrude.translate(0, -ph / 2, 0);
+                      geo = extrude;
+                    } else {
+                      geo = new THREE.BoxGeometry(pw, ph, pd);
+                    }
+                    break;
+                  }
+                  case 'box':
+                  default:
+                    geo = new THREE.BoxGeometry(pw, ph, pd);
+                    break;
+                }
+
+                const isGlass = part.material === 'glass' || (part.opacity !== undefined && part.opacity < 0.92);
+                const baseColor = new THREE.Color(part.color || colorHex);
+                let mat: THREE.Material;
+                if (isGlass) {
+                  mat = new THREE.MeshPhysicalMaterial({
+                    color: isSel ? 0xf59e0b : baseColor,
+                    roughness: part.roughness ?? 0.08,
+                    metalness: part.metalness ?? 0.1,
+                    transparent: true,
+                    opacity: part.opacity ?? 0.36,
+                    transmission: 0.25,
+                    depthWrite: false,
+                    emissive: isSel ? new THREE.Color(0x92400e) : new THREE.Color(0x000000),
+                    emissiveIntensity: isSel ? 0.35 : 0,
+                  });
+                } else {
+                  mat = new THREE.MeshStandardMaterial({
+                    color: baseColor,
+                    roughness: part.roughness ?? 0.55,
+                    metalness: part.metalness ?? 0.1,
+                    emissive: isSel ? new THREE.Color(0xd97706) : new THREE.Color(0x000000),
+                    emissiveIntensity: isSel ? 0.28 : 0,
+                  });
+                }
+
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set(part.x, part.y, part.z);
+                if (scaleX !== 1 || scaleY !== 1 || scaleZ !== 1) {
+                  mesh.scale.set(scaleX, scaleY, scaleZ);
+                }
+                if (part.rotX) mesh.rotation.x = (part.rotX * Math.PI) / 180;
+                if (part.rotY) mesh.rotation.y = (part.rotY * Math.PI) / 180;
+                if (part.rotZ) mesh.rotation.z = (part.rotZ * Math.PI) / 180;
+                mesh.castShadow = !isSoftwareGl && !isGlass;
+                mesh.receiveShadow = true;
+                mesh.userData = { entityId: ce.id, partName: part.name };
+
+                if (isSel && part.shape === 'box') {
+                  const edges = new THREE.EdgesGeometry(geo);
+                  mesh.add(
+                    new THREE.LineSegments(
+                      edges,
+                      new THREE.LineBasicMaterial({ color: 0xf59e0b })
+                    )
+                  );
+                }
+
+                group.add(mesh);
+                localMeshes.push(mesh);
+              }
+
+              return { obj: group, meshes: localMeshes };
+            }
+
             const boxGeo = new THREE.BoxGeometry(w, h, d);
             const boxMat = new THREE.MeshStandardMaterial({
               color: isSel ? 0xf59e0b : new THREE.Color(colorHex),
@@ -1853,6 +2023,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               levelElev + elevOff + h / 2,
               ce.position.y
             );
+            mesh.rotation.y = (-rotDeg * Math.PI) / 180;
             mesh.castShadow = !isSoftwareGl;
             mesh.receiveShadow = true;
             mesh.userData = { entityId: ce.id };
@@ -1880,15 +2051,21 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           }
         }
 
-        // Grounding contact shadow + optional procedural architectural landscape plinth & trees
+        // Grounding contact shadow + dynamic grid + optional procedural architectural landscape plinth & trees
         const ext = extentsNoCameras(currentModel);
-        const cxExt = (ext.minX + ext.maxX) / 2;
-        const czExt = (ext.minY + ext.maxY) / 2;
-        const spanXExt = Math.max(180, ext.maxX - ext.minX);
-        const spanZExt = Math.max(160, ext.maxY - ext.minY);
+        const cxExt = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? (ext.minX + ext.maxX) / 2 : 168;
+        const czExt = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? (ext.minY + ext.maxY) / 2 : 108;
+        const spanXExt = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? Math.max(180, ext.maxX - ext.minX) : 320;
+        const spanZExt = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? Math.max(160, ext.maxY - ext.minY) : 240;
         contactShadowMesh.position.set(cxExt, -0.35, czExt);
         contactShadowMesh.scale.set(spanXExt * 1.48, 1, spanZExt * 1.48);
         contactShadowMesh.visible = !navRef.current.ground.hidden && !hasFoundations;
+
+        // Re-center and expand the studio floor grid around large models so it never cuts across the lot
+        gridHelper.position.set(cxExt, -0.2, czExt);
+        const gridScale = Math.max(1, Math.ceil(Math.max(spanXExt, spanZExt) / 720));
+        gridHelper.scale.set(gridScale, 1, gridScale);
+        groundMesh.position.set(cxExt, -0.5, czExt);
 
         const wantSiteContext = siteContextOnRef.current && !hasFoundations && !previewRef.current;
         const siteSig = wantSiteContext
@@ -1914,6 +2091,13 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         }
         if (siteContextGroup) {
           siteContextGroup.visible = !navRef.current.ground.hidden;
+        }
+
+        if (currentModel.projectName !== lastProjectName) {
+          lastProjectName = currentModel.projectName;
+          if (!camViewRef.current && !previewRef.current) {
+            setPresetRef.current('fit', false);
+          }
         }
 
         if (camViewRef.current?.sun?.enabled) applyLightingRef.current();
@@ -2376,7 +2560,188 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         renderer.domElement.style.cursor = f ? 'grab' : '';
         requestRender();
       };
-      let drag: null | { kind: 'face'; face: BoxFace } | { kind: 'vertical'; lastY: number } = null;
+      // Reusable scratch math objects for 3D marquee box selection (zero per-frame allocations)
+      const _selMeshBox = new THREE.Box3();
+      const _selCorner = new THREE.Vector3();
+      const visibleChain3D = (o: THREE.Object3D): boolean => {
+        for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
+        return true;
+      };
+      const find3DEntitiesInScreenBox = (
+        startClientX: number,
+        startClientY: number,
+        endClientX: number,
+        endClientY: number
+      ): { ids: string[]; isCrossing: boolean } => {
+        const rect = renderer.domElement.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return { ids: [], isCrossing: false };
+        const x1 = startClientX - rect.left;
+        const y1 = startClientY - rect.top;
+        const x2 = endClientX - rect.left;
+        const y2 = endClientY - rect.top;
+        const isCrossing = x2 < x1;
+        const selMinX = Math.min(x1, x2);
+        const selMaxX = Math.max(x1, x2);
+        const selMinY = Math.min(y1, y2);
+        const selMaxY = Math.max(y1, y2);
+
+        const curModel = modelRef.current;
+        const lockedLayers = new Set(
+          curModel.layers.filter((l) => l.locked || !l.visible).map((l) => l.id)
+        );
+        const entityById = new Map(curModel.entities.map((ent) => [ent.id, ent]));
+
+        // Group world-space bounds by entityId across all visible interactable meshes
+        const entityBoxes = new Map<string, THREE.Box3>();
+        for (const obj of interactables) {
+          if (!visibleChain3D(obj)) continue;
+          const eid = obj.userData?.entityId as string | undefined;
+          if (!eid) continue;
+          const ent = entityById.get(eid);
+          if (!ent || lockedLayers.has(ent.layer)) continue;
+          _selMeshBox.setFromObject(obj);
+          if (_selMeshBox.isEmpty()) continue;
+          const existing = entityBoxes.get(eid);
+          if (existing) {
+            existing.union(_selMeshBox);
+          } else {
+            entityBoxes.set(eid, _selMeshBox.clone());
+          }
+        }
+
+        const cam = viewCam();
+        cam.updateMatrixWorld();
+        const matched: string[] = [];
+
+        for (const [eid, box] of entityBoxes.entries()) {
+          if (sbox) {
+            if (
+              box.max.x < sbox.min.x - 0.5 ||
+              box.min.x > sbox.max.x + 0.5 ||
+              box.max.y < sbox.min.y - 0.5 ||
+              box.min.y > sbox.max.y + 0.5 ||
+              box.max.z < sbox.min.z - 0.5 ||
+              box.min.z > sbox.max.z + 0.5
+            ) {
+              continue;
+            }
+          }
+
+          let projMinX = Infinity;
+          let projMaxX = -Infinity;
+          let projMinY = Infinity;
+          let projMaxY = -Infinity;
+          let anyInFront = false;
+
+          const xs = [box.min.x, box.max.x];
+          const ys = [box.min.y, box.max.y];
+          const zs = [box.min.z, box.max.z];
+          for (let ix = 0; ix < 2; ix++) {
+            for (let iy = 0; iy < 2; iy++) {
+              for (let iz = 0; iz < 2; iz++) {
+                _selCorner.set(xs[ix], ys[iy], zs[iz]).project(cam);
+                if (_selCorner.z <= 1) anyInFront = true;
+                const px = (_selCorner.x * 0.5 + 0.5) * rect.width;
+                const py = (-_selCorner.y * 0.5 + 0.5) * rect.height;
+                if (px < projMinX) projMinX = px;
+                if (px > projMaxX) projMaxX = px;
+                if (py < projMinY) projMinY = py;
+                if (py > projMaxY) projMaxY = py;
+              }
+            }
+          }
+
+          if (!anyInFront) continue;
+
+          if (isCrossing) {
+            if (
+              projMaxX >= selMinX &&
+              projMinX <= selMaxX &&
+              projMaxY >= selMinY &&
+              projMinY <= selMaxY
+            ) {
+              matched.push(eid);
+            }
+          } else {
+            if (
+              projMinX >= selMinX &&
+              projMaxX <= selMaxX &&
+              projMinY >= selMinY &&
+              projMaxY <= selMaxY
+            ) {
+              matched.push(eid);
+            }
+          }
+        }
+
+        return { ids: matched, isCrossing };
+      };
+
+      const hideMarquee3D = () => {
+        if (marquee3dRef.current) marquee3dRef.current.style.display = 'none';
+        if (marquee3dBadgeRef.current) marquee3dBadgeRef.current.style.display = 'none';
+      };
+
+      const updateMarquee3DVisual = (
+        startX: number,
+        startY: number,
+        curX: number,
+        curY: number
+      ) => {
+        const boxEl = marquee3dRef.current;
+        const badgeEl = marquee3dBadgeRef.current;
+        if (!boxEl || !badgeEl) return;
+        const hostRect = container.getBoundingClientRect();
+        const x1 = startX - hostRect.left;
+        const y1 = startY - hostRect.top;
+        const x2 = curX - hostRect.left;
+        const y2 = curY - hostRect.top;
+        const w = Math.abs(x2 - x1);
+        const h = Math.abs(y2 - y1);
+        if (w <= 4 && h <= 4) {
+          hideMarquee3D();
+          return;
+        }
+        const isCrossing = x2 < x1;
+        const left = Math.min(x1, x2);
+        const top = Math.min(y1, y2);
+        boxEl.style.display = '';
+        boxEl.style.left = `${Math.round(left)}px`;
+        boxEl.style.top = `${Math.round(top)}px`;
+        boxEl.style.width = `${Math.round(w)}px`;
+        boxEl.style.height = `${Math.round(h)}px`;
+        boxEl.style.backgroundColor = isCrossing
+          ? 'rgba(22, 163, 74, 0.16)'
+          : 'rgba(37, 99, 235, 0.16)';
+        boxEl.style.border = isCrossing
+          ? '1.5px dashed #16a34a'
+          : '1.5px solid #2563eb';
+
+        const { ids } = find3DEntitiesInScreenBox(startX, startY, curX, curY);
+        badgeEl.style.display = '';
+        badgeEl.textContent = `${isCrossing ? 'Crossing' : 'Window'} · ${ids.length} ${ids.length === 1 ? 'object' : 'objects'}`;
+        badgeEl.style.backgroundColor = isCrossing ? '#047857' : '#1d4ed8';
+        badgeEl.style.borderColor = isCrossing ? '#34d399' : '#60a5fa';
+        badgeEl.style.color = '#ffffff';
+        const bx = Math.max(10, Math.min(left + w + 8, hostRect.width - 170));
+        const by = Math.max(10, Math.min(top + h + 8, hostRect.height - 36));
+        badgeEl.style.left = `${Math.round(bx)}px`;
+        badgeEl.style.top = `${Math.round(by)}px`;
+      };
+
+      let drag:
+        | null
+        | { kind: 'face'; face: BoxFace }
+        | { kind: 'vertical'; lastY: number }
+        | {
+            kind: 'marquee';
+            startX: number;
+            startY: number;
+            curX: number;
+            curY: number;
+            additive: boolean;
+            moved: boolean;
+          } = null;
       const onCapturePointerDown = (e: PointerEvent) => {
         if (previewRef.current) return;
         // section box face handle
@@ -2390,6 +2755,31 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             controls.enabled = false;
             setHot(f);
             renderer.domElement.style.cursor = 'grabbing';
+            return;
+          }
+          // 3D click-drag marquee box selection: active in Box Select mode OR via Shift+Left-Drag anytime
+          if (
+            e.target === renderer.domElement &&
+            !camViewRef.current &&
+            !paintRef.current.on &&
+            !spacePan &&
+            (boxSelectMode3DRef.current || e.shiftKey)
+          ) {
+            e.stopImmediatePropagation();
+            e.preventDefault();
+            drag = {
+              kind: 'marquee',
+              startX: e.clientX,
+              startY: e.clientY,
+              curX: e.clientX,
+              curY: e.clientY,
+              additive: e.shiftKey && boxSelectMode3DRef.current,
+              moved: false,
+            };
+            suppressClick = true;
+            controls.enabled = false;
+            renderer.domElement.style.cursor = 'crosshair';
+            hideMarquee3D();
             return;
           }
         }
@@ -2420,13 +2810,72 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           camera.position.set(next.eye.x, next.eye.y, next.eye.z);
           controls.target.set(next.target.x, next.target.y, next.target.z);
           requestRender();
+        } else if (drag.kind === 'marquee') {
+          drag.curX = e.clientX;
+          drag.curY = e.clientY;
+          if (Math.hypot(drag.curX - drag.startX, drag.curY - drag.startY) > 5) {
+            drag.moved = true;
+          }
+          if (drag.moved) {
+            updateMarquee3DVisual(drag.startX, drag.startY, drag.curX, drag.curY);
+          }
         }
       };
-      const onWindowPointerUp = () => {
+      const onWindowPointerUp = (e: PointerEvent) => {
         if (!drag) return;
+        const finished = drag;
         drag = null;
         controls.enabled = !previewRef.current;
-        renderer.domElement.style.cursor = hotHandle ? 'grab' : '';
+        renderer.domElement.style.cursor = hotHandle
+          ? 'grab'
+          : boxSelectMode3DRef.current
+          ? 'crosshair'
+          : '';
+        if (finished.kind === 'marquee') {
+          hideMarquee3D();
+          if (finished.moved) {
+            const { ids, isCrossing } = find3DEntitiesInScreenBox(
+              finished.startX,
+              finished.startY,
+              e.clientX,
+              e.clientY
+            );
+            const finalIds = finished.additive
+              ? Array.from(new Set([...selectedIdsRef.current, ...ids]))
+              : ids;
+            onSelectIdsRef.current(finalIds);
+            onLogRef.current?.(
+              `3D Box Select (${isCrossing ? 'Crossing' : 'Window'}): ${ids.length} object${ids.length === 1 ? '' : 's'} selected.`,
+              'info'
+            );
+          } else {
+            // Short click while in Box Select mode / Shift-click: perform single-object raycast pick
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(mouse, viewCam());
+            const hits = raycaster
+              .intersectObjects(interactables, false)
+              .filter((h) => visibleChain3D(h.object) && (!sbox || insideSectionBox(h.point, sbox, 0.5)));
+            if (hits.length > 0) {
+              const hitId = hits[0].object.userData?.entityId as string | undefined;
+              if (hitId) {
+                if (e.shiftKey) {
+                  const cur = selectedIdsRef.current;
+                  onSelectIdsRef.current(
+                    cur.includes(hitId) ? cur.filter((id) => id !== hitId) : [...cur, hitId]
+                  );
+                } else {
+                  onSelectIdsRef.current([hitId]);
+                }
+              }
+            } else if (!e.shiftKey) {
+              onSelectIdsRef.current([]);
+            }
+          }
+          window.setTimeout(() => (suppressClick = false), 0);
+          return;
+        }
         controls.update();
         requestRender();
         window.setTimeout(() => (suppressClick = false), 0);
@@ -2516,6 +2965,20 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       };
       const onNavKeyDown = (e: KeyboardEvent) => {
         if (previewRef.current || isTyping(e.target)) return;
+        if (e.key === 'Escape') {
+          if (drag?.kind === 'marquee') {
+            drag = null;
+            hideMarquee3D();
+            controls.enabled = !previewRef.current;
+            renderer.domElement.style.cursor = boxSelectMode3DRef.current ? 'crosshair' : '';
+            return;
+          }
+          if (boxSelectMode3DRef.current) {
+            setBoxSelectMode3D(false);
+            renderer.domElement.style.cursor = '';
+            return;
+          }
+        }
         if (e.code === 'Space' && overCanvas && !camViewRef.current) {
           e.preventDefault();
           if (!spacePan) {
@@ -2897,7 +3360,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         <div
           ref={mountRef}
           data-testid="cad-3d-canvas"
-          className="w-full h-full"
+          className={`w-full h-full ${boxSelectMode3D ? 'cursor-crosshair' : ''}`}
         />
 
         {/* BELOW GRADE badge (text set by the render loop) */}
@@ -2913,6 +3376,19 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           data-testid="hover-readout"
           style={{ display: 'none', left: 0, top: 0 }}
           className={`absolute z-20 px-2 py-0.5 rounded border text-[11px] font-mono shadow-md pointer-events-none whitespace-pre ${panel}`}
+        />
+        {/* 3D Marquee Box Selection Overlay (Left→Right = Window Blue, Right→Left = Crossing Green Dashed) */}
+        <div
+          ref={marquee3dRef}
+          data-testid="box-select-rect-3d"
+          style={{ display: 'none' }}
+          className="absolute z-20 pointer-events-none"
+        />
+        <div
+          ref={marquee3dBadgeRef}
+          data-testid="box-select-badge-3d"
+          style={{ display: 'none' }}
+          className="absolute z-20 px-2 py-0.5 rounded text-[11px] font-mono font-semibold shadow-md border pointer-events-none whitespace-nowrap"
         />
         {/* ISSUE markers (positions set by the render loop) */}
         <div ref={markersRef} className="absolute inset-0 z-10 pointer-events-none" data-testid="issue-markers" style={{ display: 'none' }}>
@@ -3031,6 +3507,34 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               {btn.label}
             </button>
           ))}
+          <span className="w-px h-5 bg-stone-300 dark:bg-stone-700 mx-0.5" />
+          <button
+            type="button"
+            data-testid="viewport-3d-box-select-btn"
+            aria-pressed={boxSelectMode3D}
+            aria-label="3D Box Select mode"
+            onClick={() => {
+              const next = !boxSelectMode3D;
+              setBoxSelectMode3D(next);
+              onLog?.(
+                next
+                  ? '3D Box Select active: click-drag over the structure to select all (Left→Right = Window, Right→Left = Crossing).'
+                  : '3D Orbit mode active (hold Shift + drag anytime for 3D Box Select).',
+                'info'
+              );
+            }}
+            title="Click-drag over the 3D structure to select all (Left→Right = Window, Right→Left = Crossing). Tip: Shift+Drag also works anytime in Orbit mode."
+            className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
+              boxSelectMode3D
+                ? 'bg-blue-600 text-white'
+                : darkMode
+                ? 'bg-stone-800 text-stone-200 hover:bg-stone-700'
+                : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+            }`}
+          >
+            <BoxSelect className="w-3.5 h-3.5" />
+            <span>Box Select</span>
+          </button>
           <span className="w-px h-5 bg-stone-300 dark:bg-stone-700 mx-0.5" />
           {/* Studio PBR Lighting Preset Selector */}
           <div className="relative">

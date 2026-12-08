@@ -52,9 +52,15 @@ import { buildStructuralLevelPrims } from '../engine/structurePlan';
 import { ViewCube } from './ViewCube';
 import { loadViewCubeSettings, saveViewCubeSettings, type Cardinal, type Hotspot } from '../engine/viewCube';
 import { halftonePrims, resolveUnderlay, supportMismatches, supportPolygons, underlayEntities } from '../engine/view';
-import { connectedWallChain, faceAt, footprintFromWalls, getRoofGeometry, normalizeFootprint, offsetPolygon } from '../engine/roof';
+import { connectedWallChain, faceAt, footprintFromWalls, formatSlope, getRoofGeometry, normalizeFootprint, offsetPolygon } from '../engine/roof';
+import { ensureRoofV2, roofEdgeCompass } from './RoofModifyBar';
 import { elevationMarkerPositions, finishDef, paintWallBand, splitWallFace, wallSpansLevel } from '../engine/facade';
 import { isWallAccessibleOnLevel } from '../engine/wallSection';
+import {
+  snapFloorEdgeToWallExteriorFinish,
+  snapPointToWallExteriorFinish,
+  type WallFinishSnapResult,
+} from '../engine/floorSnap';
 import {
   isMepDeviceTool,
   isMepPathTool,
@@ -579,15 +585,26 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
     panY: 0,
   });
 
-  // Box selection state
+  // Box selection state (click-drag marquee with smooth edge auto-pan)
   const [boxSelectStart, setBoxSelectStart] = useState<Point | null>(null);
   const [boxSelectEnd, setBoxSelectEnd] = useState<Point | null>(null);
+  const [isBoxAutoPanning, setIsBoxAutoPanning] = useState(false);
+  const boxDragStartScreenRef = useRef<{ x: number; y: number } | null>(null);
+  const boxDragClientRef = useRef<{ x: number; y: number } | null>(null);
+  const boxDragMovedRef = useRef(false);
+  const boxDragPointerIdRef = useRef<number | null>(null);
+  const boxDragStartedOnEmptyRef = useRef(false);
+  const suppressNextEntityClickRef = useRef(false);
+  const viewTransformRef = useRef(viewTransform);
+  viewTransformRef.current = viewTransform;
 
   // Grip dragging state
   const [draggingGrip, setDraggingGrip] = useState<GripPoint | null>(null);
   const [previewEntities, setPreviewEntities] = useState<ArchEntity[] | null>(
     null
   );
+  const [activeWallFinishSnap, setActiveWallFinishSnap] =
+    useState<WallFinishSnapResult | null>(null);
 
   // Shift tracking for Trim/Extend live preview
   const [shiftPressed, setShiftPressed] = useState(false);
@@ -760,6 +777,14 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
     () => entities.filter((e): e is WallEntity => e.type === 'wall'),
     [entities]
   );
+  const floorSnapWalls = useMemo(() => {
+    const byId = new Map<string, WallEntity>();
+    for (const w of wallsForFace) byId.set(w.id, w);
+    for (const u of underlayEnts) {
+      if (u.type === 'wall' && !byId.has(u.id)) byId.set(u.id, u);
+    }
+    return Array.from(byId.values());
+  }, [wallsForFace, underlayEnts]);
   const isDimWallTool = ['dimension', 'dli', 'dco', 'dba'].includes(activeTool);
   const effectiveFacePref =
     wallFaceOverride !== 'auto'
@@ -853,13 +878,14 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
     [svgRef, viewTransform]
   );
 
-  // Compute snapped point with Grid Intersection priority (for columns), OSNAP, OTRACK, POLAR, ORTHO, and GRID SNAP
+  // Compute snapped point with Wall Exterior Finish priority (for Floor Slabs), Grid Intersection priority (for columns), OSNAP, OTRACK, POLAR, ORTHO, and GRID SNAP
   const computeSnappedPoint = useCallback(
     (rawWorld: Point): {
       snapped: Point;
       osnap: OsnapResult | null;
       polar: PolarSnapResult | null;
       inference: InferenceResult | null;
+      wallFinishSnap?: WallFinishSnapResult | null;
     } => {
       const refPoint =
         drawingPoints.length > 0
@@ -867,6 +893,56 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
           : null;
 
       const tolWorld = 12 / viewTransform.zoom;
+
+      // -1. When adjusting a floor slab grip (vertex or edge) or sketching a floor slab,
+      //     prioritize snapping to the exterior finish line of walls (unless Alt is held).
+      const draggingFloor = draggingGrip
+        ? model.entities.find(
+            (e): e is FloorEntity =>
+              e.id === draggingGrip.entityId && e.type === 'floor'
+          ) || null
+        : null;
+      if (
+        (draggingFloor || activeTool === 'floor') &&
+        floorSnapWalls.length > 0 &&
+        !modifierRef.current.alt
+      ) {
+        const finishTol = Math.max(tolWorld * 1.45, 6);
+        if (draggingFloor && draggingGrip?.gripIndex.startsWith('edge-')) {
+          const edgeIdx = parseInt(draggingGrip.gripIndex.replace('edge-', ''), 10);
+          const edgeRes = snapFloorEdgeToWallExteriorFinish(
+            draggingFloor,
+            edgeIdx,
+            rawWorld,
+            floorSnapWalls,
+            finishTol
+          );
+          if (edgeRes.snap) {
+            return {
+              snapped: edgeRes.snappedPoint,
+              osnap: null,
+              polar: null,
+              inference: null,
+              wallFinishSnap: edgeRes.snap,
+            };
+          }
+        } else {
+          const finishHit = snapPointToWallExteriorFinish(
+            rawWorld,
+            floorSnapWalls,
+            finishTol
+          );
+          if (finishHit) {
+            return {
+              snapped: finishHit.point,
+              osnap: null,
+              polar: null,
+              inference: null,
+              wallFinishSnap: finishHit,
+            };
+          }
+        }
+      }
 
       // 0. If placing a Column (CL), prioritize Structural Grid Intersections
       if (activeTool === 'column' && gridIntersections.length > 0) {
@@ -883,6 +959,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
             osnap: { point: bestGridHit.point, type: 'Intersection' },
             polar: null,
             inference: null,
+            wallFinishSnap: null,
           };
         }
       }
@@ -901,7 +978,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
       }
 
       if (osnap) {
-        return { snapped: osnap.point, osnap, polar: null, inference: null };
+        return { snapped: osnap.point, osnap, polar: null, inference: null, wallFinishSnap: null };
       }
 
       // 2. Smart alignment guides (TRACK, F11) — alignment, guide crossings, extension,
@@ -934,7 +1011,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
       }
       let pt = rawWorld;
       if (inference) {
-        return { snapped: inference.point, osnap: null, polar: null, inference };
+        return { snapped: inference.point, osnap: null, polar: null, inference, wallFinishSnap: null };
       }
 
       // 3. Polar Tracking (F10)
@@ -965,13 +1042,15 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
         }
       }
 
-      return { snapped: pt, osnap: null, polar: polarSnap, inference: null };
+      return { snapped: pt, osnap: null, polar: polarSnap, inference: null, wallFinishSnap: null };
     },
     [
       activeTool,
+      floorSnapWalls,
       gridIntersections,
       drawingPoints,
       entities,
+      model.entities,
       model.layers,
       model.settings.orthoEnabled,
       model.settings.osnapEnabled,
@@ -1116,6 +1195,11 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
       setIsPanning(false);
       setBoxSelectStart(null);
       setBoxSelectEnd(null);
+      setIsBoxAutoPanning(false);
+      boxDragMovedRef.current = false;
+      boxDragStartScreenRef.current = null;
+      boxDragClientRef.current = null;
+      boxDragPointerIdRef.current = null;
       setDraggingGrip(null);
       setPreviewEntities(null);
       fencePointerDownRef.current = false;
@@ -2299,11 +2383,14 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
       return;
     }
 
-    // Start box selection if clicking empty canvas in select mode
+    // Start click-drag box selection anywhere in select mode (even over rooms, floors, roofs, or walls).
+    // Plain clicks (<4px movement) fall through to entity selection or empty-canvas deselection on pointer up.
     if (activeTool === 'select') {
-      if (!e.shiftKey) {
-        onSelectIds([]);
-      }
+      boxDragStartScreenRef.current = { x: e.clientX, y: e.clientY };
+      boxDragClientRef.current = { x: e.clientX, y: e.clientY };
+      boxDragMovedRef.current = false;
+      boxDragPointerIdRef.current = e.pointerId;
+      boxDragStartedOnEmptyRef.current = e.target === svgRef.current;
       setBoxSelectStart(raw);
       setBoxSelectEnd(raw);
     }
@@ -2389,11 +2476,12 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
     } else {
       guideLockRef.current = null;
     }
-    const { snapped, osnap, polar, inference } = computeSnappedPoint(raw);
+    const { snapped, osnap, polar, inference, wallFinishSnap } = computeSnappedPoint(raw);
     setCursorWorld(snapped);
     setActiveOsnap(osnap);
     setActivePolarSnap(polar);
     setActiveInference(inference);
+    setActiveWallFinishSnap(wallFinishSnap ?? null);
     lastInferenceRef.current = inference;
     onCursorMove(snapped, osnap);
 
@@ -2424,9 +2512,153 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
     }
 
     if (boxSelectStart) {
+      boxDragClientRef.current = { x: e.clientX, y: e.clientY };
+      if (!boxDragMovedRef.current && boxDragStartScreenRef.current) {
+        const movePx = Math.hypot(
+          e.clientX - boxDragStartScreenRef.current.x,
+          e.clientY - boxDragStartScreenRef.current.y
+        );
+        if (movePx > 4) {
+          boxDragMovedRef.current = true;
+          suppressNextEntityClickRef.current = true;
+          try {
+            svgRef.current?.setPointerCapture(e.pointerId);
+          } catch {
+            // Pointer capture may fail in synthetic/automated pointer events
+          }
+        }
+      }
       setBoxSelectEnd(raw);
     }
   };
+
+  // Edge auto-pan while click-dragging a marquee selection box across a large structure
+  useEffect(() => {
+    if (!boxSelectStart) {
+      setIsBoxAutoPanning(false);
+      return;
+    }
+    let rafId = 0;
+    let activePan = false;
+    const EDGE_MARGIN = 52;
+    const MAX_PAN_SPEED = 16;
+
+    const tick = () => {
+      const svg = svgRef.current;
+      const client = boxDragClientRef.current;
+      if (svg && client && boxDragMovedRef.current) {
+        const rect = svg.getBoundingClientRect();
+        const mx = client.x - rect.left;
+        const my = client.y - rect.top;
+        let panDx = 0;
+        let panDy = 0;
+        if (mx < EDGE_MARGIN) {
+          panDx = Math.min(MAX_PAN_SPEED, Math.max(2.5, ((EDGE_MARGIN - mx) / EDGE_MARGIN) * 12));
+        } else if (mx > rect.width - EDGE_MARGIN) {
+          panDx = -Math.min(
+            MAX_PAN_SPEED,
+            Math.max(2.5, ((mx - (rect.width - EDGE_MARGIN)) / EDGE_MARGIN) * 12)
+          );
+        }
+        if (my < EDGE_MARGIN) {
+          panDy = Math.min(MAX_PAN_SPEED, Math.max(2.5, ((EDGE_MARGIN - my) / EDGE_MARGIN) * 12));
+        } else if (my > rect.height - EDGE_MARGIN) {
+          panDy = -Math.min(
+            MAX_PAN_SPEED,
+            Math.max(2.5, ((my - (rect.height - EDGE_MARGIN)) / EDGE_MARGIN) * 12)
+          );
+        }
+
+        if (panDx !== 0 || panDy !== 0) {
+          if (!activePan) {
+            activePan = true;
+            setIsBoxAutoPanning(true);
+          }
+          const prev = viewTransformRef.current;
+          const next = { ...prev, panX: prev.panX + panDx, panY: prev.panY + panDy };
+          viewTransformRef.current = next;
+          onChangeViewTransform(next);
+          setBoxSelectEnd({
+            x: (client.x - rect.left - next.panX) / next.zoom,
+            y: (client.y - rect.top - next.panY) / next.zoom,
+          });
+        } else if (activePan) {
+          activePan = false;
+          setIsBoxAutoPanning(false);
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const onWindowKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        boxDragMovedRef.current = false;
+        boxDragStartScreenRef.current = null;
+        boxDragClientRef.current = null;
+        boxDragPointerIdRef.current = null;
+        boxDragStartedOnEmptyRef.current = false;
+        setBoxSelectStart(null);
+        setBoxSelectEnd(null);
+        setIsBoxAutoPanning(false);
+      }
+    };
+
+    const onWindowPointerUpFallback = (ev: PointerEvent) => {
+      if (!boxDragStartScreenRef.current) return;
+      const svg = svgRef.current;
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
+      const vt = viewTransformRef.current;
+      const finalEnd = {
+        x: (ev.clientX - rect.left - vt.panX) / vt.zoom,
+        y: (ev.clientY - rect.top - vt.panY) / vt.zoom,
+      };
+      if (boxDragMovedRef.current || dist(boxSelectStart, finalEnd) > 4 / vt.zoom) {
+        suppressNextEntityClickRef.current = true;
+        window.setTimeout(() => {
+          suppressNextEntityClickRef.current = false;
+        }, 0);
+        const lockedLayers = new Set(
+          model.layers.filter((l) => l.locked || !l.visible).map((l) => l.id)
+        );
+        const matched = entities
+          .filter(
+            (ent) =>
+              !lockedLayers.has(ent.layer) &&
+              isEntityInSelectionBox(ent, entities, boxSelectStart, finalEnd)
+          )
+          .map((ent) => ent.id);
+        if (ev.shiftKey) {
+          onSelectIds(Array.from(new Set([...selectedIds, ...matched])));
+        } else {
+          onSelectIds(matched);
+        }
+        const modeLabel = finalEnd.x < boxSelectStart.x ? 'Crossing' : 'Window';
+        onLog(
+          `Box Select (${modeLabel}): ${matched.length} object${matched.length === 1 ? '' : 's'} selected.`,
+          'info'
+        );
+      }
+      boxDragMovedRef.current = false;
+      boxDragStartScreenRef.current = null;
+      boxDragClientRef.current = null;
+      boxDragPointerIdRef.current = null;
+      boxDragStartedOnEmptyRef.current = false;
+      setBoxSelectStart(null);
+      setBoxSelectEnd(null);
+      setIsBoxAutoPanning(false);
+    };
+
+    window.addEventListener('keydown', onWindowKeyDown);
+    window.addEventListener('pointerup', onWindowPointerUpFallback);
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      window.removeEventListener('keydown', onWindowKeyDown);
+      window.removeEventListener('pointerup', onWindowPointerUpFallback);
+      cancelAnimationFrame(rafId);
+      setIsBoxAutoPanning(false);
+    };
+  }, [boxSelectStart, entities, model.layers, onChangeViewTransform, onLog, onSelectIds, selectedIds]);
 
   const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
     if (isPanning) {
@@ -2464,11 +2696,28 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
       onUpdateModel(previewEntities, 'Edit Grip');
       setDraggingGrip(null);
       setPreviewEntities(null);
+      setActiveWallFinishSnap(null);
       return;
     }
 
     if (boxSelectStart && boxSelectEnd) {
-      if (dist(boxSelectStart, boxSelectEnd) > 4 / viewTransform.zoom) {
+      if (boxDragPointerIdRef.current !== null) {
+        try {
+          if (svgRef.current?.hasPointerCapture(boxDragPointerIdRef.current)) {
+            svgRef.current.releasePointerCapture(boxDragPointerIdRef.current);
+          }
+        } catch {
+          // ignore
+        }
+      }
+      const finalEnd = screenToWorld(e.clientX, e.clientY);
+      const didDrag =
+        boxDragMovedRef.current || dist(boxSelectStart, finalEnd) > 4 / viewTransform.zoom;
+      if (didDrag) {
+        suppressNextEntityClickRef.current = true;
+        window.setTimeout(() => {
+          suppressNextEntityClickRef.current = false;
+        }, 0);
         const lockedLayers = new Set(
           model.layers.filter((l) => l.locked || !l.visible).map((l) => l.id)
         );
@@ -2480,7 +2729,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
                 ent,
                 entities,
                 boxSelectStart,
-                boxSelectEnd
+                finalEnd
               )
           )
           .map((ent) => ent.id);
@@ -2490,13 +2739,31 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
         } else {
           onSelectIds(matched);
         }
+        const modeLabel = finalEnd.x < boxSelectStart.x ? 'Crossing' : 'Window';
+        onLog(
+          `Box Select (${modeLabel}): ${matched.length} object${matched.length === 1 ? '' : 's'} selected.`,
+          'info'
+        );
+      } else if (boxDragStartedOnEmptyRef.current && !e.shiftKey) {
+        onSelectIds([]);
       }
+      boxDragMovedRef.current = false;
+      boxDragStartScreenRef.current = null;
+      boxDragClientRef.current = null;
+      boxDragPointerIdRef.current = null;
+      boxDragStartedOnEmptyRef.current = false;
       setBoxSelectStart(null);
       setBoxSelectEnd(null);
+      setIsBoxAutoPanning(false);
     }
   };
 
   const handleEntityClick = (e: React.MouseEvent, entity: ArchEntity) => {
+    if (suppressNextEntityClickRef.current) {
+      suppressNextEntityClickRef.current = false;
+      e.stopPropagation();
+      return;
+    }
     const layerObj = model.layers.find((l) => l.id === entity.layer);
     if (layerObj?.locked) {
       onLog(`Layer "${layerObj.name}" is locked.`, 'info');
@@ -3141,6 +3408,28 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
       elevation: 0,
     };
 
+  // Live count of objects currently matched by an active 2D marquee box
+  const activeBoxSelection = useMemo(() => {
+    if (!boxSelectStart || !boxSelectEnd) return null;
+    if (dist(boxSelectStart, boxSelectEnd) <= 4 / viewTransform.zoom) return null;
+    const lockedLayers = new Set(
+      model.layers.filter((l) => l.locked || !l.visible).map((l) => l.id)
+    );
+    let count = 0;
+    for (const ent of entities) {
+      if (
+        !lockedLayers.has(ent.layer) &&
+        isEntityInSelectionBox(ent, entities, boxSelectStart, boxSelectEnd)
+      ) {
+        count++;
+      }
+    }
+    const isCrossing = boxSelectEnd.x < boxSelectStart.x;
+    const screenX = Math.max(boxSelectStart.x, boxSelectEnd.x) * viewTransform.zoom + viewTransform.panX;
+    const screenY = Math.max(boxSelectStart.y, boxSelectEnd.y) * viewTransform.zoom + viewTransform.panY;
+    return { count, isCrossing, screenX, screenY };
+  }, [boxSelectStart, boxSelectEnd, entities, model.layers, viewTransform.zoom, viewTransform.panX, viewTransform.panY]);
+
   // Single selected entity for Quick Properties Popup near cursor/entity
   const singleSelectedEntity = useMemo(() => {
     if (
@@ -3746,14 +4035,93 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
           const prims = buildRoofFacadePlanPrims(model, ent, viewTransform.zoom / SCREEN_PX_PER_MM, {
             color: isSelected ? '#d97706' : ent.type === 'roof' ? '#92400e' : undefined,
           });
+          const showRevitSlopeBadges =
+            isSelected &&
+            ent.type === 'roof' &&
+            ent.roofStyle !== 'flat' &&
+            ent.roofStyle !== 'mansard' &&
+            ent.polygon.length >= 3 &&
+            ent.polygon.length <= 12;
+          const v2Roof = showRevitSlopeBadges ? ensureRoofV2(ent) : null;
+          const roofGeom = v2Roof ? getRoofGeometry(v2Roof, 0) : null;
+          const edgeFlags =
+            v2Roof && roofGeom
+              ? v2Roof.edgeSlopes && v2Roof.edgeSlopes.length === v2Roof.polygon.length
+                ? v2Roof.edgeSlopes
+                : roofGeom.flags
+              : null;
+
           return (
-            <g
-              key={ent.id}
-              onClick={(e) => handleEntityClickStable(e, ent)}
-              onContextMenu={(e) => handleEntityContextMenuStable(e, ent)}
-              className="cursor-pointer"
-            >
-              <PrimsWorld prims={prims} zoom={viewTransform.zoom} onPrimClick={() => undefined} />
+            <g key={ent.id}>
+              <g
+                onClick={(e) => handleEntityClickStable(e, ent)}
+                onContextMenu={(e) => handleEntityContextMenuStable(e, ent)}
+                className="cursor-pointer"
+              >
+                <PrimsWorld prims={prims} zoom={viewTransform.zoom} onPrimClick={() => undefined} />
+              </g>
+              {v2Roof && edgeFlags && (
+                <g>
+                  {v2Roof.polygon.map((p, idx) => {
+                    const q = v2Roof.polygon[(idx + 1) % v2Roof.polygon.length];
+                    const mid = midpoint(p, q);
+                    const compass = roofEdgeCompass(p, q, v2Roof.polygon);
+                    const sloped = !!edgeFlags[idx];
+                    const offsetDist = Math.max(14, (v2Roof.overhang || 0) + 18 / viewTransform.zoom);
+                    const bx = mid.x + compass.outward.x * offsetDist;
+                    const by = mid.y + compass.outward.y * offsetDist;
+                    const inv = 1 / viewTransform.zoom;
+                    const label = sloped ? `⊿ ${formatSlope(v2Roof.slope)}` : 'Gable';
+                    const pillW = Math.max(46, label.length * 6.5 + 12);
+                    return (
+                      <g
+                        key={`roof-slope-badge-${idx}`}
+                        transform={`translate(${bx}, ${by}) scale(${inv})`}
+                        data-testid={`canvas2d-roof-edge-${idx}`}
+                        className="cursor-pointer"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          const nextFlags = edgeFlags.slice();
+                          nextFlags[idx] = !sloped;
+                          const updatedRoof: RoofEntity = { ...v2Roof, edgeSlopes: nextFlags };
+                          const nextEntities = model.entities.map((e) =>
+                            e.id === updatedRoof.id ? updatedRoof : e
+                          );
+                          onUpdateModel(
+                            nextEntities,
+                            `${compass.full} Edge ${!sloped ? 'Defines Slope' : 'Gable End'}`
+                          );
+                        }}
+                      >
+                        <title>
+                          {`${compass.full} edge — Click to toggle Defines Slope (Revit hip/gable/shed)`}
+                        </title>
+                        <rect
+                          x={-pillW / 2}
+                          y={-10}
+                          width={pillW}
+                          height={20}
+                          rx={5}
+                          fill={sloped ? '#d97706' : darkMode ? '#1c1917' : '#ffffff'}
+                          stroke={sloped ? '#92400e' : '#78716c'}
+                          strokeWidth={1.2}
+                        />
+                        <text
+                          x={0}
+                          y={3.5}
+                          textAnchor="middle"
+                          fontSize={10}
+                          fontWeight="700"
+                          fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                          fill={sloped ? '#ffffff' : darkMode ? '#e7e5e4' : '#44403c'}
+                        >
+                          {label}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
             </g>
           );
         })}
@@ -4514,6 +4882,111 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
             );
           }
 
+          if (ent.type === 'custom') {
+            if (getElementCategory(ent.customCategory)?.renderPlan2D) return null;
+            const w = ent.width || 36;
+            const d = ent.depth || 36;
+            const baseW = ent.baseWidth || w;
+            const baseD = ent.baseDepth || d;
+            const sx = baseW > 0.1 ? w / baseW : 1;
+            const sz = baseD > 0.1 ? d / baseD : 1;
+            const rot = ent.rotation || 0;
+            const accentCol = ent.boxColor || layer.color || '#6366f1';
+            const strokeCol = isSelected ? '#d97706' : accentCol;
+            const fillCol = isSelected
+              ? 'rgba(217, 119, 6, 0.18)'
+              : `${accentCol}22`;
+            const sw = (isSelected ? 2.2 : 1.4) / viewTransform.zoom;
+            const labelText = ent.name || ent.customCategory || 'Custom 3D BIM';
+            const labelSize = Math.max(
+              5,
+              Math.min(11, Math.min(w, d) * 0.16, 12 / viewTransform.zoom)
+            );
+            const parts = Array.isArray(ent.parts) ? ent.parts : [];
+
+            return (
+              <g
+                key={ent.id}
+                transform={`translate(${ent.position.x}, ${ent.position.y}) rotate(${-rot})`}
+                onClick={(e) => handleEntityClickStable(e, ent)}
+                onContextMenu={(e) => handleEntityContextMenuStable(e, ent)}
+                className="cursor-pointer"
+              >
+                <rect
+                  x={-w / 2}
+                  y={-d / 2}
+                  width={w}
+                  height={d}
+                  fill={fillCol}
+                  stroke={strokeCol}
+                  strokeWidth={sw}
+                  strokeDasharray={parts.length > 0 ? `${5 / viewTransform.zoom} ${3 / viewTransform.zoom}` : undefined}
+                />
+                {parts.map((part, idx) => {
+                  const px = part.x * sx;
+                  const pz = part.z * sz;
+                  const pw = Math.max(1, part.width * sx);
+                  const pd = Math.max(1, part.depth * sz);
+                  const pStroke = isSelected ? '#d97706' : part.color || strokeCol;
+                  const pFill = part.material === 'glass' ? 'rgba(147, 197, 253, 0.25)' : `${part.color || accentCol}33`;
+                  if (part.shape === 'cylinder' || part.shape === 'cone' || part.shape === 'sphere' || part.shape === 'torus' || part.shape === 'capsule') {
+                    return (
+                      <ellipse
+                        key={idx}
+                        cx={px}
+                        cy={pz}
+                        rx={pw / 2}
+                        ry={pd / 2}
+                        fill={pFill}
+                        stroke={pStroke}
+                        strokeWidth={sw * 0.75}
+                      />
+                    );
+                  }
+                  if (part.shape === 'extruded-polygon' && Array.isArray(part.polygon) && part.polygon.length >= 3) {
+                    const pts = part.polygon
+                      .map((pt) => `${(part.x + pt.x) * sx},${(part.z + pt.z) * sz}`)
+                      .join(' ');
+                    return (
+                      <polygon
+                        key={idx}
+                        points={pts}
+                        fill={pFill}
+                        stroke={pStroke}
+                        strokeWidth={sw * 0.75}
+                      />
+                    );
+                  }
+                  return (
+                    <rect
+                      key={idx}
+                      x={px - pw / 2}
+                      y={pz - pd / 2}
+                      width={pw}
+                      height={pd}
+                      transform={part.rotY ? `rotate(${-part.rotY}, ${px}, ${pz})` : undefined}
+                      fill={pFill}
+                      stroke={pStroke}
+                      strokeWidth={sw * 0.75}
+                    />
+                  );
+                })}
+                <text
+                  x={0}
+                  y={0}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize={labelSize}
+                  fontWeight={600}
+                  fill={isSelected ? '#d97706' : darkMode ? '#e7e5e4' : '#292524'}
+                  style={{ pointerEvents: 'none', userSelect: 'none' }}
+                >
+                  {labelText.length > 26 ? `${labelText.slice(0, 24)}…` : labelText}
+                </text>
+              </g>
+            );
+          }
+
           return null;
         })}
       </>
@@ -4742,6 +5215,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
         }}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         onContextMenu={handleSvgContextMenu}
         className={`w-full h-full block touch-none ${
           isPanning || spacePressed
@@ -6095,32 +6569,115 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
             </g>
           )}
 
-          {/* 10. BOX SELECTION RECTANGLE (Left→Right = Window Blue, Right→Left = Crossing Green Dashed) */}
-          {boxSelectStart && boxSelectEnd && (
-            <rect
-              x={Math.min(boxSelectStart.x, boxSelectEnd.x)}
-              y={Math.min(boxSelectStart.y, boxSelectEnd.y)}
-              width={Math.abs(boxSelectEnd.x - boxSelectStart.x)}
-              height={Math.abs(boxSelectEnd.y - boxSelectStart.y)}
-              fill={
-                boxSelectEnd.x >= boxSelectStart.x
-                  ? 'rgba(37, 99, 235, 0.12)'
-                  : 'rgba(22, 163, 74, 0.12)'
-              }
-              stroke={
-                boxSelectEnd.x >= boxSelectStart.x ? '#2563eb' : '#16a34a'
-              }
-              strokeWidth={1.2 / viewTransform.zoom}
-              strokeDasharray={
-                boxSelectEnd.x < boxSelectStart.x
-                  ? `${4 / viewTransform.zoom},${3 / viewTransform.zoom}`
-                  : undefined
-              }
-              pointerEvents="none"
-            />
+          {/* 9.5 WALL EXTERIOR FINISH LINE SNAP HIGHLIGHT (Floor Slab Adjustment & Sketching) */}
+          {activeWallFinishSnap && (
+            <g pointerEvents="none" data-testid="wall-exterior-finish-snap">
+              <line
+                x1={activeWallFinishSnap.segment.start.x}
+                y1={activeWallFinishSnap.segment.start.y}
+                x2={activeWallFinishSnap.segment.end.x}
+                y2={activeWallFinishSnap.segment.end.y}
+                stroke="#10b981"
+                strokeWidth={3 / viewTransform.zoom}
+                strokeLinecap="round"
+                opacity={0.95}
+              />
+              {activeWallFinishSnap.secondarySegment && (
+                <line
+                  x1={activeWallFinishSnap.secondarySegment.start.x}
+                  y1={activeWallFinishSnap.secondarySegment.start.y}
+                  x2={activeWallFinishSnap.secondarySegment.end.x}
+                  y2={activeWallFinishSnap.secondarySegment.end.y}
+                  stroke="#10b981"
+                  strokeWidth={2.5 / viewTransform.zoom}
+                  strokeLinecap="round"
+                  opacity={0.85}
+                />
+              )}
+              <g
+                transform={`translate(${activeWallFinishSnap.point.x}, ${activeWallFinishSnap.point.y}) scale(${
+                  1 / viewTransform.zoom
+                })`}
+              >
+                <polygon
+                  points="0,-7 7,0 0,7 -7,0"
+                  fill="#10b981"
+                  fillOpacity={0.25}
+                  stroke="#10b981"
+                  strokeWidth={2}
+                />
+                <rect
+                  x={9}
+                  y={-10}
+                  width={activeWallFinishSnap.label.length * 6.2 + 12}
+                  height={18}
+                  rx={3}
+                  fill="#064e3b"
+                  opacity={0.94}
+                />
+                <text
+                  x={15}
+                  y={2}
+                  fontSize={10}
+                  fontFamily="JetBrains Mono, monospace"
+                  fontWeight={600}
+                  fill="#6ee7b7"
+                >
+                  {activeWallFinishSnap.label}
+                </text>
+              </g>
+            </g>
           )}
+
+          {/* 10. BOX SELECTION RECTANGLE (Left→Right = Window Blue, Right→Left = Crossing Green Dashed) */}
+          {boxSelectStart &&
+            boxSelectEnd &&
+            dist(boxSelectStart, boxSelectEnd) > 4 / viewTransform.zoom && (
+              <rect
+                data-testid="box-select-rect-2d"
+                x={Math.min(boxSelectStart.x, boxSelectEnd.x)}
+                y={Math.min(boxSelectStart.y, boxSelectEnd.y)}
+                width={Math.abs(boxSelectEnd.x - boxSelectStart.x)}
+                height={Math.abs(boxSelectEnd.y - boxSelectStart.y)}
+                fill={
+                  boxSelectEnd.x >= boxSelectStart.x
+                    ? 'rgba(37, 99, 235, 0.14)'
+                    : 'rgba(22, 163, 74, 0.14)'
+                }
+                stroke={
+                  boxSelectEnd.x >= boxSelectStart.x ? '#2563eb' : '#16a34a'
+                }
+                strokeWidth={1.4 / viewTransform.zoom}
+                strokeDasharray={
+                  boxSelectEnd.x < boxSelectStart.x
+                    ? `${5 / viewTransform.zoom},${3 / viewTransform.zoom}`
+                    : undefined
+                }
+                pointerEvents="none"
+              />
+            )}
         </g>
       </svg>
+
+      {/* Live 2D Box Selection Badge (Window vs Crossing + count + auto-pan indicator) */}
+      {activeBoxSelection && (
+        <div
+          data-testid="box-select-badge-2d"
+          style={{
+            left: `${Math.max(12, Math.min(activeBoxSelection.screenX + 10, (containerRef.current?.clientWidth ?? 800) - 180))}px`,
+            top: `${Math.max(12, Math.min(activeBoxSelection.screenY + 10, (containerRef.current?.clientHeight ?? 600) - 36))}px`,
+          }}
+          className={`pointer-events-none absolute z-30 px-2 py-0.5 rounded text-[11px] font-mono font-semibold shadow-md border whitespace-nowrap ${
+            activeBoxSelection.isCrossing
+              ? 'bg-emerald-700/95 border-emerald-400 text-white'
+              : 'bg-blue-700/95 border-blue-400 text-white'
+          }`}
+        >
+          {activeBoxSelection.isCrossing ? 'Crossing' : 'Window'} · {activeBoxSelection.count}{' '}
+          {activeBoxSelection.count === 1 ? 'object' : 'objects'}
+          {isBoxAutoPanning ? ' · Panning' : ''}
+        </div>
+      )}
 
       {/* Upper-Level (2nd Floor / Roof Plan) Floor 1 Wall Access & Slab / Parapet Bar */}
       {activeLevelId !== 'level-1' && (

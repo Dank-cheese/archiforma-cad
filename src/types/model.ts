@@ -489,14 +489,86 @@ export interface FloorEntity extends BaseEntity {
   cover?: RebarCover;
 }
 
+export type CustomBimShape =
+  | 'box'
+  | 'cylinder'
+  | 'cone'
+  | 'sphere'
+  | 'torus'
+  | 'capsule'
+  | 'extruded-polygon';
+
+export type CustomBimMaterialKind =
+  | 'wood'
+  | 'steel'
+  | 'aluminum'
+  | 'concrete'
+  | 'brick'
+  | 'stone'
+  | 'glass'
+  | 'fabric'
+  | 'leather'
+  | 'ceramic'
+  | 'copper'
+  | 'brass'
+  | 'plastic'
+  | 'paint-matte'
+  | 'foliage';
+
+export type CustomBimCategory =
+  | 'architecture'
+  | 'structure'
+  | 'mep'
+  | 'furniture'
+  | 'site'
+  | 'equipment';
+
+export interface CustomBimPart {
+  name: string;
+  shape: CustomBimShape;
+  /** Local center X in inches relative to entity origin */
+  x: number;
+  /** Local center Y (vertical height above entity base = 0) in inches */
+  y: number;
+  /** Local center Z in inches relative to entity origin (+Z = south in plan) */
+  z: number;
+  /** X dimension (or diameter for cylinder/cone/sphere/torus) in inches */
+  width: number;
+  /** Vertical Y dimension (or tube thickness for torus) in inches */
+  height: number;
+  /** Z dimension (or diameter for cylinder/cone/sphere/torus) in inches */
+  depth: number;
+  /** Optional local Euler rotation in degrees */
+  rotX?: number;
+  rotY?: number;
+  rotZ?: number;
+  color: string;
+  material: CustomBimMaterialKind;
+  roughness?: number;
+  metalness?: number;
+  opacity?: number;
+  /** Optional 2D footprint points [{x, z}] in inches for extruded-polygon shapes */
+  polygon?: Array<{ x: number; z: number }>;
+}
+
 export interface CustomEntity extends BaseEntity {
   type: 'custom';
-  customCategory: string; // e.g. 'test-box'
+  customCategory: string; // e.g. 'test-box' or 'ai-3d-bim'
+  name?: string;
+  description?: string;
+  bimCategory?: CustomBimCategory;
   position: Point;
+  rotation?: number; // Plan rotation in degrees
   width?: number;
   depth?: number;
   height?: number;
+  /** Base dimensions at generation time so resizing scales procedural parts proportionally */
+  baseWidth?: number;
+  baseDepth?: number;
+  baseHeight?: number;
   elevationOffset?: number;
+  boxColor?: string;
+  parts?: CustomBimPart[];
   [key: string]: any;
 }
 
@@ -505,6 +577,7 @@ export type RoofStyle = 'flat' | 'shed' | 'gable' | 'hip' | 'mansard';
 export type RoofMaterial =
   | 'asphalt-shingle'
   | 'standing-seam'
+  | 'corrugated-metal'
   | 'clay-tile'
   | 'slate'
   | 'membrane'

@@ -88,6 +88,7 @@ export const INTERIOR_FINISHES: Array<{ id: InteriorFinish; label: string }> = [
 export const ROOF_MATERIALS: Array<{ id: RoofMaterial; label: string; color: string; joint: string }> = [
   { id: 'asphalt-shingle', label: 'Asphalt Shingle', color: '#5b5f66', joint: '#33363b' },
   { id: 'standing-seam', label: 'Standing-Seam Metal', color: '#7d8a96', joint: '#4b5560' },
+  { id: 'corrugated-metal', label: 'Corrugated Metal Sheets', color: '#8f9aa3', joint: '#525c65' },
   { id: 'clay-tile', label: 'Clay Tile', color: '#b85c38', joint: '#7a3519' },
   { id: 'slate', label: 'Slate', color: '#4b5563', joint: '#272d36' },
   { id: 'membrane', label: 'Flat Membrane', color: '#d4d4d8', joint: '#a1a1aa' },
@@ -595,8 +596,9 @@ function roofHatch(material: RoofMaterial | undefined, poly: Point[], face3d: P3
     for (let x = minX + 4; x < maxX; x += 10) for (let y = minY + 3; y < maxY; y += 7) if (pointInPolygon({ x, y }, poly)) out.push({ k: 'circle', c: { x, y }, r: 0.9, fill: joint, w: 0 });
     return out;
   }
-  if (m === 'standing-seam') {
-    // seams run down the slope: project 3D lines spaced 16" across the face
+  if (m === 'standing-seam' || m === 'corrugated-metal') {
+    // seams/ribs run down the slope: standing seam every 16", corrugated metal ribs every 5"
+    const ribStep = m === 'corrugated-metal' ? 5 : 16;
     const across = { x: -downDir.y, y: downDir.x };
     const c = face3d.reduce((a, p) => ({ x: a.x + p.x / face3d.length, y: a.y + p.y / face3d.length }), { x: 0, y: 0 });
     const ext = Math.max(...face3d.map((p) => Math.hypot(p.x - c.x, p.y - c.y))) + 24;
@@ -607,7 +609,7 @@ function roofHatch(material: RoofMaterial | undefined, poly: Point[], face3d: P3
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       return Math.abs(nz) < 1e-9 ? a.z : a.z - (nx * (p.x - a.x) + ny * (p.y - a.y)) / nz;
     };
-    for (let k = -ext; k <= ext; k += 16) {
+    for (let k = -ext; k <= ext; k += ribStep) {
       const o = { x: c.x + across.x * k, y: c.y + across.y * k };
       const p1 = { x: o.x - downDir.x * ext, y: o.y - downDir.y * ext };
       const p2 = { x: o.x + downDir.x * ext, y: o.y + downDir.y * ext };

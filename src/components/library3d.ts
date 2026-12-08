@@ -940,6 +940,89 @@ export function buildLibrary3D(kind: string, w: number, d: number, h: number, co
       }
       break;
     }
+    case 'storage-cabinet': {
+      // Heavy-duty tall steel & powder-coated storage cabinet with double doors & pulls
+      const bodyMat = mat(color, { metalness: 0.35, roughness: 0.45 });
+      const doorMat = mat('#334155', { metalness: 0.35, roughness: 0.42 });
+      const trimMat = M.steel;
+      B(w, h - 3, d - 1.5, 0, 3 + (h - 3) / 2, -0.75, bodyMat);
+      B(w - 2, 3, d - 3, 0, 1.5, -1, M.iron); // recessed toe-kick base
+      const doorW = (w - 3) / 2;
+      B(doorW, h - 6, 1.2, -doorW / 2 - 0.5, 3 + (h - 4) / 2, hd - 0.6, doorMat);
+      B(doorW, h - 6, 1.2, doorW / 2 + 0.5, 3 + (h - 4) / 2, hd - 0.6, doorMat);
+      // Vertical steel door handles
+      B(1.1, 10, 1.4, -2.2, h * 0.52, hd + 0.6, trimMat);
+      B(1.1, 10, 1.4, 2.2, h * 0.52, hd + 0.6, trimMat);
+      // Top cornice cap
+      B(w + 1, 1.5, d + 0.5, 0, h - 0.75, 0, M.iron);
+      break;
+    }
+    case 'workbench': {
+      // Butcher-block top, red/slate steel tool drawer cabinets, back pegboard lip
+      const topMat = mat('#c89d6c', { roughness: 0.55 });
+      const cabMat = mat('#334155', { metalness: 0.4, roughness: 0.4 });
+      const drawerMat = mat('#b91c1c', { metalness: 0.35, roughness: 0.38 });
+      const topH = 2.2;
+      B(w, topH, d, 0, h - topH / 2, 0, topMat);
+      B(w, 6, 1.2, 0, h + 3, -hd + 0.6, M.iron); // backsplash rail
+      // Left & right lower drawer banks
+      const bankW = w * 0.36;
+      const bankH = h - topH - 2;
+      for (const sx of [-1, 1]) {
+        const bx = sx * (hw - bankW / 2 - 2);
+        B(bankW, bankH, d - 3, bx, 2 + bankH / 2, -0.5, cabMat);
+        for (let r = 0; r < 4; r++) {
+          const dy = 5 + r * ((bankH - 4) / 4);
+          B(bankW - 2.5, (bankH - 8) / 4, 1, bx, dy, hd - 1.5, drawerMat);
+          B(bankW * 0.45, 0.8, 1.2, bx, dy, hd - 0.5, M.steel);
+        }
+      }
+      // Corner legs
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        B(2, h - topH, 2, sx * (hw - 1.5), (h - topH) / 2, sz * (hd - 1.5), M.iron);
+      }
+      break;
+    }
+    case 'office-desk': {
+      // Executive wood desk with pedestals, monitor, and swivel office chair
+      const deskMat = mat(color, { roughness: 0.6 });
+      const chairMat = mat('#1e293b', { roughness: 0.65 });
+      B(w, 1.8, d, 0, h - 0.9, 0, deskMat);
+      // Left & right drawer pedestals
+      const pedW = 15;
+      B(pedW, h - 2, d - 3, -hw + pedW / 2 + 1, (h - 2) / 2, 0, deskMat);
+      B(pedW, h - 2, d - 3, hw - pedW / 2 - 1, (h - 2) / 2, 0, deskMat);
+      // Modesty back panel
+      B(w - 2 * pedW - 2, h - 6, 1.2, 0, (h - 4) / 2 + 2, -hd + 2, deskMat);
+      // Monitor on desk
+      B(20, 12, 1.2, 0, h + 10, -hd + 7, M.iron);
+      B(2.5, 4, 2.5, 0, h + 2, -hd + 7, M.steel);
+      B(10, 0.6, 6, 0, h + 0.3, -hd + 7, M.steel);
+      // Office chair on front (+z) side
+      const cz = hd + 13;
+      C(1.4, 1.4, 16, 0, 8, cz, M.steel, 10);
+      B(18, 2.5, 17, 0, 17, cz, chairMat);
+      B(17, 19, 2.2, 0, 27, cz + 7.5, chairMat);
+      break;
+    }
+    case 'shelving-rack': {
+      // 4 upright steel posts + 5 heavy-duty shelves with storage totes
+      const shelfMat = mat('#94a3b8', { metalness: 0.45, roughness: 0.4 });
+      const toteMat = mat('#3b82f6', { roughness: 0.55 });
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        B(1.6, h, 1.6, sx * (hw - 0.8), h / 2, sz * (hd - 0.8), M.iron);
+      }
+      const tiers = 5;
+      for (let i = 0; i < tiers; i++) {
+        const y = 6 + (i * (h - 10)) / (tiers - 1);
+        B(w - 1, 1.2, d - 1, 0, y, 0, shelfMat);
+        if (i > 0 && i < tiers - 1) {
+          B(w * 0.34, 9, d * 0.72, -hw * 0.42, y + 5.1, 0, toteMat);
+          B(w * 0.34, 9, d * 0.72, hw * 0.42, y + 5.1, 0, M.darkWood);
+        }
+      }
+      break;
+    }
     default:
       B(w, h, d, 0, h / 2, 0, M.base);
   }

@@ -49,7 +49,7 @@ export default defineConfig(() => {
     plugins: [devEntrySwitcher, react(), tailwindcss()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     build: {

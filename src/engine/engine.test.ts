@@ -1004,6 +1004,47 @@ test('createStarterWallTypes provides 11 starter wall types (incl. curtain wall,
   };
   const bands = computeWallLayerBands(sampleWall, extWall, []);
   assert.equal(bands.length, 4, 'Should generate 4 parallel layer bands for Exterior 2x6 wall');
+
+  // Verify 2D plan exterior finish always faces outward matching 3D wallExteriorSide
+  const boxWalls = [
+    { ...sampleWall, id: 'bw-n', start: { x: 0, y: 0 }, end: { x: 240, y: 0 } },       // clockwise: exterior is right (-Y = north)
+    { ...sampleWall, id: 'bw-e', start: { x: 240, y: 0 }, end: { x: 240, y: 180 } },   // clockwise: exterior is right (+X = east)
+    { ...sampleWall, id: 'bw-s', start: { x: 0, y: 180 }, end: { x: 240, y: 180 } },   // counter-clockwise: exterior is left (+Y = south)
+    { ...sampleWall, id: 'bw-w', start: { x: 0, y: 180 }, end: { x: 0, y: 0 } },       // clockwise: exterior is right (-X = west)
+  ];
+  const avgY = (polys: Array<Array<{ x: number; y: number }>>) => {
+    const pts = polys.flat();
+    return pts.reduce((s, p) => s + p.y, 0) / pts.length;
+  };
+  const avgX = (polys: Array<Array<{ x: number; y: number }>>) => {
+    const pts = polys.flat();
+    return pts.reduce((s, p) => s + p.x, 0) / pts.length;
+  };
+
+  // North wall (y=0, outside is y < 0, inside is y > 0): Siding must be at smaller Y than Gypsum
+  const nBands = computeWallLayerBands(boxWalls[0], extWall, [], boxWalls, wallTypes);
+  const nSiding = nBands.find((b) => b.layer.id === 'lyr-ext-siding')!;
+  const nGyp = nBands.find((b) => b.layer.id === 'lyr-ext-gyp')!;
+  assert.ok(avgY(nSiding.polygons) < avgY(nGyp.polygons), 'North wall exterior siding must face north (outside)');
+
+  // East wall (x=240, outside is x > 240): Siding must be at larger X than Gypsum
+  const eBands = computeWallLayerBands(boxWalls[1], extWall, [], boxWalls, wallTypes);
+  const eSiding = eBands.find((b) => b.layer.id === 'lyr-ext-siding')!;
+  const eGyp = eBands.find((b) => b.layer.id === 'lyr-ext-gyp')!;
+  assert.ok(avgX(eSiding.polygons) > avgX(eGyp.polygons), 'East wall exterior siding must face east (outside)');
+
+  // South wall drawn left->right (y=180, outside is y > 180, exteriorSide = left): Siding must be at larger Y than Gypsum
+  const sBands = computeWallLayerBands(boxWalls[2], extWall, [], boxWalls, wallTypes);
+  const sSiding = sBands.find((b) => b.layer.id === 'lyr-ext-siding')!;
+  const sGyp = sBands.find((b) => b.layer.id === 'lyr-ext-gyp')!;
+  assert.ok(avgY(sSiding.polygons) > avgY(sGyp.polygons), 'South wall exterior siding must face south (outside)');
+
+  // Explicit exteriorSide override flips 2D layer orientation identically to 3D
+  const flippedNorth = { ...boxWalls[0], exteriorSide: 'left' as const };
+  const fnBands = computeWallLayerBands(flippedNorth, extWall, [], boxWalls, wallTypes);
+  const fnSiding = fnBands.find((b) => b.layer.id === 'lyr-ext-siding')!;
+  const fnGyp = fnBands.find((b) => b.layer.id === 'lyr-ext-gyp')!;
+  assert.ok(avgY(fnSiding.polygons) > avgY(fnGyp.polygons), 'Explicit exteriorSide flip must orient 2D exterior finish to that side');
 });
 
 test('createStarterLevels, computeStairParameters, findGridIntersections, and computeOuterFootprintFromWalls work accurately', async () => {
@@ -1930,3 +1971,133 @@ test('Smart guides stay fast with 2,000 objects (spatial index + on-screen filte
   assert.ok(segs.length > 1000, `segments: ${segs.length}`);
   assert.ok(per < 8, `inferCursor + query took ${per.toFixed(2)} ms per mouse move`);
 });
+
+test('isEntityInSelectionBox selects full structure (walls, 16ft garage door, rooms, floors, roofs, beams, MEP)', async () => {
+  const { isEntityInSelectionBox, getEntityBoundingBox } = await import('./geometry');
+  const wallBottom = {
+    id: 'w-south',
+    type: 'wall' as const,
+    layer: 'A-WALL',
+    levelId: 'level-1',
+    start: { x: 0, y: 240 },
+    end: { x: 360, y: 240 },
+    thickness: 8,
+    height: 120,
+    baseOffset: 0,
+    justification: 'center' as const,
+    wallTypeId: 'wt-cmu',
+  };
+  const garageDoor = {
+    id: 'd-garage',
+    type: 'door' as const,
+    layer: 'A-DOOR',
+    levelId: 'level-1',
+    wallId: 'w-south',
+    offset: 0.5,
+    width: 192, // 16' garage door
+    height: 96,
+    swing: 'left-in' as const,
+  };
+  const floorSlab = {
+    id: 'fl-1',
+    type: 'floor' as const,
+    layer: 'A-FLOR',
+    levelId: 'level-1',
+    polygon: [
+      { x: 0, y: 0 },
+      { x: 360, y: 0 },
+      { x: 360, y: 240 },
+      { x: 0, y: 240 },
+    ],
+    thickness: 6,
+    floorTypeId: 'ft-conc',
+    material: 'concrete' as const,
+  };
+  const roof = {
+    id: 'rf-1',
+    type: 'roof' as const,
+    layer: 'A-ROOF',
+    levelId: 'level-1',
+    polygon: [
+      { x: -12, y: -12 },
+      { x: 372, y: -12 },
+      { x: 372, y: 252 },
+      { x: -12, y: 252 },
+    ],
+    roofStyle: 'gable' as const,
+    slope: 18.43,
+    overhang: 12,
+    thickness: 8,
+  };
+  const room = {
+    id: 'rm-1',
+    type: 'room' as const,
+    layer: 'A-AREA',
+    levelId: 'level-1',
+    name: 'Workshop',
+    polygon: [
+      { x: 0, y: 0 },
+      { x: 360, y: 0 },
+      { x: 360, y: 240 },
+      { x: 0, y: 240 },
+    ],
+    labelPos: { x: 180, y: 120 },
+    wallIds: ['w-south'],
+  };
+  const beam = {
+    id: 'bm-1',
+    type: 'beam' as const,
+    layer: 'S-BEAM',
+    levelId: 'level-1',
+    usage: 'beam' as const,
+    start: { x: 0, y: 120 },
+    end: { x: 360, y: 120 },
+    structuralMaterialId: 'mat-steel-a992',
+    width: 8,
+    depth: 14,
+    topOffset: 0,
+    startOffset: 0,
+    endOffset: 0,
+    rotation: 0,
+    justification: 'top' as const,
+  };
+  const mepRun = {
+    id: 'mep-1',
+    type: 'meprun' as const,
+    layer: 'M-HVAC',
+    levelId: 'level-1',
+    discipline: 'hvac' as const,
+    systemType: 'supply-air' as const,
+    shape: 'rectangular' as const,
+    size: 12,
+    elevationOffset: 100,
+    path: [
+      { x: 40, y: 60 },
+      { x: 320, y: 60 },
+    ],
+  };
+
+  const all = [wallBottom, garageDoor, floorSlab, roof, room, beam, mepRun];
+
+  // Tight door bbox should NOT stick 96" outside the south wall in Y
+  const doorBox = getEntityBoundingBox(garageDoor, all);
+  assert.ok(doorBox.maxY <= 245 && doorBox.minY >= 235, `Door bbox Y should hug wall: ${JSON.stringify(doorBox)}`);
+
+  // Window (Left->Right) marquee framing the structure selects ALL 7 entities including the 16' garage door
+  const winMatched = all.filter((e) =>
+    isEntityInSelectionBox(e, all, { x: -20, y: -20 }, { x: 380, y: 260 })
+  );
+  assert.equal(winMatched.length, all.length, 'Window box over structure must select all entities');
+
+  // Crossing (Right->Left) box completely inside the room/floor/roof interior still selects them + beam
+  const innerCross = all.filter((e) =>
+    isEntityInSelectionBox(e, all, { x: 220, y: 100 }, { x: 140, y: 140 })
+  );
+  const innerIds = new Set(innerCross.map((e) => e.id));
+  assert.ok(innerIds.has('fl-1'), 'Crossing box inside floor slab must select floor');
+  assert.ok(innerIds.has('rf-1'), 'Crossing box inside roof must select roof');
+  assert.ok(innerIds.has('rm-1'), 'Crossing box inside room must select room');
+  assert.ok(innerIds.has('bm-1'), 'Crossing box overlapping beam must select beam');
+  assert.ok(!innerIds.has('w-south'), 'Crossing box not touching south wall must not select it');
+});
+

@@ -1164,10 +1164,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             data-testid="ai-floorplan-btn"
+            data-ai-helper="true"
             onClick={onToggleAiDrawer}
             aria-expanded={aiDrawerOpen}
-            aria-label="Open AI Floor Plan Designer"
-            title="AI Floor Plan Designer — generate a complete architectural floor plan from natural language"
+            aria-label="Open AI Helper"
+            title="AI Helper — generate floor plans or custom 3D BIM components from natural language"
             className={`px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               aiDrawerOpen
                 ? 'bg-amber-600 border-amber-500 text-white shadow-sm ring-2 ring-amber-500/35'
@@ -1177,7 +1178,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>AI Floor Plan</span>
+            <span>AI Helper</span>
           </button>
         )}
       </div>

@@ -11519,13 +11519,13 @@ function horizontalToVerticalFov(hfovDeg, aspect) {
 function fovLabel(fov) {
 	return `FOV ${Math.round(fov)}° · ≈ ${Math.round(fovToFocal(fov))} mm`;
 }
-var sub$7 = (a, b) => ({
+var sub$8 = (a, b) => ({
 	x: a.x - b.x,
 	y: a.y - b.y
 });
-var len$5 = (v) => Math.hypot(v.x, v.y);
-var unit$5 = (v) => {
-	const l = len$5(v);
+var len$6 = (v) => Math.hypot(v.x, v.y);
+var unit$6 = (v) => {
+	const l = len$6(v);
 	return l > 1e-9 ? {
 		x: v.x / l,
 		y: v.y / l
@@ -11539,15 +11539,15 @@ var rot = (v, a) => ({
 	y: v.x * Math.sin(a) + v.y * Math.cos(a)
 });
 /** Plan distance from the camera to its target (the target / far distance). */
-var aimDistance = (position, target) => len$5(sub$7(target, position));
+var aimDistance = (position, target) => len$6(sub$8(target, position));
 /**
 * Field of view from the cursor's offset from the centre line (placement step 3 and the edge grips):
 * each wedge edge passes through the cursor, so FOV = 2·atan(|offset| / along).
 * A cursor beside or behind the camera gives the maximum.
 */
 function fovFromCursor(position, target, cursor) {
-	const d = unit$5(sub$7(target, position));
-	const v = sub$7(cursor, position);
+	const d = unit$6(sub$8(target, position));
+	const v = sub$8(cursor, position);
 	const along = v.x * d.x + v.y * d.y;
 	const perp = Math.abs(v.x * d.y - v.y * d.x);
 	if (along <= 1e-6) return 100;
@@ -11560,7 +11560,7 @@ function fovFromCursor(position, target, cursor) {
 * side reached by rotating the direction by −fov/2).
 */
 function wedgePoints(position, target, fovDeg, distance) {
-	const d = unit$5(sub$7(target, position));
+	const d = unit$6(sub$8(target, position));
 	const D = distance ?? Math.max(1, aimDistance(position, target));
 	const half = clampFov(fovDeg) * DEG / 2;
 	const r = D / Math.cos(half);
@@ -14428,6 +14428,110 @@ var SPECS = [
 			rect(-W2(w), -W2(d), -W2(w) + 3, W2(d)),
 			rect(W2(w) - 3, -W2(d), W2(w), W2(d))
 		]
+	},
+	{
+		libKind: "storage-cabinet",
+		name: "Workshop Storage Cabinet Run (5' Wide)",
+		category: "Furniture",
+		w: 60,
+		d: 24,
+		h: 84,
+		color: "#475569",
+		tags: [
+			"cabinet",
+			"storage",
+			"workshop",
+			"garage",
+			"tool",
+			"locker",
+			"closet"
+		],
+		symbol: (w, d) => [
+			rect(-W2(w), -W2(d), W2(w), W2(d)),
+			line(-W2(w), W2(d) - 2.5, W2(w), W2(d) - 2.5),
+			line(0, -W2(d), 0, W2(d)),
+			line(-W2(w), -W2(d), 0, W2(d) - 2.5),
+			line(0, -W2(d), W2(w), W2(d) - 2.5),
+			rect(-5, W2(d) - 1.5, -1.5, W2(d) + 1),
+			rect(1.5, W2(d) - 1.5, 5, W2(d) + 1)
+		]
+	},
+	{
+		libKind: "workbench",
+		name: "Workshop Bench & Lower Cabinets (6')",
+		category: "Furniture",
+		w: 72,
+		d: 30,
+		h: 36,
+		color: "#92400e",
+		tags: [
+			"workbench",
+			"bench",
+			"workshop",
+			"cabinet",
+			"counter",
+			"tools",
+			"shop"
+		],
+		symbol: (w, d) => [
+			rect(-W2(w), -W2(d), W2(w), W2(d)),
+			rect(-W2(w) + 2, -W2(d) + 2, W2(w) - 2, -W2(d) + 6),
+			line(-W2(w) / 3, -W2(d) + 6, -W2(w) / 3, W2(d)),
+			line(W2(w) / 3, -W2(d) + 6, W2(w) / 3, W2(d)),
+			rect(W2(w) - 14, W2(d) - 7, W2(w) - 5, W2(d) + 2)
+		]
+	},
+	{
+		libKind: "office-desk",
+		name: "Executive Office Desk & Chair (5')",
+		category: "Furniture",
+		w: 60,
+		d: 30,
+		h: 30,
+		color: "#78350f",
+		tags: [
+			"desk",
+			"office",
+			"chair",
+			"workstation",
+			"study",
+			"computer"
+		],
+		symbol: (w, d) => [
+			rect(-W2(w), -W2(d), W2(w), W2(d)),
+			rect(-W2(w) + 3, -W2(d) + 3, -W2(w) + 18, W2(d) - 3),
+			rect(W2(w) - 18, -W2(d) + 3, W2(w) - 3, W2(d) - 3),
+			rect(-11, -W2(d) + 6, 11, -W2(d) + 12),
+			circle(0, W2(d) + 13, 10),
+			arc(0, W2(d) + 13, 12, 20, 160)
+		]
+	},
+	{
+		libKind: "shelving-rack",
+		name: "Industrial Steel Shelving Rack (4')",
+		category: "Furniture",
+		w: 48,
+		d: 20,
+		h: 78,
+		color: "#64748b",
+		tags: [
+			"shelving",
+			"rack",
+			"storage",
+			"warehouse",
+			"workshop",
+			"steel",
+			"shelves"
+		],
+		symbol: (w, d) => [
+			rect(-W2(w), -W2(d), W2(w), W2(d)),
+			line(-W2(w), -W2(d), W2(w), W2(d)),
+			line(W2(w), -W2(d), -W2(w), W2(d)),
+			rect(-W2(w), -W2(d), -W2(w) + 2.5, -W2(d) + 2.5),
+			rect(W2(w) - 2.5, -W2(d), W2(w), -W2(d) + 2.5),
+			rect(-W2(w), W2(d) - 2.5, -W2(w) + 2.5, W2(d)),
+			rect(W2(w) - 2.5, W2(d) - 2.5, W2(w), W2(d))
+		]
 	}
 ];
 /** Library component definitions (merged into the project's blocks). */
@@ -14474,11 +14578,11 @@ var LIBRARY_CATEGORIES = [
 ];
 // src/engine/wallJoins.ts
 var JOIN_TOL = 1.5;
-var sub$6 = (a, b) => ({
+var sub$7 = (a, b) => ({
 	x: a.x - b.x,
 	y: a.y - b.y
 });
-var add$5 = (a, b) => ({
+var add$6 = (a, b) => ({
 	x: a.x + b.x,
 	y: a.y + b.y
 });
@@ -14486,16 +14590,16 @@ var mul$3 = (a, k) => ({
 	x: a.x * k,
 	y: a.y * k
 });
-var dot$6 = (a, b) => a.x * b.x + a.y * b.y;
+var dot$7 = (a, b) => a.x * b.x + a.y * b.y;
 var cross$4 = (a, b) => a.x * b.y - a.y * b.x;
-var len$4 = (a) => Math.hypot(a.x, a.y);
-var dist$4 = (a, b) => len$4(sub$6(a, b));
-var perpLeft$2 = (u) => ({
+var len$5 = (a) => Math.hypot(a.x, a.y);
+var dist$5 = (a, b) => len$5(sub$7(a, b));
+var perpLeft$3 = (u) => ({
 	x: -u.y,
 	y: u.x
 });
-var unit$4 = (a) => {
-	const l = len$4(a);
+var unit$5 = (a) => {
+	const l = len$5(a);
 	return l < 1e-12 ? {
 		x: 1,
 		y: 0
@@ -14508,12 +14612,12 @@ var unit$4 = (a) => {
 function lineX(p, d, q, e) {
 	const den = cross$4(d, e);
 	if (Math.abs(den) < 1e-9) return null;
-	return add$5(p, mul$3(d, cross$4(sub$6(q, p), e) / den));
+	return add$6(p, mul$3(d, cross$4(sub$7(q, p), e) / den));
 }
 function wallFaces(w) {
-	const v = sub$6(w.end, w.start);
-	const L = len$4(v);
-	const dir = unit$4(v);
+	const v = sub$7(w.end, w.start);
+	const L = len$5(v);
+	const dir = unit$5(v);
 	const t = w.thickness;
 	let lo = t / 2;
 	let ro = t / 2;
@@ -14526,7 +14630,7 @@ function wallFaces(w) {
 	}
 	return {
 		dir,
-		n: perpLeft$2(dir),
+		n: perpLeft$3(dir),
 		L,
 		lo,
 		ro
@@ -14540,15 +14644,15 @@ function armOf(w, end) {
 		end,
 		P: end === "start" ? w.start : w.end,
 		u,
-		nu: perpLeft$2(u),
+		nu: perpLeft$3(u),
 		offL: end === "start" ? f.lo : f.ro,
 		offR: end === "start" ? f.ro : f.lo,
 		ang: Math.atan2(u.y, u.x),
 		join: w.joins?.[end]
 	};
 }
-var faceLp = (a) => add$5(a.P, mul$3(a.nu, a.offL));
-var faceRp = (a) => sub$6(a.P, mul$3(a.nu, a.offR));
+var faceLp = (a) => add$6(a.P, mul$3(a.nu, a.offL));
+var faceRp = (a) => sub$7(a.P, mul$3(a.nu, a.offR));
 var squareCut = (a, kind = "free") => ({
 	cl: faceLp(a),
 	cr: faceRp(a),
@@ -14573,7 +14677,7 @@ function trimAt(a, q, e, maxReach) {
 	const cl = lineX(faceLp(a), a.u, q, e);
 	const cr = lineX(faceRp(a), a.u, q, e);
 	if (!cl || !cr) return null;
-	if (dist$4(cl, a.P) > maxReach || dist$4(cr, a.P) > maxReach) return null;
+	if (dist$5(cl, a.P) > maxReach || dist$5(cr, a.P) > maxReach) return null;
 	return {
 		cl,
 		cr
@@ -14586,9 +14690,9 @@ function armsAt(P, walls, self) {
 	const out = [];
 	for (const w of walls) {
 		if (!sameLevel(w, self)) continue;
-		if (dist$4(w.start, w.end) < 1e-6) continue;
-		if (dist$4(w.start, P) <= 1.5) out.push(armOf(w, "start"));
-		else if (dist$4(w.end, P) <= 1.5) out.push(armOf(w, "end"));
+		if (dist$5(w.start, w.end) < 1e-6) continue;
+		if (dist$5(w.start, P) <= 1.5) out.push(armOf(w, "start"));
+		else if (dist$5(w.end, P) <= 1.5) out.push(armOf(w, "end"));
 	}
 	return out;
 }
@@ -14599,10 +14703,10 @@ function teeMainAt(P, walls, self) {
 		if (w.id === self.id || !sameLevel(w, self)) continue;
 		const f = wallFaces(w);
 		if (f.L < 1) continue;
-		const rel = sub$6(P, w.start);
-		const s = dot$6(rel, f.dir);
+		const rel = sub$7(P, w.start);
+		const s = dot$7(rel, f.dir);
 		if (s <= 1.5 || s >= f.L - 1.5) continue;
-		const off = dot$6(rel, f.n);
+		const off = dot$7(rel, f.n);
 		const lo = f.lo + JOIN_TOL;
 		const ro = f.ro + JOIN_TOL;
 		if (off > lo || off < -ro) continue;
@@ -14617,13 +14721,13 @@ function teeMainAt(P, walls, self) {
 /** The near face of `main` toward an arm, and its core face (first non-finish layer boundary). */
 function nearFaceOf(main, a, coreFrac) {
 	const f = wallFaces(main);
-	const onLeft = dot$6(a.u, f.n) > 0;
-	const q = onLeft ? add$5(main.start, mul$3(f.n, f.lo)) : sub$6(main.start, mul$3(f.n, f.ro));
+	const onLeft = dot$7(a.u, f.n) > 0;
+	const q = onLeft ? add$6(main.start, mul$3(f.n, f.lo)) : sub$7(main.start, mul$3(f.n, f.ro));
 	const coreOff = onLeft ? f.lo - (coreFrac?.left ?? 0) : -(f.ro - (coreFrac?.right ?? 0));
 	return {
 		q,
 		e: f.dir,
-		coreQ: add$5(main.start, mul$3(f.n, coreOff))
+		coreQ: add$6(main.start, mul$3(f.n, coreOff))
 	};
 }
 /**
@@ -14659,35 +14763,35 @@ function wallEndCut(wall, end, walls, ctx = {}) {
 		if (style === "miter") {
 			const cl = lineX(faceLp(me), me.u, faceRp(o), o.u);
 			const cr = lineX(faceRp(me), me.u, faceLp(o), o.u);
-			if (cl && cr && dist$4(cl, me.P) < maxReach && dist$4(cr, me.P) < maxReach) return toWallCut(me, cl, cr, "miter");
+			if (cl && cr && dist$5(cl, me.P) < maxReach && dist$5(cr, me.P) < maxReach) return toWallCut(me, cl, cr, "miter");
 			return toWallCut(me, faceLp(me), faceRp(me), "free");
 		}
 		if (pickPrimary(me, o) === me) {
 			wallFaces(o.wall);
-			const t = trimAt(me, dot$6(me.u, perpLeft$2(o.u)) > 0 ? faceRp(o) : faceLp(o), o.u, maxReach);
+			const t = trimAt(me, dot$7(me.u, perpLeft$3(o.u)) > 0 ? faceRp(o) : faceLp(o), o.u, maxReach);
 			if (!t) return toWallCut(me, faceLp(me), faceRp(me), "free");
 			if (style === "squareoff") {
-				const s = Math.max(dot$6(sub$6(t.cl, me.P), me.u), dot$6(sub$6(t.cr, me.P), me.u));
-				const base = add$5(me.P, mul$3(me.u, s));
-				return toWallCut(me, add$5(base, mul$3(me.nu, me.offL)), sub$6(base, mul$3(me.nu, me.offR)), "squareoff");
+				const s = Math.max(dot$7(sub$7(t.cl, me.P), me.u), dot$7(sub$7(t.cr, me.P), me.u));
+				const base = add$6(me.P, mul$3(me.u, s));
+				return toWallCut(me, add$6(base, mul$3(me.nu, me.offL)), sub$7(base, mul$3(me.nu, me.offR)), "squareoff");
 			}
 			return toWallCut(me, t.cl, t.cr, "butt");
 		}
-		const t = trimAt(me, dot$6(me.u, o.nu) > 0 ? faceLp(o) : faceRp(o), o.u, maxReach);
+		const t = trimAt(me, dot$7(me.u, o.nu) > 0 ? faceLp(o) : faceRp(o), o.u, maxReach);
 		return t ? toWallCut(me, t.cl, t.cr, style) : toWallCut(me, faceLp(me), faceRp(me), "free");
 	}
 	const through = findThroughPair(all);
 	if (through) {
 		if (through[0] === me || through[1] === me) return toWallCut(me, faceLp(me), faceRp(me), "through");
 		const a = through[0];
-		const onLeft = dot$6(me.u, a.nu) > 0;
+		const onLeft = dot$7(me.u, a.nu) > 0;
 		const near = onLeft ? faceLp(a) : faceRp(a);
 		const fin = ctx.finishOf?.(a.wall);
 		const coreOff = onLeft ? a.offL - (fin ? a.end === "start" ? fin.left : fin.right : 0) : -(a.offR - (fin ? a.end === "start" ? fin.right : fin.left : 0));
 		const t = trimAt(me, near, a.u, maxReach);
 		if (t) return toWallCut(me, t.cl, t.cr, "tee", {
 			mainId: a.wall.id,
-			coreP: add$5(a.P, mul$3(a.nu, coreOff)),
+			coreP: add$6(a.P, mul$3(a.nu, coreOff)),
 			coreD: a.u
 		});
 		return toWallCut(me, faceLp(me), faceRp(me), "free");
@@ -14698,7 +14802,7 @@ function wallEndCut(wall, end, walls, ctx = {}) {
 	const prev = sorted[(i - 1 + sorted.length) % sorted.length];
 	const cl = lineX(faceLp(me), me.u, faceRp(next), next.u) || faceLp(me);
 	const cr = lineX(faceRp(me), me.u, faceLp(prev), prev.u) || faceRp(me);
-	if (dist$4(cl, me.P) > maxReach || dist$4(cr, me.P) > maxReach) return toWallCut(me, faceLp(me), faceRp(me), "free");
+	if (dist$5(cl, me.P) > maxReach || dist$5(cr, me.P) > maxReach) return toWallCut(me, faceLp(me), faceRp(me), "free");
 	return toWallCut(me, cl, cr, "hub");
 }
 function pickPrimary(a, b) {
@@ -14712,7 +14816,7 @@ function findThroughPair(arms) {
 	for (let i = 0; i < arms.length; i++) for (let j = i + 1; j < arms.length; j++) {
 		const a = arms[i];
 		const b = arms[j];
-		if (dot$6(a.u, b.u) > -.999) continue;
+		if (dot$7(a.u, b.u) > -.999) continue;
 		if (Math.abs(a.offL - b.offR) > .01 || Math.abs(a.offR - b.offL) > .01) continue;
 		if (!best || a.wall.thickness > best[0].wall.thickness) best = [a, b];
 	}
@@ -14739,8 +14843,8 @@ function joinedWallCorners(wall, walls) {
 function cutStations(wall, cut) {
 	const f = wallFaces(wall);
 	return {
-		left: dot$6(sub$6(cut.left, wall.start), f.dir),
-		right: dot$6(sub$6(cut.right, wall.start), f.dir)
+		left: dot$7(sub$7(cut.left, wall.start), f.dir),
+		right: dot$7(sub$7(cut.right, wall.start), f.dir)
 	};
 }
 /** Centre polygons of star joins (3+ walls meeting without a straight-through pair). */
@@ -14786,25 +14890,25 @@ function crossingCuts(wall, walls) {
 		if (!(m.thickness > wall.thickness + 1e-6 || Math.abs(m.thickness - wall.thickness) <= 1e-6 && m.id < wall.id)) continue;
 		const X = lineX(wall.start, f.dir, m.start, mf.dir);
 		if (!X) continue;
-		const s = dot$6(sub$6(X, wall.start), f.dir);
-		const t = dot$6(sub$6(X, m.start), mf.dir);
+		const s = dot$7(sub$7(X, wall.start), f.dir);
+		const t = dot$7(sub$7(X, m.start), mf.dir);
 		if (s <= 1.5 || s >= f.L - 1.5 || t <= 1.5 || t >= mf.L - 1.5) continue;
-		const mL = add$5(m.start, mul$3(mf.n, mf.lo));
-		const mR = sub$6(m.start, mul$3(mf.n, mf.ro));
-		const wl = add$5(wall.start, mul$3(f.n, f.lo));
-		const wr = sub$6(wall.start, mul$3(f.n, f.ro));
+		const mL = add$6(m.start, mul$3(mf.n, mf.lo));
+		const mR = sub$7(m.start, mul$3(mf.n, mf.ro));
+		const wl = add$6(wall.start, mul$3(f.n, f.lo));
+		const wr = sub$7(wall.start, mul$3(f.n, f.ro));
 		const st = [mL, mR].map((q) => ({
 			l: lineX(wl, f.dir, q, mf.dir),
 			r: lineX(wr, f.dir, q, mf.dir)
 		})).map((p) => ({
 			...p,
-			s: (dot$6(sub$6(p.l, wall.start), f.dir) + dot$6(sub$6(p.r, wall.start), f.dir)) / 2
+			s: (dot$7(sub$7(p.l, wall.start), f.dir) + dot$7(sub$7(p.r, wall.start), f.dir)) / 2
 		}));
 		st.sort((p, q) => p.s - q.s);
 		out.push({
 			mainId: m.id,
-			s0: Math.min(dot$6(sub$6(st[0].l, wall.start), f.dir), dot$6(sub$6(st[0].r, wall.start), f.dir)),
-			s1: Math.max(dot$6(sub$6(st[1].l, wall.start), f.dir), dot$6(sub$6(st[1].r, wall.start), f.dir)),
+			s0: Math.min(dot$7(sub$7(st[0].l, wall.start), f.dir), dot$7(sub$7(st[0].r, wall.start), f.dir)),
+			s1: Math.max(dot$7(sub$7(st[1].l, wall.start), f.dir), dot$7(sub$7(st[1].r, wall.start), f.dir)),
 			a: {
 				left: st[0].l,
 				right: st[0].r,
@@ -14829,8 +14933,8 @@ function wallPlanPieces(wall, walls, gaps) {
 	const cuts = wallEndCuts(wall, walls);
 	const square = (s) => ({
 		s,
-		l: add$5(add$5(wall.start, mul$3(f.dir, s)), mul$3(f.n, f.lo)),
-		r: sub$6(add$5(wall.start, mul$3(f.dir, s)), mul$3(f.n, f.ro))
+		l: add$6(add$6(wall.start, mul$3(f.dir, s)), mul$3(f.n, f.lo)),
+		r: sub$7(add$6(wall.start, mul$3(f.dir, s)), mul$3(f.n, f.ro))
 	});
 	const breaks = [];
 	for (const g of gaps) if (g.s1 > .05 && g.s0 < f.L - .05) breaks.push({
@@ -14897,32 +15001,32 @@ var keyOf = (p) => `${Math.round(p.x / EPS$1)}:${Math.round(p.y / EPS$1)}`;
 * T-contacts are split first. Returns the boundary loops (collinear vertices removed).
 */
 function mergeOutlines(polys) {
-	const oriented = polys.map((p) => p.filter((q, i) => dist$4(q, p[(i + p.length - 1) % p.length]) > EPS$1)).filter((p) => p.length >= 3 && Math.abs(signedArea$2(p)) > EPS$1).map((p) => signedArea$2(p) < 0 ? [...p].reverse() : p);
+	const oriented = polys.map((p) => p.filter((q, i) => dist$5(q, p[(i + p.length - 1) % p.length]) > EPS$1)).filter((p) => p.length >= 3 && Math.abs(signedArea$2(p)) > EPS$1).map((p) => signedArea$2(p) < 0 ? [...p].reverse() : p);
 	const verts = [];
 	for (const p of oriented) verts.push(...p);
 	const edges = [];
 	for (const p of oriented) for (let i = 0; i < p.length; i++) {
 		const a = p[i];
 		const b = p[(i + 1) % p.length];
-		const d = sub$6(b, a);
-		const L = len$4(d);
+		const d = sub$7(b, a);
+		const L = len$5(d);
 		if (L < EPS$1) continue;
 		const u = mul$3(d, 1 / L);
 		const cuts = [];
 		for (const v of verts) {
-			const t = dot$6(sub$6(v, a), u);
+			const t = dot$7(sub$7(v, a), u);
 			if (t <= EPS$1 || t >= L - EPS$1) continue;
-			if (Math.abs(cross$4(u, sub$6(v, a))) > EPS$1 * 5) continue;
+			if (Math.abs(cross$4(u, sub$7(v, a))) > EPS$1 * 5) continue;
 			cuts.push(t);
 		}
 		cuts.sort((x, y) => x - y);
 		let prev = a;
 		for (const t of cuts) {
-			const q = add$5(a, mul$3(u, t));
-			if (dist$4(q, prev) > EPS$1) edges.push([prev, q]);
+			const q = add$6(a, mul$3(u, t));
+			if (dist$5(q, prev) > EPS$1) edges.push([prev, q]);
 			prev = q;
 		}
-		if (dist$4(prev, b) > EPS$1) edges.push([prev, b]);
+		if (dist$5(prev, b) > EPS$1) edges.push([prev, b]);
 	}
 	const count = /* @__PURE__ */ new Map();
 	for (const e of edges) {
@@ -14962,12 +15066,12 @@ function mergeOutlines(polys) {
 			const cands = (byStart.get(keyOf(e[1])) || []).filter((x) => !used.has(x));
 			if (cands.length <= 1) e = cands[0];
 			else {
-				const din = unit$4(sub$6(e[1], e[0]));
+				const din = unit$5(sub$7(e[1], e[0]));
 				let best = cands[0];
 				let bestAng = Infinity;
 				for (const c of cands) {
-					const dout = unit$4(sub$6(c[1], c[0]));
-					const ang = Math.atan2(cross$4(din, dout), dot$6(din, dout));
+					const dout = unit$5(sub$7(c[1], c[0]));
+					const ang = Math.atan2(cross$4(din, dout), dot$7(din, dout));
 					if (ang < bestAng) {
 						bestAng = ang;
 						best = c;
@@ -14990,7 +15094,7 @@ function simplifyLoop(pts) {
 			const a = out[(i + out.length - 1) % out.length];
 			const b = out[i];
 			const c = out[(i + 1) % out.length];
-			if (dist$4(a, b) < EPS$1 || Math.abs(cross$4(unit$4(sub$6(b, a)), unit$4(sub$6(c, b)))) < 1e-6) {
+			if (dist$5(a, b) < EPS$1 || Math.abs(cross$4(unit$5(sub$7(b, a)), unit$5(sub$7(c, b)))) < 1e-6) {
 				out.splice(i, 1);
 				changed = true;
 				break;
@@ -15027,7 +15131,7 @@ function wallEndsNear(p, walls, tol) {
 	let best = null;
 	let bd = tol;
 	for (const w of walls) for (const P of [w.start, w.end]) {
-		const d = dist$4(P, p);
+		const d = dist$5(P, p);
 		if (d <= bd) {
 			bd = d;
 			best = P;
@@ -15035,12 +15139,12 @@ function wallEndsNear(p, walls, tol) {
 	}
 	if (!best) return [];
 	const out = [];
-	for (const w of walls) if (dist$4(w.start, best) <= 1.5) out.push({
+	for (const w of walls) if (dist$5(w.start, best) <= 1.5) out.push({
 		wallId: w.id,
 		end: "start",
 		P: w.start
 	});
-	else if (dist$4(w.end, best) <= 1.5) out.push({
+	else if (dist$5(w.end, best) <= 1.5) out.push({
 		wallId: w.id,
 		end: "end",
 		P: w.end
@@ -15103,7 +15207,7 @@ function healCollinearWalls(entities) {
 			const b = o.wall;
 			if (!sameKind(a, b) || a.justification !== (o.end === (endA === "end" ? "start" : "end") ? b.justification : flipJ(b.justification))) continue;
 			const ua = armOf(a, endA).u;
-			if (dot$6(ua, o.u) > -.9999) continue;
+			if (dot$7(ua, o.u) > -.9999) continue;
 			if (teeMainAt(P, walls.filter((w) => w.id !== a.id && w.id !== b.id), a)) continue;
 			endA === "start" ? a.end : a.start;
 			const bFar = o.end === "start" ? b.end : b.start;
@@ -15118,9 +15222,9 @@ function healCollinearWalls(entities) {
 					end: endA === "end" ? o.end === "start" ? b.joins?.end : b.joins?.start : a.joins?.end
 				}
 			};
-			const NL = dist$4(start, end);
-			const nf = unit$4(sub$6(end, start));
-			const worldOf = (h, w) => add$5(w.start, mul$3(sub$6(w.end, w.start), h.offset));
+			const NL = dist$5(start, end);
+			const nf = unit$5(sub$7(end, start));
+			const worldOf = (h, w) => add$6(w.start, mul$3(sub$7(w.end, w.start), h.offset));
 			ents = ents.filter((e) => e.id !== b.id).map((e) => {
 				if (e.id === a.id) return newWall;
 				if (isHosted(e) && (e.wallId === a.id || e.wallId === b.id)) {
@@ -15129,7 +15233,7 @@ function healCollinearWalls(entities) {
 					return {
 						...e,
 						wallId: a.id,
-						offset: dot$6(sub$6(p, start), nf) / NL
+						offset: dot$7(sub$7(p, start), nf) / NL
 					};
 				}
 				if (e.type === "tag" && e.targetId === b.id) return {
@@ -16470,6 +16574,320 @@ var FRAME_MATERIALS = [
 ];
 function frameColor(m, fallback = "#f8fafc") {
 	return FRAME_MATERIALS.find((f) => f.id === m)?.color || fallback;
+}
+// src/engine/floorSnap.ts
+var sub$6 = (a, b) => ({
+	x: a.x - b.x,
+	y: a.y - b.y
+});
+var add$5 = (a, b) => ({
+	x: a.x + b.x,
+	y: a.y + b.y
+});
+var scale$2 = (v, k) => ({
+	x: v.x * k,
+	y: v.y * k
+});
+var dot$6 = (a, b) => a.x * b.x + a.y * b.y;
+var len$4 = (v) => Math.hypot(v.x, v.y);
+var dist$4 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+var perpLeft$2 = (u) => ({
+	x: -u.y,
+	y: u.x
+});
+var unit$4 = (v) => {
+	const l = len$4(v);
+	return l < 1e-9 ? {
+		x: 1,
+		y: 0
+	} : {
+		x: v.x / l,
+		y: v.y / l
+	};
+};
+function projectToSegment(p, a, b) {
+	const ab = sub$6(b, a);
+	const length = len$4(ab);
+	if (length < 1e-6) return {
+		point: a,
+		t: 0,
+		s: 0,
+		length: 0,
+		distance: dist$4(p, a)
+	};
+	const dir = {
+		x: ab.x / length,
+		y: ab.y / length
+	};
+	const s = dot$6(sub$6(p, a), dir);
+	const clampedS = Math.max(0, Math.min(length, s));
+	const pt = {
+		x: a.x + dir.x * clampedS,
+		y: a.y + dir.y * clampedS
+	};
+	return {
+		point: pt,
+		t: clampedS / length,
+		s,
+		length,
+		distance: dist$4(p, pt)
+	};
+}
+/**
+* Computes the exterior finish line segment for every wall in `walls`,
+* respecting each wall's thickness, justification, mitered/joined corners, and exterior side.
+*/
+function getWallExteriorFinishSegments(walls) {
+	if (!walls || walls.length === 0) return [];
+	const byLevel = /* @__PURE__ */ new Map();
+	for (const w of walls) {
+		const lid = w.levelId || "level-1";
+		const arr = byLevel.get(lid);
+		if (arr) arr.push(w);
+		else byLevel.set(lid, [w]);
+	}
+	const out = [];
+	for (const [levelId, levelWalls] of byLevel.entries()) for (const wall of levelWalls) {
+		if (dist$4(wall.start, wall.end) < .001) continue;
+		const faces = wallFaces(wall);
+		const extSide = exteriorSideOf(wall, levelWalls);
+		const corners = joinedWallCorners(wall, levelWalls);
+		const start = extSide === "left" ? corners[0] : corners[3];
+		const end = extSide === "left" ? corners[1] : corners[2];
+		const segLen = dist$4(start, end);
+		if (segLen < .001) continue;
+		const dir = unit$4(sub$6(end, start));
+		const outwardNormal = extSide === "left" ? faces.n : {
+			x: -faces.n.x,
+			y: -faces.n.y
+		};
+		out.push({
+			wallId: wall.id,
+			levelId,
+			start,
+			end,
+			dir,
+			outwardNormal,
+			length: segLen,
+			thickness: wall.thickness,
+			exteriorSide: extSide
+		});
+	}
+	return out;
+}
+/**
+* Snaps a single 2D point (e.g. a dragged floor slab vertex or sketch point)
+* onto the nearest wall exterior finish corner or wall exterior finish face line.
+*/
+function snapPointToWallExteriorFinish(point, walls, tolerance) {
+	const segments = getWallExteriorFinishSegments(walls);
+	if (segments.length === 0) return null;
+	let bestCorner = null;
+	const cornerTol = tolerance * 1.15;
+	for (const seg of segments) for (const corner of [seg.start, seg.end]) {
+		const d = dist$4(point, corner);
+		if (d <= cornerTol && (!bestCorner || d < bestCorner.distance)) bestCorner = {
+			point: corner,
+			kind: "exterior-corner",
+			wallId: seg.wallId,
+			segment: seg,
+			distance: d,
+			label: "Wall Ext. Finish Corner"
+		};
+	}
+	for (let i = 0; i < segments.length; i++) {
+		const a = segments[i];
+		for (let j = i + 1; j < segments.length; j++) {
+			const b = segments[j];
+			if (Math.abs(dot$6(a.dir, b.dir)) > .995) continue;
+			const ix = lineX(a.start, a.dir, b.start, b.dir);
+			if (!ix) continue;
+			const d = dist$4(point, ix);
+			if (d > cornerTol) continue;
+			const projA = projectToSegment(ix, a.start, a.end);
+			const projB = projectToSegment(ix, b.start, b.end);
+			const reachA = Math.max(18, a.thickness * 2.5);
+			const reachB = Math.max(18, b.thickness * 2.5);
+			if (projA.distance <= reachA && projB.distance <= reachB) {
+				if (!bestCorner || d < bestCorner.distance - .05) bestCorner = {
+					point: ix,
+					kind: "exterior-corner",
+					wallId: a.wallId,
+					segment: a,
+					secondarySegment: b,
+					distance: d,
+					label: "Wall Ext. Finish Corner"
+				};
+			}
+		}
+	}
+	if (bestCorner) return bestCorner;
+	let bestFace = null;
+	for (const seg of segments) {
+		const proj = projectToSegment(point, seg.start, seg.end);
+		const maxExt = Math.max(12, seg.thickness * 1.5);
+		let candidatePt = proj.point;
+		let candidateDist = proj.distance;
+		if (proj.s < 0 && proj.s >= -maxExt) {
+			const extPt = add$5(seg.start, scale$2(seg.dir, proj.s));
+			const dExt = dist$4(point, extPt);
+			if (dExt < candidateDist) {
+				candidatePt = extPt;
+				candidateDist = dExt;
+			}
+		} else if (proj.s > seg.length && proj.s <= seg.length + maxExt) {
+			const extPt = add$5(seg.start, scale$2(seg.dir, proj.s));
+			const dExt = dist$4(point, extPt);
+			if (dExt < candidateDist) {
+				candidatePt = extPt;
+				candidateDist = dExt;
+			}
+		}
+		if (candidateDist <= tolerance && (!bestFace || candidateDist < bestFace.distance)) bestFace = {
+			point: candidatePt,
+			kind: "exterior-face",
+			wallId: seg.wallId,
+			segment: seg,
+			distance: candidateDist,
+			label: "Wall Ext. Finish"
+		};
+	}
+	return bestFace;
+}
+/**
+* Moves edge `edgeIndex` of a polygon parallel to itself so that it passes through `targetPoint`.
+*/
+function movePolygonEdgeParallel(polygon, edgeIndex, targetPoint) {
+	const n = polygon.length;
+	if (n < 3 || edgeIndex < 0 || edgeIndex >= n) return polygon;
+	const i = edgeIndex;
+	const j = (edgeIndex + 1) % n;
+	const pA = polygon[i];
+	const pB = polygon[j];
+	const eNorm = perpLeft$2(unit$4(sub$6(pB, pA)));
+	const delta = scale$2(eNorm, dot$6(sub$6(targetPoint, {
+		x: (pA.x + pB.x) / 2,
+		y: (pA.y + pB.y) / 2
+	}), eNorm));
+	return polygon.map((pt, idx) => idx === i || idx === j ? add$5(pt, delta) : pt);
+}
+/**
+* Adjusts a floor slab edge (`edgeIndex`) toward `targetPoint`, snapping the entire edge
+* flush onto any parallel wall exterior finish line within `tolerance`.
+*/
+function snapFloorEdgeToWallExteriorFinish(floor, edgeIndex, targetPoint, walls, tolerance) {
+	const poly = floor.polygon;
+	const n = poly.length;
+	if (n < 3 || edgeIndex < 0 || edgeIndex >= n) return {
+		polygon: poly,
+		snappedPoint: targetPoint,
+		snap: null
+	};
+	const i = edgeIndex;
+	const j = (edgeIndex + 1) % n;
+	const pA = poly[i];
+	const pB = poly[j];
+	if (dist$4(pA, pB) < .001) return {
+		polygon: poly,
+		snappedPoint: targetPoint,
+		snap: null
+	};
+	const eDir = unit$4(sub$6(pB, pA));
+	const eNorm = perpLeft$2(eDir);
+	const mid = {
+		x: (pA.x + pB.x) / 2,
+		y: (pA.y + pB.y) / 2
+	};
+	const rawOffset = dot$6(sub$6(targetPoint, mid), eNorm);
+	const edgeMinS = Math.min(dot$6(pA, eDir), dot$6(pB, eDir));
+	const edgeMaxS = Math.max(dot$6(pA, eDir), dot$6(pB, eDir));
+	const segments = getWallExteriorFinishSegments(walls);
+	let bestParallel = null;
+	for (const seg of segments) {
+		if (Math.abs(dot$6(eDir, seg.dir)) < .985) continue;
+		const s1 = dot$6(seg.start, eDir);
+		const s2 = dot$6(seg.end, eDir);
+		const segMinS = Math.min(s1, s2);
+		const segMaxS = Math.max(s1, s2);
+		const margin = Math.max(24, seg.thickness * 2);
+		if (segMaxS < edgeMinS - margin || segMinS > edgeMaxS + margin) continue;
+		const wallOffset = dot$6(sub$6(seg.start, mid), eNorm);
+		const diff = Math.abs(rawOffset - wallOffset);
+		if (diff <= tolerance && (!bestParallel || diff < bestParallel.diff)) bestParallel = {
+			seg,
+			wallOffset,
+			diff
+		};
+	}
+	if (bestParallel) {
+		const snappedMid = add$5(mid, scale$2(eNorm, bestParallel.wallOffset));
+		return {
+			polygon: movePolygonEdgeParallel(poly, edgeIndex, snappedMid),
+			snappedPoint: snappedMid,
+			snap: {
+				point: snappedMid,
+				kind: "exterior-edge-align",
+				wallId: bestParallel.seg.wallId,
+				segment: bestParallel.seg,
+				distance: bestParallel.diff,
+				label: "Wall Ext. Finish"
+			}
+		};
+	}
+	const ptSnap = snapPointToWallExteriorFinish(targetPoint, walls, tolerance);
+	if (ptSnap) return {
+		polygon: movePolygonEdgeParallel(poly, edgeIndex, ptSnap.point),
+		snappedPoint: ptSnap.point,
+		snap: ptSnap
+	};
+	return {
+		polygon: movePolygonEdgeParallel(poly, edgeIndex, targetPoint),
+		snappedPoint: targetPoint,
+		snap: null
+	};
+}
+/**
+* Snaps every edge and vertex of a floor slab polygon to the nearest wall exterior finish
+* line / corner within `maxSnapDist` inches.
+*/
+function snapFloorPolygonToWallExteriorFinish(floor, walls, maxSnapDist = 24) {
+	if (getWallExteriorFinishSegments(walls).length === 0 || floor.polygon.length < 3) return {
+		polygon: floor.polygon,
+		snappedEdges: 0,
+		snappedVertices: 0
+	};
+	let poly = floor.polygon.map((p) => ({ ...p }));
+	let snappedEdges = 0;
+	let snappedVertices = 0;
+	for (let i = 0; i < poly.length; i++) {
+		const pA = poly[i];
+		const pB = poly[(i + 1) % poly.length];
+		const mid = {
+			x: (pA.x + pB.x) / 2,
+			y: (pA.y + pB.y) / 2
+		};
+		const res = snapFloorEdgeToWallExteriorFinish({
+			...floor,
+			polygon: poly
+		}, i, mid, walls, maxSnapDist);
+		if (res.snap && res.snap.kind === "exterior-edge-align") {
+			poly = res.polygon;
+			snappedEdges++;
+		}
+	}
+	poly = poly.map((pt) => {
+		const hit = snapPointToWallExteriorFinish(pt, walls, maxSnapDist);
+		if (hit && hit.kind === "exterior-corner") {
+			snappedVertices++;
+			return hit.point;
+		}
+		return pt;
+	});
+	return {
+		polygon: poly,
+		snappedEdges,
+		snappedVertices
+	};
 }
 // src/engine/stairs.ts
 var add$4 = (a, b) => ({
@@ -54850,6 +55268,53 @@ function getEntitySegments(entity) {
 				}
 			];
 		}
+		case "custom": {
+			const hw = (entity.width || 36) / 2;
+			const hd = (entity.depth || 36) / 2;
+			const pos = entity.position || {
+				x: 0,
+				y: 0
+			};
+			const rot = entity.rotation || 0;
+			const c1 = rotatePoint({
+				x: pos.x - hw,
+				y: pos.y - hd
+			}, pos, rot);
+			const c2 = rotatePoint({
+				x: pos.x + hw,
+				y: pos.y - hd
+			}, pos, rot);
+			const c3 = rotatePoint({
+				x: pos.x + hw,
+				y: pos.y + hd
+			}, pos, rot);
+			const c4 = rotatePoint({
+				x: pos.x - hw,
+				y: pos.y + hd
+			}, pos, rot);
+			return [
+				{
+					a: c1,
+					b: c2,
+					entityId: entity.id
+				},
+				{
+					a: c2,
+					b: c3,
+					entityId: entity.id
+				},
+				{
+					a: c3,
+					b: c4,
+					entityId: entity.id
+				},
+				{
+					a: c4,
+					b: c1,
+					entityId: entity.id
+				}
+			];
+		}
 		case "grid": return [{
 			a: entity.start,
 			b: entity.end,
@@ -54873,6 +55338,23 @@ function getEntitySegments(entity) {
 			});
 			return segs;
 		}
+		case "beam":
+		case "sjoint":
+		case "section":
+		case "truss": return [{
+			a: entity.start,
+			b: entity.end,
+			entityId: entity.id
+		}];
+		case "load": {
+			const segs = [];
+			for (let i = 0; i + 1 < entity.points.length; i++) segs.push({
+				a: entity.points[i],
+				b: entity.points[i + 1],
+				entityId: entity.id
+			});
+			return segs;
+		}
 		case "railing":
 		case "meprun": {
 			const segs = [];
@@ -54883,6 +55365,8 @@ function getEntitySegments(entity) {
 			});
 			return segs;
 		}
+		case "room":
+		case "hatch":
 		case "floor":
 		case "roof": {
 			const segs = [];
@@ -54891,6 +55375,18 @@ function getEntitySegments(entity) {
 				segs.push({
 					a: entity.polygon[i],
 					b: entity.polygon[j],
+					entityId: entity.id
+				});
+			}
+			return segs;
+		}
+		case "beamsystem": {
+			const segs = [];
+			for (let i = 0; i < entity.boundary.length; i++) {
+				const j = (i + 1) % entity.boundary.length;
+				segs.push({
+					a: entity.boundary[i],
+					b: entity.boundary[j],
 					entityId: entity.id
 				});
 			}
@@ -56458,12 +56954,49 @@ function getEntityGrips(entity, allEntities) {
 				kind: "endpoint"
 			}];
 		}
-		case "floor": return entity.polygon.map((pt, idx) => ({
-			entityId: entity.id,
-			gripIndex: `vertex-${idx}`,
-			point: pt,
-			kind: "endpoint"
-		}));
+		case "custom": {
+			const hw = (entity.width || 36) / 2;
+			const hd = (entity.depth || 36) / 2;
+			const pos = entity.position || {
+				x: 0,
+				y: 0
+			};
+			const cornerPt = rotatePoint({
+				x: pos.x + hw,
+				y: pos.y + hd
+			}, pos, entity.rotation || 0);
+			return [{
+				entityId: entity.id,
+				gripIndex: "position",
+				point: pos,
+				kind: "center"
+			}, {
+				entityId: entity.id,
+				gripIndex: "corner",
+				point: cornerPt,
+				kind: "endpoint"
+			}];
+		}
+		case "floor": {
+			const grips = entity.polygon.map((pt, idx) => ({
+				entityId: entity.id,
+				gripIndex: `vertex-${idx}`,
+				point: pt,
+				kind: "endpoint"
+			}));
+			const n = entity.polygon.length;
+			if (n >= 3) for (let idx = 0; idx < n; idx++) {
+				const a = entity.polygon[idx];
+				const b = entity.polygon[(idx + 1) % n];
+				grips.push({
+					entityId: entity.id,
+					gripIndex: `edge-${idx}`,
+					point: midpoint(a, b),
+					kind: "midpoint"
+				});
+			}
+			return grips;
+		}
 		case "roof": {
 			const grips = entity.polygon.map((pt, idx) => ({
 				entityId: entity.id,
@@ -56743,6 +57276,26 @@ function applyGripMove(entity, gripIndex, newPoint, allEntities) {
 				};
 			}
 			return entity;
+		case "custom":
+			if (gripIndex === "position") return {
+				...entity,
+				position: newPoint
+			};
+			if (gripIndex === "corner") {
+				const pos = entity.position || {
+					x: 0,
+					y: 0
+				};
+				const unrot = rotatePoint(newPoint, pos, -(entity.rotation || 0));
+				const nextW = Math.max(6, Math.round(Math.abs(unrot.x - pos.x) * 2));
+				const nextD = Math.max(6, Math.round(Math.abs(unrot.y - pos.y) * 2));
+				return {
+					...entity,
+					width: nextW,
+					depth: nextD
+				};
+			}
+			return entity;
 		case "floor":
 		case "roof":
 			if (gripIndex.startsWith("vertex-")) {
@@ -56751,6 +57304,13 @@ function applyGripMove(entity, gripIndex, newPoint, allEntities) {
 				return {
 					...entity,
 					polygon: pts
+				};
+			}
+			if (entity.type === "floor" && gripIndex.startsWith("edge-")) {
+				const idx = parseInt(gripIndex.replace("edge-", ""), 10);
+				return {
+					...entity,
+					polygon: movePolygonEdgeParallel(entity.polygon, idx, newPoint)
 				};
 			}
 			if (entity.type === "roof" && (gripIndex === "overhang" || gripIndex === "ridge")) return applyRoofHandle(entity, gripIndex, newPoint);
@@ -56919,7 +57479,8 @@ function moveEntity(entity, delta) {
 		};
 		case "tag":
 		case "block":
-		case "column": return {
+		case "column":
+		case "custom": return {
 			...entity,
 			position: add$1(entity.position, delta)
 		};
@@ -57031,7 +57592,8 @@ function rotateEntity(entity, center, angleDeg) {
 			position: rotatePoint(entity.position, center, angleDeg)
 		};
 		case "block":
-		case "column": return {
+		case "column":
+		case "custom": return {
 			...entity,
 			position: rotatePoint(entity.position, center, angleDeg),
 			rotation: ((entity.rotation || 0) - angleDeg + 360) % 360
@@ -57125,7 +57687,8 @@ function mirrorEntity(entity, a, b) {
 			position: mirrorPoint(entity.position, a, b)
 		};
 		case "block":
-		case "column": return {
+		case "column":
+		case "custom": return {
 			...entity,
 			position: mirrorPoint(entity.position, a, b),
 			rotation: (360 - (entity.rotation || 0)) % 360
@@ -57216,6 +57779,13 @@ function scaleEntityByBase(entity, base, factor) {
 			position: scalePt(entity.position),
 			width: Math.max(2, entity.width * factor),
 			depth: Math.max(2, entity.depth * factor)
+		};
+		case "custom": return {
+			...entity,
+			position: scalePt(entity.position),
+			width: Math.max(6, (entity.width || 36) * factor),
+			depth: Math.max(6, (entity.depth || 36) * factor),
+			height: Math.max(6, (entity.height || 48) * factor)
 		};
 		case "door":
 		case "window":
@@ -58104,20 +58674,28 @@ function getEntityBoundingBox(entity, allEntities) {
 				maxY: 0
 			};
 		}
-		case "skylight": return fromPts([add$1(entity.position, {
-			x: -entity.length,
-			y: -entity.length
-		}), add$1(entity.position, {
-			x: entity.length,
-			y: entity.length
-		})]);
-		case "dormer": return fromPts([add$1(entity.position, {
-			x: -entity.width,
-			y: -entity.width
-		}), add$1(entity.position, {
-			x: entity.width,
-			y: entity.width
-		})]);
+		case "skylight": {
+			const hl = entity.length / 2;
+			const hw = entity.width / 2;
+			const r = Math.max(hl, hw);
+			return fromPts([add$1(entity.position, {
+				x: -r,
+				y: -r
+			}), add$1(entity.position, {
+				x: r,
+				y: r
+			})]);
+		}
+		case "dormer": {
+			const r = entity.width / 2;
+			return fromPts([add$1(entity.position, {
+				x: -r,
+				y: -r
+			}), add$1(entity.position, {
+				x: r,
+				y: r
+			})]);
+		}
 		case "railing":
 		case "meprun": return fromPts(entity.path);
 		case "balcony":
@@ -58160,13 +58738,39 @@ function getEntityBoundingBox(entity, allEntities) {
 				maxY: 0
 			};
 			const c = lerpPoint(host.start, host.end, entity.offset);
-			const r = entity.width / 2;
-			return {
-				minX: c.x - r,
-				minY: c.y - r,
-				maxX: c.x + r,
-				maxY: c.y + r
+			const wallLen = Math.hypot(host.end.x - host.start.x, host.end.y - host.start.y) || 1;
+			const ux = (host.end.x - host.start.x) / wallLen;
+			const uy = (host.end.y - host.start.y) / wallLen;
+			const nx = -uy;
+			const ny = ux;
+			const hw = entity.width / 2;
+			const ht = Math.max((host.thickness || 6) / 2, 2);
+			const p1 = {
+				x: c.x - ux * hw,
+				y: c.y - uy * hw
 			};
+			const p2 = {
+				x: c.x + ux * hw,
+				y: c.y + uy * hw
+			};
+			return fromPts([
+				{
+					x: p1.x + nx * ht,
+					y: p1.y + ny * ht
+				},
+				{
+					x: p1.x - nx * ht,
+					y: p1.y - ny * ht
+				},
+				{
+					x: p2.x + nx * ht,
+					y: p2.y + ny * ht
+				},
+				{
+					x: p2.x - nx * ht,
+					y: p2.y - ny * ht
+				}
+			]);
 		}
 		case "room": return fromPts(entity.polygon);
 		case "dimension": return fromPts([entity.p1, entity.p2]);
@@ -58254,12 +58858,31 @@ function getEntityBoundingBox(entity, allEntities) {
 				x: 0,
 				y: 0
 			};
-			return {
+			const rot = entity.rotation || 0;
+			if (!rot) return {
 				minX: pos.x - hw,
 				minY: pos.y - hd,
 				maxX: pos.x + hw,
 				maxY: pos.y + hd
 			};
+			return fromPts([
+				rotatePoint({
+					x: pos.x - hw,
+					y: pos.y - hd
+				}, pos, rot),
+				rotatePoint({
+					x: pos.x + hw,
+					y: pos.y - hd
+				}, pos, rot),
+				rotatePoint({
+					x: pos.x + hw,
+					y: pos.y + hd
+				}, pos, rot),
+				rotatePoint({
+					x: pos.x - hw,
+					y: pos.y + hd
+				}, pos, rot)
+			]);
 		}
 	}
 }
@@ -58274,6 +58897,11 @@ function isEntityInSelectionBox(entity, allEntities, boxStart, boxEnd) {
 	if (!isCrossing) return fullyInside;
 	if (fullyInside) return true;
 	if (!(bbox.maxX >= minX && bbox.minX <= maxX && bbox.maxY >= minY && bbox.minY <= maxY)) return false;
+	if (entity.type === "circle" || entity.type === "arc") {
+		const clampedX = Math.max(minX, Math.min(entity.center.x, maxX));
+		const clampedY = Math.max(minY, Math.min(entity.center.y, maxY));
+		return Math.hypot(entity.center.x - clampedX, entity.center.y - clampedY) <= entity.radius;
+	}
 	const segs = getEntitySegments(entity);
 	if (segs.length === 0) return true;
 	const boxCorners = [
@@ -58303,6 +58931,13 @@ function isEntityInSelectionBox(entity, allEntities, boxStart, boxEnd) {
 	for (const s of segs) {
 		if (s.a.x >= minX && s.a.x <= maxX && s.a.y >= minY && s.a.y <= maxY || s.b.x >= minX && s.b.x <= maxX && s.b.y >= minY && s.b.y <= maxY) return true;
 		for (const [b1, b2] of boxEdges) if (segmentIntersection(s.a, s.b, b1, b2)) return true;
+	}
+	const areaPoly = entity.type === "room" || entity.type === "floor" || entity.type === "roof" || entity.type === "hatch" ? entity.polygon : entity.type === "beamsystem" ? entity.boundary : null;
+	if (areaPoly && areaPoly.length >= 3) {
+		if (isPointInPolygon({
+			x: (minX + maxX) / 2,
+			y: (minY + maxY) / 2
+		}, areaPoly) || boxCorners.some((c) => isPointInPolygon(c, areaPoly))) return true;
 	}
 	return false;
 }
@@ -60413,7 +61048,8 @@ function getEntityAnchorPoint(entity, allEntities = []) {
 		case "text":
 		case "tag":
 		case "block":
-		case "column": return entity.position;
+		case "column":
+		case "custom": return entity.position;
 		case "leader": return entity.landingPoint;
 		default: return {
 			x: 0,
@@ -60711,6 +61347,12 @@ var ROOF_MATERIALS = [
 		label: "Standing-Seam Metal",
 		color: "#7d8a96",
 		joint: "#4b5560"
+	},
+	{
+		id: "corrugated-metal",
+		label: "Corrugated Metal Sheets",
+		color: "#8f9aa3",
+		joint: "#525c65"
 	},
 	{
 		id: "clay-tile",
@@ -61374,7 +62016,8 @@ function roofHatch(material, poly, face3d, project, downDir, joint) {
 		});
 		return out;
 	}
-	if (m === "standing-seam") {
+	if (m === "standing-seam" || m === "corrugated-metal") {
+		const ribStep = m === "corrugated-metal" ? 5 : 16;
 		const across = {
 			x: -downDir.y,
 			y: downDir.x
@@ -61393,7 +62036,7 @@ function roofHatch(material, poly, face3d, project, downDir, joint) {
 			const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
 			return Math.abs(nz) < 1e-9 ? a.z : a.z - (nx * (p.x - a.x) + ny * (p.y - a.y)) / nz;
 		};
-		for (let k = -ext; k <= ext; k += 16) {
+		for (let k = -ext; k <= ext; k += ribStep) {
 			const o = {
 				x: c.x + across.x * k,
 				y: c.y + across.y * k
@@ -68922,6 +69565,26 @@ var Lock = createLucideIcon("lock", [["rect", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Map$1 = createLucideIcon("map", [
+	["path", {
+		d: "M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z",
+		key: "169xi5"
+	}],
+	["path", {
+		d: "M15 5.764v15",
+		key: "1pn4in"
+	}],
+	["path", {
+		d: "M9 3.236v15",
+		key: "1uimfh"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Maximize2 = createLucideIcon("maximize-2", [
 	["path", {
 		d: "M15 3h6v6",
@@ -70261,6 +70924,16 @@ var Ungroup = createLucideIcon("ungroup", [["rect", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Unlink2 = createLucideIcon("unlink-2", [["path", {
+	d: "M15 7h2a5 5 0 0 1 0 10h-2m-6 0H7A5 5 0 0 1 7 7h2",
+	key: "1re2ne"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var WandSparkles = createLucideIcon("wand-sparkles", [
 	["path", {
 		d: "m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72",
@@ -71088,12 +71761,13 @@ var TopBar = ({ projectName, onChangeProjectName, canUndo, canRedo, onUndo, onRe
 					onToggleAiDrawer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						"data-testid": "ai-floorplan-btn",
+						"data-ai-helper": "true",
 						onClick: onToggleAiDrawer,
 						"aria-expanded": aiDrawerOpen,
-						"aria-label": "Open AI Floor Plan Designer",
-						title: "AI Floor Plan Designer — generate a complete architectural floor plan from natural language",
+						"aria-label": "Open AI Helper",
+						title: "AI Helper — generate floor plans or custom 3D BIM components from natural language",
 						className: `px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${aiDrawerOpen ? "bg-amber-600 border-amber-500 text-white shadow-sm ring-2 ring-amber-500/35" : darkMode ? "bg-amber-600/90 hover:bg-amber-500 border-amber-500/70 text-white shadow-xs" : "bg-amber-600 hover:bg-amber-700 border-amber-600 text-white shadow-xs"}`,
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "AI Floor Plan" })]
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "AI Helper" })]
 					})
 				]
 			})
@@ -71971,7 +72645,7 @@ var RibbonUI = ({ activeTab, onChangeTab, collapsed, onToggleCollapsed, compact 
 			children: sublabel
 		})] })]
 	}, key);
-	const isDocsOrElevView = viewMode === "elevation" || viewMode === "roofplan" || viewMode === "schedules" || viewMode === "sheets" || viewMode === "foundationplan" || viewMode === "framingplan" || viewMode === "stsection";
+	const isDocsOrElevView = viewMode === "elevation" || viewMode === "roofplan" || viewMode === "wallsection" || viewMode === "schedules" || viewMode === "sheets" || viewMode === "foundationplan" || viewMode === "framingplan" || viewMode === "stsection";
 	const ribbonContent = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		"data-testid": "ribbon-content",
 		"data-compact": compact ? "true" : "false",
@@ -72376,6 +73050,7 @@ var RibbonUI = ({ activeTab, onChangeTab, collapsed, onToggleCollapsed, compact 
 						return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							role: "tab",
+							"data-testid": `ribbon-tab-${tab.id}`,
 							"aria-selected": activeTab === tab.id,
 							onClick: () => {
 								if (activeTab === tab.id && !collapsed) onToggleCollapsed();
@@ -72714,6 +73389,305 @@ var RibbonUI = ({ activeTab, onChangeTab, collapsed, onToggleCollapsed, compact 
 		})
 	] });
 };
+// src/components/RoofModifyBar.tsx
+var ROOF_PITCH_PRESETS = [
+	{
+		label: "2:12",
+		rise: 2,
+		deg: Math.atan(2 / 12) * 180 / Math.PI
+	},
+	{
+		label: "4:12",
+		rise: 4,
+		deg: Math.atan(4 / 12) * 180 / Math.PI
+	},
+	{
+		label: "6:12",
+		rise: 6,
+		deg: Math.atan(6 / 12) * 180 / Math.PI
+	},
+	{
+		label: "8:12",
+		rise: 8,
+		deg: Math.atan(8 / 12) * 180 / Math.PI
+	},
+	{
+		label: "12:12",
+		rise: 12,
+		deg: 45
+	}
+];
+/** Converts a legacy roof to the v2 parametric footprint model if needed. */
+function ensureRoofV2(r) {
+	if (r.roofVersion === 2) return r;
+	const poly = offsetPolygon(normalizeFootprint(r.polygon).polygon, -(r.overhang || 0));
+	const style = r.roofStyle || "gable";
+	return {
+		...r,
+		roofVersion: 2,
+		polygon: poly,
+		edgeSlopes: defaultEdgeSlopes(poly, style, r.ridgeAxis),
+		baseOffset: r.baseOffset ?? 0,
+		fasciaDepth: r.fasciaDepth ?? 8,
+		gutter: r.gutter ?? style !== "flat",
+		material: r.material || (style === "flat" ? "membrane" : "asphalt-shingle")
+	};
+}
+/** Compass orientation label for a roof footprint edge (outward normal in +X east / +Y south plan space). */
+function roofEdgeCompass(p, q, poly) {
+	const dx = q.x - p.x;
+	const dy = q.y - p.y;
+	const L = Math.hypot(dx, dy) || 1;
+	const mid = {
+		x: (p.x + q.x) / 2,
+		y: (p.y + q.y) / 2
+	};
+	const candA = {
+		x: dy / L,
+		y: -dx / L
+	};
+	const out = pointInPolygon({
+		x: mid.x + candA.x * 2,
+		y: mid.y + candA.y * 2
+	}, poly) ? {
+		x: -candA.x,
+		y: -candA.y
+	} : candA;
+	const angle = Math.atan2(out.y, out.x) * 180 / Math.PI;
+	if (angle >= -22.5 && angle < 22.5) return {
+		full: "East",
+		short: "E",
+		outward: out
+	};
+	if (angle >= 22.5 && angle < 67.5) return {
+		full: "SE",
+		short: "SE",
+		outward: out
+	};
+	if (angle >= 67.5 && angle < 112.5) return {
+		full: "South",
+		short: "S",
+		outward: out
+	};
+	if (angle >= 112.5 && angle < 157.5) return {
+		full: "SW",
+		short: "SW",
+		outward: out
+	};
+	if (angle >= -67.5 && angle < -22.5) return {
+		full: "NE",
+		short: "NE",
+		outward: out
+	};
+	if (angle >= -112.5 && angle < -67.5) return {
+		full: "North",
+		short: "N",
+		outward: out
+	};
+	if (angle >= -157.5 && angle < -112.5) return {
+		full: "NW",
+		short: "NW",
+		outward: out
+	};
+	return {
+		full: "West",
+		short: "W",
+		outward: out
+	};
+}
+/** Rotates which footprint edges define slope clockwise by one step (cycles shed direction & swaps gable ridge). */
+function rotateRoofSlopes90(roof, levelElev = 0) {
+	const v2 = ensureRoofV2(roof);
+	const geom = computeRoofGeometry(roofSpecFromEntity(v2, levelElev));
+	const curFlags = v2.edgeSlopes && v2.edgeSlopes.length === v2.polygon.length ? v2.edgeSlopes : geom.flags;
+	const n = curFlags.length;
+	const nextFlags = n > 1 ? [curFlags[n - 1], ...curFlags.slice(0, n - 1)] : curFlags.slice();
+	const nextAxis = v2.ridgeAxis === "y" ? "x" : "y";
+	return {
+		...v2,
+		edgeSlopes: nextFlags,
+		ridgeAxis: nextAxis
+	};
+}
+/** Finds walls whose midpoint lies inside the roof outline on the same or lower level. */
+function findWallsUnderRoof(roof, allEntities, levels) {
+	const levelElev = (id) => levels.find((l) => l.id === (id || "level-1"))?.elevation ?? 0;
+	const roofElev = levelElev(roof.levelId);
+	const checkPoly = offsetPolygon(computeRoofGeometry(roofSpecFromEntity(ensureRoofV2(roof), roofElev)).outline, 18);
+	return allEntities.filter((e) => {
+		if (e.type !== "wall") return false;
+		if (levelElev(e.levelId) > roofElev + 1) return false;
+		return pointInPolygon({
+			x: (e.start.x + e.end.x) / 2,
+			y: (e.start.y + e.end.y) / 2
+		}, checkPoly);
+	});
+}
+var RoofModifyBar = ({ roof, allEntities, levels, units, darkMode, onUpdateRoof, onAttachWallsToRoof }) => {
+	const v2 = ensureRoofV2(roof);
+	const levelElev = levels.find((l) => l.id === (v2.levelId || "level-1"))?.elevation ?? 0;
+	const geom = computeRoofGeometry(roofSpecFromEntity(v2, levelElev));
+	const flags = v2.edgeSlopes && v2.edgeSlopes.length === v2.polygon.length ? v2.edgeSlopes : geom.flags;
+	const wallsUnder = findWallsUnderRoof(v2, allEntities, levels);
+	const attachedCount = wallsUnder.filter((w) => w.attachedRoofId === v2.id).length;
+	const allAttached = wallsUnder.length > 0 && attachedCount === wallsUnder.length;
+	const risePer12 = Math.max(0, Math.min(16, Math.tan((v2.slope || 0) * Math.PI / 180) * 12));
+	const up = (patch, label) => onUpdateRoof({
+		...v2,
+		...patch
+	}, label);
+	const shellCls = darkMode ? "bg-stone-900 border-stone-700 text-stone-100" : "bg-white border-stone-300 text-stone-800";
+	const chipOff = darkMode ? "bg-stone-800 border-stone-700 text-stone-300 hover:bg-stone-700" : "bg-stone-100 border-stone-300 text-stone-700 hover:bg-stone-200";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		"data-testid": "revit-roof-modify-bar",
+		className: `absolute top-2.5 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-20px)] rounded-lg border shadow-lg px-2 py-1.5 flex flex-wrap items-center justify-center gap-1.5 text-[10px] ${shellCls}`,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "px-1.5 py-0.5 rounded bg-amber-600 text-white font-bold text-[10px] tracking-wide uppercase shrink-0",
+				children: "Roof"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "inline-flex items-center gap-0.5",
+				role: "radiogroup",
+				"aria-label": "Roof style",
+				children: ROOF_STYLES.map((s) => {
+					const active = v2.roofStyle === s.id;
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						role: "radio",
+						"aria-checked": active,
+						"data-testid": `roof-bar-style-${s.id}`,
+						title: `${s.label} roof`,
+						onClick: () => up({
+							roofStyle: s.id,
+							edgeSlopes: defaultEdgeSlopes(v2.polygon, s.id, v2.ridgeAxis),
+							slope: s.id === "flat" ? 0 : v2.slope || 18.43,
+							material: s.id === "flat" ? "membrane" : v2.material === "membrane" ? "asphalt-shingle" : v2.material
+						}, `Roof Type: ${s.label}`),
+						className: `px-1.5 py-1 rounded border flex items-center gap-1 font-semibold cursor-pointer ${active ? "bg-amber-600 border-amber-600 text-white" : chipOff}`,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoofStyleIcon, { style: s.id }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "hidden sm:inline",
+							children: s.label
+						})]
+					}, s.id);
+				})
+			}),
+			v2.roofStyle !== "flat" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-px h-5 bg-stone-300 dark:bg-stone-700" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-1.5",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "text-[10px] text-stone-500 dark:text-stone-400 font-semibold",
+							children: "Pitch"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "range",
+							"aria-label": "Roof pitch slider",
+							"data-testid": "roof-bar-pitch-slider",
+							min: 1,
+							max: 14,
+							step: .5,
+							value: Math.max(1, Math.min(14, Math.round(risePer12 * 2) / 2)),
+							onChange: (e) => {
+								const rise = Number(e.target.value);
+								const deg = Math.round(Math.atan(rise / 12) * 180 / Math.PI * 100) / 100;
+								up({ slope: deg }, `Roof Pitch ${rise}:12`);
+							},
+							className: "w-20 accent-amber-600 cursor-pointer"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							"data-testid": "roof-bar-pitch-readout",
+							className: "font-mono font-bold text-amber-600 dark:text-amber-400 w-10 text-right",
+							children: formatSlope(v2.slope)
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					"data-testid": "roof-bar-rotate-slope",
+					title: "Rotate roof slope / ridge direction 90°",
+					onClick: () => onUpdateRoof(rotateRoofSlopes90(v2, levelElev), "Rotate Roof Slope 90°"),
+					className: `px-2 py-1 rounded border font-semibold inline-flex items-center gap-1 cursor-pointer ${chipOff}`,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCw, { className: "w-3 h-3 text-amber-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Rotate 90°" })]
+				})
+			] }),
+			v2.roofStyle !== "flat" && v2.roofStyle !== "mansard" && v2.polygon.length <= 8 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-px h-5 bg-stone-300 dark:bg-stone-700" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex items-center gap-1",
+				"aria-label": "Defines slope edges",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "text-[10px] text-stone-500 dark:text-stone-400 font-semibold",
+					children: "Slope Edges"
+				}), v2.polygon.map((p, i) => {
+					const q = v2.polygon[(i + 1) % v2.polygon.length];
+					const compass = roofEdgeCompass(p, q, v2.polygon);
+					const sloped = !!flags[i];
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						"data-testid": `roof-bar-edge-${i}`,
+						"aria-pressed": sloped,
+						title: `${compass.full} edge (${formatLength(Math.hypot(q.x - p.x, q.y - p.y), units)}): ${sloped ? "Defines Slope (click for Gable)" : "Gable End (click to Define Slope)"}`,
+						onClick: () => {
+							const next = flags.slice();
+							next[i] = !sloped;
+							up({ edgeSlopes: next }, `${compass.full} Edge ${!sloped ? "Defines Slope" : "Gable End"}`);
+						},
+						className: `px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold cursor-pointer ${sloped ? "bg-amber-600 border-amber-600 text-white" : chipOff}`,
+						children: [sloped ? "⊿ " : "", compass.short]
+					}, i);
+				})]
+			})] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-px h-5 bg-stone-300 dark:bg-stone-700" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex items-center gap-1",
+				title: "Adjust eave overhang",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "text-[10px] text-stone-500 dark:text-stone-400 font-semibold",
+						children: "Eave"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						"aria-label": "Decrease overhang",
+						onClick: () => up({ overhang: Math.max(0, (v2.overhang || 0) - 6) }, "Roof Overhang"),
+						className: `p-0.5 rounded border cursor-pointer ${chipOff}`,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Minus, { className: "w-3 h-3" })
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "font-mono w-10 text-center",
+						children: formatLength(v2.overhang || 0, units)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						"aria-label": "Increase overhang",
+						onClick: () => up({ overhang: Math.min(96, (v2.overhang || 0) + 6) }, "Roof Overhang"),
+						className: `p-0.5 rounded border cursor-pointer ${chipOff}`,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-3 h-3" })
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+				"aria-label": "Roof material",
+				"data-testid": "roof-bar-material",
+				value: v2.material || "asphalt-shingle",
+				onChange: (e) => up({ material: e.target.value }, "Roof Material"),
+				className: `px-1.5 py-1 rounded border text-[11px] font-medium cursor-pointer ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-300 text-stone-900"}`,
+				children: ROOF_MATERIALS.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+					value: m.id,
+					children: m.label
+				}, m.id))
+			}),
+			wallsUnder.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				"data-testid": "roof-bar-attach-walls",
+				title: allAttached ? "Detach all walls from this roof" : "Attach all walls under this roof up to the roof underside (Revit Attach Top/Base)",
+				onClick: () => onAttachWallsToRoof(v2.id, !allAttached),
+				className: `px-2 py-1 rounded border font-semibold inline-flex items-center gap-1 cursor-pointer ${allAttached ? "bg-emerald-700 border-emerald-700 text-white hover:bg-emerald-800" : "bg-amber-600 border-amber-600 text-white hover:bg-amber-700"}`,
+				children: [allAttached ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Unlink2, { className: "w-3 h-3" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link2, { className: "w-3 h-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: allAttached ? `Walls Attached (${attachedCount})` : `Attach Walls (${wallsUnder.length})` })]
+			})
+		]
+	});
+};
 // src/components/RoofFacadeProperties.tsx
 var rowCls$1 = "flex items-center justify-between gap-2";
 var labelCls$1 = "text-xs text-stone-500 dark:text-stone-400";
@@ -72733,7 +73707,7 @@ function upgradeRoof(r) {
 		material: style === "flat" ? "membrane" : "asphalt-shingle"
 	};
 }
-var RoofFacadeProperties = ({ entity, allEntities, levels, units, darkMode, onUpdateEntity }) => {
+var RoofFacadeProperties = ({ entity, allEntities, levels, units, darkMode, onUpdateEntity, onAttachWallsToRoof }) => {
 	const [more, setMore] = (0, import_react.useState)(false);
 	const inputCls = `w-28 px-2 py-1 text-xs font-mono text-right rounded border ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-300 text-stone-900"}`;
 	const selectCls = `w-36 px-2 py-1 text-xs rounded border ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-300 text-stone-900"}`;
@@ -72792,8 +73766,13 @@ var RoofFacadeProperties = ({ entity, allEntities, levels, units, darkMode, onUp
 			...patch
 		}, label);
 		const v2 = upgradeRoof(r);
-		const geom = computeRoofGeometry(roofSpecFromEntity(v2, levelElev(v2.levelId)));
+		const elev = levelElev(v2.levelId);
+		const geom = computeRoofGeometry(roofSpecFromEntity(v2, elev));
 		const flags = v2.edgeSlopes && v2.edgeSlopes.length === v2.polygon.length ? v2.edgeSlopes : geom.flags;
+		const risePer12 = Math.max(0, Math.min(16, Math.tan((v2.slope || 0) * Math.PI / 180) * 12));
+		const wallsUnder = findWallsUnderRoof(v2, allEntities, levels);
+		const attachedCount = wallsUnder.filter((w) => w.attachedRoofId === v2.id).length;
+		const allAttached = wallsUnder.length > 0 && attachedCount === wallsUnder.length;
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "space-y-2.5",
 			children: [
@@ -72827,34 +73806,65 @@ var RoofFacadeProperties = ({ entity, allEntities, levels, units, darkMode, onUp
 							}, s.id))
 						}),
 						r.roofStyle !== "flat" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: rowCls$1,
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-								className: labelCls$1,
-								children: "Slope"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center gap-1",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									"aria-label": "Slope rise:run",
-									defaultValue: formatSlope(v2.slope),
-									className: `${inputCls} w-16`,
-									onBlur: (e) => {
-										const v = parseSlopeInput(e.target.value);
-										if (v && v > 0 && v < 80) up({ slope: v }, `Roof Slope ${formatSlope(v)}`);
-										else e.target.value = formatSlope(v2.slope);
+							className: "space-y-1.5",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: rowCls$1,
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+										className: labelCls$1,
+										children: "Slope"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center gap-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											"aria-label": "Slope rise:run",
+											defaultValue: formatSlope(v2.slope),
+											className: `${inputCls} w-14 px-1.5`,
+											onBlur: (e) => {
+												const v = parseSlopeInput(e.target.value);
+												if (v && v > 0 && v < 80) up({ slope: v }, `Roof Slope ${formatSlope(v)}`);
+												else e.target.value = formatSlope(v2.slope);
+											},
+											onKeyDown: (e) => e.key === "Enter" && e.target.blur()
+										}, `s1:${v2.slope}`), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											"aria-label": "Slope degrees",
+											defaultValue: `${v2.slope.toFixed(1)}°`,
+											className: `${inputCls} w-14 px-1.5`,
+											onBlur: (e) => {
+												const v = parseSlopeInput(e.target.value);
+												if (v && v > 0 && v < 80) up({ slope: v }, `Roof Slope ${v.toFixed(1)}°`);
+												else e.target.value = `${v2.slope.toFixed(1)}°`;
+											},
+											onKeyDown: (e) => e.key === "Enter" && e.target.blur()
+										}, `s2:${v2.slope}`)]
+									})]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "range",
+									"aria-label": "Slope live slider",
+									min: 1,
+									max: 14,
+									step: .5,
+									value: Math.max(1, Math.min(14, Math.round(risePer12 * 2) / 2)),
+									onChange: (e) => {
+										const rise = Number(e.target.value);
+										const deg = Math.round(Math.atan(rise / 12) * 180 / Math.PI * 100) / 100;
+										up({ slope: deg }, `Roof Slope ${rise}:12`);
 									},
-									onKeyDown: (e) => e.key === "Enter" && e.target.blur()
-								}, `s1:${v2.slope}`), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									"aria-label": "Slope degrees",
-									defaultValue: `${v2.slope.toFixed(1)}°`,
-									className: `${inputCls} w-16`,
-									onBlur: (e) => {
-										const v = parseSlopeInput(e.target.value);
-										if (v && v > 0 && v < 80) up({ slope: v }, `Roof Slope ${v.toFixed(1)}°`);
-										else e.target.value = `${v2.slope.toFixed(1)}°`;
-									},
-									onKeyDown: (e) => e.key === "Enter" && e.target.blur()
-								}, `s2:${v2.slope}`)]
-							})]
+									className: "w-full accent-amber-600 cursor-pointer"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "grid grid-cols-5 gap-1",
+									children: ROOF_PITCH_PRESETS.map((p) => {
+										const active = Math.abs(v2.slope - p.deg) < 1.2;
+										return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => up({ slope: Math.round(p.deg * 100) / 100 }, `Roof Pitch ${p.label}`),
+											className: `py-0.5 rounded border text-[10px] font-mono font-semibold cursor-pointer ${active ? "bg-amber-600 border-amber-600 text-white" : darkMode ? "bg-stone-900 border-stone-700 text-stone-300 hover:border-amber-500" : "bg-white border-stone-300 text-stone-700 hover:border-amber-500"}`,
+											children: p.label
+										}, p.label);
+									})
+								})
+							]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Len, {
 							label: "Overhang",
@@ -72894,6 +73904,53 @@ var RoofFacadeProperties = ({ entity, allEntities, levels, units, darkMode, onUp
 							label: "Parapet height",
 							value: v2.parapetHeight ?? 0,
 							onChange: (v) => up({ parapetHeight: v }, "Roof Parapet")
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "pt-1 flex flex-wrap gap-1.5",
+							children: [
+								r.roofStyle !== "flat" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => onUpdateEntity(rotateRoofSlopes90(v2, elev), "Rotate Roof Slope 90°"),
+									className: `px-2 py-1 rounded border text-[10px] font-semibold cursor-pointer ${darkMode ? "bg-stone-900 border-stone-700 text-stone-200 hover:border-amber-500" : "bg-white border-stone-300 text-stone-800 hover:border-amber-500"}`,
+									children: "↻ Rotate Slope 90°"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									title: "Offset roof footprint outward by 1'",
+									onClick: () => up({ polygon: offsetPolygon(v2.polygon, 12) }, "Expand Roof Footprint (+1')"),
+									className: `px-2 py-1 rounded border text-[10px] font-semibold cursor-pointer ${darkMode ? "bg-stone-900 border-stone-700 text-stone-200 hover:border-amber-500" : "bg-white border-stone-300 text-stone-800 hover:border-amber-500"}`,
+									children: "+1′ Footprint"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									title: "Offset roof footprint inward by 1'",
+									onClick: () => {
+										const shrunk = offsetPolygon(v2.polygon, -12);
+										if (shrunk.length >= 3 && Math.abs(polygonArea(shrunk)) > 400) up({ polygon: shrunk }, "Shrink Roof Footprint (-1')");
+									},
+									className: `px-2 py-1 rounded border text-[10px] font-semibold cursor-pointer ${darkMode ? "bg-stone-900 border-stone-700 text-stone-200 hover:border-amber-500" : "bg-white border-stone-300 text-stone-800 hover:border-amber-500"}`,
+									children: "−1′ Footprint"
+								})
+							]
+						}),
+						onAttachWallsToRoof && wallsUnder.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "pt-1 flex items-center justify-between gap-1.5 border-t border-stone-200 dark:border-stone-800",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "text-[10px] text-stone-500",
+								children: ["Walls attached: ", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", {
+									className: "font-mono",
+									children: [
+										attachedCount,
+										"/",
+										wallsUnder.length
+									]
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => onAttachWallsToRoof(v2.id, !allAttached),
+								className: `px-2 py-1 rounded text-[10px] font-semibold cursor-pointer ${allAttached ? "border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800" : "bg-amber-600 text-white hover:bg-amber-700"}`,
+								children: allAttached ? "Detach All Walls" : "Attach Top/Base"
+							})]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
@@ -72943,32 +74000,33 @@ var RoofFacadeProperties = ({ entity, allEntities, levels, units, darkMode, onUp
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "text-[10px] text-stone-500",
-							children: "Unticked edges become gable ends. Shed roofs slope from the first ticked edge."
+							children: "Ticked edges slope upward (⊿); unticked edges become gable ends. You can also click edge badges directly in 2D Plan."
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "max-h-40 overflow-y-auto space-y-1",
+							className: "max-h-44 overflow-y-auto space-y-1",
 							children: v2.polygon.map((p, i) => {
 								const q = v2.polygon[(i + 1) % v2.polygon.length];
 								const len = Math.hypot(q.x - p.x, q.y - p.y);
+								const compass = roofEdgeCompass(p, q, v2.polygon);
 								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 									className: `${rowCls$1} cursor-pointer`,
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 										className: "text-xs font-mono",
 										children: [
-											"Edge ",
-											i + 1,
-											" · ",
+											flags[i] ? "⊿ " : "— ",
+											compass.full,
+											" Edge · ",
 											formatLength(len, units)
 										]
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 										type: "checkbox",
 										className: "accent-amber-600",
-										"aria-label": `Edge ${i + 1} defines slope`,
+										"aria-label": `${compass.full} edge defines slope`,
 										checked: !!flags[i],
 										onChange: (e) => {
 											const next = flags.slice();
 											next[i] = e.target.checked;
-											up({ edgeSlopes: next }, `Edge ${i + 1} ${e.target.checked ? "defines slope" : "gable end"}`);
+											up({ edgeSlopes: next }, `${compass.full} Edge ${e.target.checked ? "defines slope" : "gable end"}`);
 										}
 									})]
 								}, i);
@@ -76351,7 +77409,7 @@ var LengthInput = ({ label, inches, units, onChange, darkMode }) => {
 		})]
 	});
 };
-var RightPanel = ({ selectedEntities, allEntities, layers, activeLayer, levels = [], activeLevelId = "level-1", viewMode = "2d", onSelectLevelPlan, onOpenRoofPlan, onOpenLevelModal, onConnectFloor1Walls, onAddUpperFloorSlab, onConnectRoofToParapet, onOpenWallSection, wallTypes = [], activeWallTypeId = "wt-ext-2x6", onChangeActiveWallType, onOpenWallTypeEditor, floorTypes = [], onUpdateFloorType, columnTypes = [], onUpdateColumnType, doorTypes = [], onUpdateDoorType, windowTypes = [], onUpdateWindowType, units, settings, onUpdateEntity, onDeleteSelected, onSetActiveLayer, onUpdateLayer, onUpdateLayersBatch, onAddLayer, onUpdateSettings, layersExpanded, onToggleLayersExpanded, onOpenBlockEditor, onExplodeSelected, onOpenUniversalEditType, onOpenCamera, viewsSlot, structureJoins, onStructuralAction, darkMode, mobileOpen = false, onMobileClose, desktopCollapsed = false, onToggleDesktopCollapse, side = "left", activeSidebarTab, onChangeSidebarTab }) => {
+var RightPanel = ({ selectedEntities, allEntities, layers, activeLayer, levels = [], activeLevelId = "level-1", viewMode = "2d", onSelectLevelPlan, onOpenRoofPlan, onOpenLevelModal, onConnectFloor1Walls, onAddUpperFloorSlab, onConnectRoofToParapet, onOpenWallSection, wallTypes = [], activeWallTypeId = "wt-ext-2x6", onChangeActiveWallType, onOpenWallTypeEditor, floorTypes = [], onUpdateFloorType, columnTypes = [], onUpdateColumnType, doorTypes = [], onUpdateDoorType, windowTypes = [], onUpdateWindowType, units, settings, onUpdateEntity, onAttachWallsToRoof, onDeleteSelected, onSetActiveLayer, onUpdateLayer, onUpdateLayersBatch, onAddLayer, onUpdateSettings, layersExpanded, onToggleLayersExpanded, onOpenBlockEditor, onExplodeSelected, onOpenUniversalEditType, onOpenCamera, viewsSlot, structureJoins, onStructuralAction, darkMode, mobileOpen = false, onMobileClose, desktopCollapsed = false, onToggleDesktopCollapse, side = "left", activeSidebarTab, onChangeSidebarTab }) => {
 	const [internalTab, setInternalTab] = (0, import_react.useState)("properties");
 	const currentTab = activeSidebarTab ?? internalTab;
 	const setCurrentTab = (tab) => {
@@ -77595,6 +78653,26 @@ var RightPanel = ({ selectedEntities, allEntities, layers, activeLayer, levels =
 												})
 											]
 										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "pt-1.5 border-t border-stone-500/20 space-y-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											"data-testid": "snap-floor-exterior-finish-btn",
+											onClick: () => {
+												const levelWalls = allEntities.filter((e) => e.type === "wall" && ((e.levelId || "level-1") === (single.levelId || "level-1") || (e.levelId || "level-1") === "level-1"));
+												const snapped = snapFloorPolygonToWallExteriorFinish(single, levelWalls, 24);
+												if (snapped.snappedEdges > 0 || snapped.snappedVertices > 0) onUpdateEntity({
+													...single,
+													polygon: snapped.polygon
+												}, "Snap Floor Slab to Wall Exterior Finish");
+											},
+											className: `w-full py-1.5 px-2.5 rounded-md border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${darkMode ? "bg-emerald-950/60 border-emerald-700/70 text-emerald-300 hover:bg-emerald-900/70" : "bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100"}`,
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Snap Edges to Wall Ext. Finish" })
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "text-[10px] text-stone-500 dark:text-stone-400 leading-snug",
+											children: "Drag any blue corner or edge handle in 2D Plan to snap directly onto a wall's exterior finish line."
+										})]
 									})
 								] }),
 								(single.type === "roof" || single.type === "skylight" || single.type === "dormer" || single.type === "sweep" || single.type === "balcony" || single.type === "railing" || single.type === "wall") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoofFacadeProperties, {
@@ -77603,7 +78681,8 @@ var RightPanel = ({ selectedEntities, allEntities, layers, activeLayer, levels =
 									levels,
 									units,
 									darkMode,
-									onUpdateEntity
+									onUpdateEntity,
+									onAttachWallsToRoof
 								}),
 								single.type === "camera" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CameraProperties, {
 									cam: single,
@@ -78158,6 +79237,40 @@ var RightPanel = ({ selectedEntities, allEntities, layers, activeLayer, levels =
 									})
 								] }),
 								single.type === "custom" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+									single.customCategory === "ai-3d-bim" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "space-y-2 pb-1",
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex items-center justify-between gap-2",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+													className: `text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${darkMode ? "bg-amber-900/40 text-amber-300 border border-amber-700/50" : "bg-amber-50 text-amber-800 border border-amber-200"}`,
+													children: [single.bimCategory || "architecture", " BIM"]
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "text-[10px] text-stone-500 dark:text-stone-400",
+													children: Array.isArray(single.parts) ? `${single.parts.length} 3D parts` : "3D Solid"
+												})]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex items-center justify-between gap-2",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+													className: "text-xs font-medium text-stone-600 dark:text-stone-300",
+													children: "Name"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													type: "text",
+													value: single.name || "",
+													onChange: (e) => onUpdateEntity({
+														...single,
+														name: e.target.value
+													}, "Rename Custom 3D BIM"),
+													className: `w-36 px-2 py-1 text-xs font-medium rounded border focus:outline-none focus:border-amber-600 ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-300 text-stone-900"}`
+												})]
+											}),
+											single.description && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "text-[11px] leading-snug text-stone-500 dark:text-stone-400",
+												children: single.description
+											})
+										]
+									}),
 									single.customCategory === "test-box" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "flex items-center justify-between gap-2",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
@@ -78184,6 +79297,16 @@ var RightPanel = ({ selectedEntities, allEntities, layers, activeLayer, levels =
 										darkMode
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LengthInput, {
+										label: "Depth",
+										inches: single.depth || 36,
+										units,
+										onChange: (val) => onUpdateEntity({
+											...single,
+											depth: Math.max(6, val)
+										}, "Change Depth"),
+										darkMode
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LengthInput, {
 										label: "Height (3D)",
 										inches: single.height || 48,
 										units,
@@ -78191,6 +79314,35 @@ var RightPanel = ({ selectedEntities, allEntities, layers, activeLayer, levels =
 											...single,
 											height: Math.max(6, val)
 										}, "Change Height"),
+										darkMode
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center justify-between gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+											className: "text-xs font-medium text-stone-600 dark:text-stone-300",
+											children: "Rotation (°)"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											type: "number",
+											step: 15,
+											value: Math.round(single.rotation || 0),
+											onChange: (e) => {
+												const deg = Number(e.target.value);
+												if (Number.isFinite(deg)) onUpdateEntity({
+													...single,
+													rotation: (deg % 360 + 360) % 360
+												}, "Rotate Custom 3D BIM");
+											},
+											className: `w-24 px-2 py-1 text-xs font-medium rounded border focus:outline-none focus:border-amber-600 ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-300 text-stone-900"}`
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LengthInput, {
+										label: "Elevation Offset",
+										inches: single.elevationOffset || 0,
+										units,
+										onChange: (val) => onUpdateEntity({
+											...single,
+											elevationOffset: val
+										}, "Change Elevation Offset"),
 										darkMode
 									})
 								] })
@@ -106166,6 +107318,139 @@ var BoxGeometry = class BoxGeometry extends BufferGeometry {
 	}
 };
 /**
+* A geometry class for representing a capsule.
+*
+* ```js
+* const geometry = new THREE.CapsuleGeometry( 1, 1, 4, 8, 1 );
+* const material = new THREE.MeshBasicMaterial( { color: 0x00ff00 } );
+* const capsule = new THREE.Mesh( geometry, material );
+* scene.add( capsule );
+* ```
+*
+* @augments BufferGeometry
+* @demo scenes/geometry-browser.html#CapsuleGeometry
+*/
+var CapsuleGeometry = class CapsuleGeometry extends BufferGeometry {
+	/**
+	* Constructs a new capsule geometry.
+	*
+	* @param {number} [radius=1] - Radius of the capsule.
+	* @param {number} [height=1] - Height of the middle section.
+	* @param {number} [capSegments=4] - Number of curve segments used to build each cap.
+	* @param {number} [radialSegments=8] - Number of segmented faces around the circumference of the capsule. Must be an integer >= 3.
+	* @param {number} [heightSegments=1] - Number of rows of faces along the height of the middle section. Must be an integer >= 1.
+	*/
+	constructor(radius = 1, height = 1, capSegments = 4, radialSegments = 8, heightSegments = 1) {
+		super();
+		this.type = "CapsuleGeometry";
+		/**
+		* Holds the constructor parameters that have been
+		* used to generate the geometry. Any modification
+		* after instantiation does not change the geometry.
+		*
+		* @type {Object}
+		*/
+		this.parameters = {
+			radius,
+			height,
+			capSegments,
+			radialSegments,
+			heightSegments
+		};
+		height = Math.max(0, height);
+		capSegments = Math.max(1, Math.floor(capSegments));
+		radialSegments = Math.max(3, Math.floor(radialSegments));
+		heightSegments = Math.max(1, Math.floor(heightSegments));
+		const indices = [];
+		const vertices = [];
+		const normals = [];
+		const uvs = [];
+		const halfHeight = height / 2;
+		const capArcLength = Math.PI / 2 * radius;
+		const cylinderPartLength = height;
+		const totalArcLength = 2 * capArcLength + cylinderPartLength;
+		const numVerticalSegments = capSegments * 2 + heightSegments;
+		const verticesPerRow = radialSegments + 1;
+		const normal = new Vector3();
+		const vertex = new Vector3();
+		for (let iy = 0; iy <= numVerticalSegments; iy++) {
+			let currentArcLength = 0;
+			let profileY = 0;
+			let profileRadius = 0;
+			let normalYComponent = 0;
+			if (iy <= capSegments) {
+				const segmentProgress = iy / capSegments;
+				const angle = segmentProgress * Math.PI / 2;
+				profileY = -halfHeight - radius * Math.cos(angle);
+				profileRadius = radius * Math.sin(angle);
+				normalYComponent = -radius * Math.cos(angle);
+				currentArcLength = segmentProgress * capArcLength;
+			} else if (iy <= capSegments + heightSegments) {
+				const segmentProgress = (iy - capSegments) / heightSegments;
+				profileY = -halfHeight + segmentProgress * height;
+				profileRadius = radius;
+				normalYComponent = 0;
+				currentArcLength = capArcLength + segmentProgress * cylinderPartLength;
+			} else {
+				const segmentProgress = (iy - capSegments - heightSegments) / capSegments;
+				const angle = segmentProgress * Math.PI / 2;
+				profileY = halfHeight + radius * Math.sin(angle);
+				profileRadius = radius * Math.cos(angle);
+				normalYComponent = radius * Math.sin(angle);
+				currentArcLength = capArcLength + cylinderPartLength + segmentProgress * capArcLength;
+			}
+			const v = Math.max(0, Math.min(1, currentArcLength / totalArcLength));
+			let uOffset = 0;
+			if (iy === 0) uOffset = .5 / radialSegments;
+			else if (iy === numVerticalSegments) uOffset = -.5 / radialSegments;
+			for (let ix = 0; ix <= radialSegments; ix++) {
+				const u = ix / radialSegments;
+				const theta = u * Math.PI * 2;
+				const sinTheta = Math.sin(theta);
+				const cosTheta = Math.cos(theta);
+				vertex.x = -profileRadius * cosTheta;
+				vertex.y = profileY;
+				vertex.z = profileRadius * sinTheta;
+				vertices.push(vertex.x, vertex.y, vertex.z);
+				normal.set(-profileRadius * cosTheta, normalYComponent, profileRadius * sinTheta);
+				normal.normalize();
+				normals.push(normal.x, normal.y, normal.z);
+				uvs.push(u + uOffset, v);
+			}
+			if (iy > 0) {
+				const prevIndexRow = (iy - 1) * verticesPerRow;
+				for (let ix = 0; ix < radialSegments; ix++) {
+					const i1 = prevIndexRow + ix;
+					const i2 = prevIndexRow + ix + 1;
+					const i3 = iy * verticesPerRow + ix;
+					const i4 = iy * verticesPerRow + ix + 1;
+					indices.push(i1, i2, i3);
+					indices.push(i2, i4, i3);
+				}
+			}
+		}
+		this.setIndex(indices);
+		this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+		this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+		this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+	}
+	copy(source) {
+		super.copy(source);
+		this.parameters = Object.assign({}, source.parameters);
+		return this;
+	}
+	/**
+	* Factory method for creating an instance of this class from the given
+	* JSON object.
+	*
+	* @param {Object} data - A JSON object representing the serialized geometry.
+	* @return {CapsuleGeometry} A new instance.
+	*/
+	static fromJSON(data) {
+		return new CapsuleGeometry(data.radius, data.height, data.capSegments, data.radialSegments, data.heightSegments);
+	}
+};
+/**
 * A geometry class for representing a cylinder.
 *
 * ```js
@@ -130240,6 +131525,98 @@ function buildLibrary3D(kind, w, d, h, color, o) {
 			for (let i = 0; i < 3; i++) B(w - 4, 3.6, 1.5, 0, 22 + i * 4.5, -hd + 3.8, M.wood);
 			break;
 		}
+		case "storage-cabinet": {
+			const bodyMat = mat(color, {
+				metalness: .35,
+				roughness: .45
+			});
+			const doorMat = mat("#334155", {
+				metalness: .35,
+				roughness: .42
+			});
+			const trimMat = M.steel;
+			B(w, h - 3, d - 1.5, 0, 3 + (h - 3) / 2, -.75, bodyMat);
+			B(w - 2, 3, d - 3, 0, 1.5, -1, M.iron);
+			const doorW = (w - 3) / 2;
+			B(doorW, h - 6, 1.2, -doorW / 2 - .5, 3 + (h - 4) / 2, hd - .6, doorMat);
+			B(doorW, h - 6, 1.2, doorW / 2 + .5, 3 + (h - 4) / 2, hd - .6, doorMat);
+			B(1.1, 10, 1.4, -2.2, h * .52, hd + .6, trimMat);
+			B(1.1, 10, 1.4, 2.2, h * .52, hd + .6, trimMat);
+			B(w + 1, 1.5, d + .5, 0, h - .75, 0, M.iron);
+			break;
+		}
+		case "workbench": {
+			const topMat = mat("#c89d6c", { roughness: .55 });
+			const cabMat = mat("#334155", {
+				metalness: .4,
+				roughness: .4
+			});
+			const drawerMat = mat("#b91c1c", {
+				metalness: .35,
+				roughness: .38
+			});
+			const topH = 2.2;
+			B(w, topH, d, 0, h - topH / 2, 0, topMat);
+			B(w, 6, 1.2, 0, h + 3, -hd + .6, M.iron);
+			const bankW = w * .36;
+			const bankH = h - topH - 2;
+			for (const sx of [-1, 1]) {
+				const bx = sx * (hw - bankW / 2 - 2);
+				B(bankW, bankH, d - 3, bx, 2 + bankH / 2, -.5, cabMat);
+				for (let r = 0; r < 4; r++) {
+					const dy = 5 + r * ((bankH - 4) / 4);
+					B(bankW - 2.5, (bankH - 8) / 4, 1, bx, dy, hd - 1.5, drawerMat);
+					B(bankW * .45, .8, 1.2, bx, dy, hd - .5, M.steel);
+				}
+			}
+			for (const [sx, sz] of [
+				[-1, -1],
+				[1, -1],
+				[1, 1],
+				[-1, 1]
+			]) B(2, h - topH, 2, sx * (hw - 1.5), (h - topH) / 2, sz * (hd - 1.5), M.iron);
+			break;
+		}
+		case "office-desk": {
+			const deskMat = mat(color, { roughness: .6 });
+			const chairMat = mat("#1e293b", { roughness: .65 });
+			B(w, 1.8, d, 0, h - .9, 0, deskMat);
+			const pedW = 15;
+			B(pedW, h - 2, d - 3, -hw + pedW / 2 + 1, (h - 2) / 2, 0, deskMat);
+			B(pedW, h - 2, d - 3, hw - pedW / 2 - 1, (h - 2) / 2, 0, deskMat);
+			B(w - 30 - 2, h - 6, 1.2, 0, (h - 4) / 2 + 2, -hd + 2, deskMat);
+			B(20, 12, 1.2, 0, h + 10, -hd + 7, M.iron);
+			B(2.5, 4, 2.5, 0, h + 2, -hd + 7, M.steel);
+			B(10, .6, 6, 0, h + .3, -hd + 7, M.steel);
+			const cz = hd + 13;
+			C(1.4, 1.4, 16, 0, 8, cz, M.steel, 10);
+			B(18, 2.5, 17, 0, 17, cz, chairMat);
+			B(17, 19, 2.2, 0, 27, cz + 7.5, chairMat);
+			break;
+		}
+		case "shelving-rack": {
+			const shelfMat = mat("#94a3b8", {
+				metalness: .45,
+				roughness: .4
+			});
+			const toteMat = mat("#3b82f6", { roughness: .55 });
+			for (const [sx, sz] of [
+				[-1, -1],
+				[1, -1],
+				[1, 1],
+				[-1, 1]
+			]) B(1.6, h, 1.6, sx * (hw - .8), h / 2, sz * (hd - .8), M.iron);
+			const tiers = 5;
+			for (let i = 0; i < tiers; i++) {
+				const y = 6 + i * (h - 10) / 4;
+				B(w - 1, 1.2, d - 1, 0, y, 0, shelfMat);
+				if (i > 0 && i < 4) {
+					B(w * .34, 9, d * .72, -hw * .42, y + 5.1, 0, toteMat);
+					B(w * .34, 9, d * .72, hw * .42, y + 5.1, 0, M.darkWood);
+				}
+			}
+			break;
+		}
 		default: B(w, h, d, 0, h / 2, 0, M.base);
 	}
 	return {
@@ -130577,17 +131954,20 @@ function finishTexture(finish) {
 		switch (finish) {
 			case "brick": {
 				const bw = 8 * px, bh = 8 / 3 * px;
+				g.fillStyle = "#c8bfb2";
+				g.fillRect(0, 0, S, S);
 				for (let row = 0; row * bh < S; row++) {
 					const off = row % 2 ? bw / 2 : 0;
 					for (let x = -bw; x < S + bw; x += bw) {
-						g.fillStyle = shadeHex(def.color, .86 + r() * .24);
-						g.fillRect(x + off + .6, row * bh + .6, bw - 1.2, bh - 1.2);
+						const tone = .76 + r() * .34;
+						g.fillStyle = shadeHex(def.color, tone);
+						g.fillRect(x + off + 1.1, row * bh + 1.1, bw - 2.2, bh - 2.2);
+						g.fillStyle = "rgba(255,255,255,0.08)";
+						g.fillRect(x + off + 1.1, row * bh + 1.1, bw - 2.2, 1.1);
+						g.fillStyle = "rgba(0,0,0,0.12)";
+						g.fillRect(x + off + 1.1, (row + 1) * bh - 2, bw - 2.2, 1);
 					}
 				}
-				g.globalAlpha = .55;
-				g.fillStyle = def.joint;
-				for (let row = 0; row * bh < S; row++) g.fillRect(0, row * bh, S, .9);
-				g.globalAlpha = 1;
 				break;
 			}
 			case "lap-siding": {
@@ -130761,6 +132141,30 @@ function roofTexture(m) {
 					g.fillRect(x + 1.2 * px, 0, .8 * px, S);
 				}
 				break;
+			case "corrugated-metal": {
+				const ribW = 6 * px;
+				for (let x = 0; x < S; x += ribW) {
+					const gr = g.createLinearGradient(x, 0, x + ribW, 0);
+					gr.addColorStop(0, shadeHex(def.color, .52));
+					gr.addColorStop(.24, shadeHex(def.color, 1.32));
+					gr.addColorStop(.48, shadeHex(def.color, 1.08));
+					gr.addColorStop(.76, shadeHex(def.color, .48));
+					gr.addColorStop(1, shadeHex(def.color, .64));
+					g.fillStyle = gr;
+					g.fillRect(x, 0, ribW + .5, S);
+				}
+				for (const frac of [.25, .75]) {
+					const yy = Math.round(S * frac);
+					g.fillStyle = "rgba(15,23,42,0.34)";
+					g.fillRect(0, yy, S, 2.2);
+					g.fillStyle = "rgba(255,255,255,0.22)";
+					g.fillRect(0, yy + 2.2, S, 1.2);
+					g.fillStyle = "rgba(15,23,42,0.45)";
+					for (let x = ribW * .4; x < S; x += ribW * 2) g.fillRect(x, yy - 3, 2, 2);
+				}
+				noise(g, S, .04, 11);
+				break;
+			}
 			case "clay-tile": {
 				const w = 8 * px, h = 12 * px;
 				for (let x = 0; x < S; x += w) {
@@ -130946,17 +132350,22 @@ function buildRoof3D(rf, o) {
 	const sel = o.selectedIds.has(rf.id);
 	const def = roofMaterialDef(rf.material);
 	const tex = roofTexture(rf.material);
+	const isMetalRoof = def.id === "standing-seam" || def.id === "corrugated-metal";
 	const roofMat = std(16777215, {
 		map: tex,
 		color: tex ? 16777215 : def.color,
-		roughness: def.id === "standing-seam" ? .45 : .85,
-		metalness: def.id === "standing-seam" ? .35 : .02
+		roughness: def.id === "corrugated-metal" ? .36 : isMetalRoof ? .42 : .85,
+		metalness: def.id === "corrugated-metal" ? .52 : isMetalRoof ? .38 : .02
 	}, sel);
-	const trimMat = std("#f4f1ea", {
-		roughness: .6,
+	const trimMat = std(isMetalRoof ? "#334155" : "#f4f1ea", {
+		roughness: isMetalRoof ? .42 : .6,
+		metalness: isMetalRoof ? .45 : .02,
 		side: 2
 	}, sel);
-	const soffitMat = std("#ece6da", { roughness: .8 }, sel);
+	const soffitMat = std(isMetalRoof ? "#475569" : "#ece6da", {
+		roughness: isMetalRoof ? .55 : .8,
+		metalness: isMetalRoof ? .25 : .02
+	}, sel);
 	const group = new Group();
 	const meshes = [];
 	const add = (m) => {
@@ -131100,9 +132509,9 @@ function buildRoof3D(rf, o) {
 	}
 	add(mesh$1(mergeOrNull(fasciaGeos), trimMat, rf.id, {}, o.shadows));
 	add(mesh$1(mergeOrNull(soffitGeos), soffitMat, rf.id, {}, false));
-	add(mesh$1(mergeOrNull(gutterGeos), std("#e7e5e4", {
-		metalness: .4,
-		roughness: .4,
+	add(mesh$1(mergeOrNull(gutterGeos), std(isMetalRoof ? "#1e293b" : "#d6d3d1", {
+		metalness: .5,
+		roughness: .38,
 		side: 2
 	}, sel), rf.id, {}, false));
 	if (geom.style === "flat" && (rf.parapetHeight ?? 0) > 0) {
@@ -131729,7 +133138,7 @@ function add3DOpening(group, meshes, op, t, sg, o) {
 		const metalGeos = [];
 		const leafGlass = [];
 		const woodLook = lay.style === "plank" || lay.style === "arched" || lay.style === "carriage";
-		const leafColor = sel ? "#fbbf24" : lay.style === "sectional" || lay.style === "roll-up" ? "#f1f0ee" : lay.style === "glass" ? fcol : woodLook ? "#6f4a2c" : "#7c4a21";
+		const leafColor = sel ? "#fbbf24" : lay.style === "sectional" ? "#cbd5e1" : lay.style === "roll-up" ? "#94a3b8" : lay.style === "glass" ? fcol : woodLook ? "#6f4a2c" : "#7c4a21";
 		frameGeos.push(box(fw, h, fd, op.x0 + fw / 2, h / 2, zc), box(fw, h, fd, op.x1 - fw / 2, h / 2, zc));
 		if (lay.arched) {
 			const r = w / 2;
@@ -131847,15 +133256,47 @@ function add3DOpening(group, meshes, op, t, sg, o) {
 				case "sectional":
 				case "roll-up":
 				case "carriage":
-					if (lay.style === "roll-up") for (let y = 1.5; y < lhh; y += 3) solid.push(Bx(lw, 2.8, th * .6, lw / 2, y, 0));
-					else if (lay.style === "sectional") for (let i = 0; i < 4; i++) {
-						const y0 = lhh * i / 4 + .3;
-						const y1 = lhh * (i + 1) / 4 - .3;
-						solid.push(Bx(lw, y1 - y0, th, lw / 2, (y0 + y1) / 2, 0));
-						const n = Math.max(2, Math.round(lw / 48));
-						for (let j = 0; j < n; j++) for (const zz of [th / 2 + .2, -th / 2 - .2]) solid.push(Bx(lw / n - 6, y1 - y0 - 6, .4, lw * (j + .5) / n, (y0 + y1) / 2, zz));
-					}
-					else {
+					if (lay.style === "roll-up") {
+						for (let y = 1.5; y < lhh; y += 3.5) {
+							solid.push(Bx(lw, 2.7, th * .65, lw / 2, y, 0));
+							metal.push(Bx(lw, .55, th * .72, lw / 2, y + 1.65, 0));
+						}
+						metal.push(Bx(lw, 2.5, th + .6, lw / 2, 1.25, 0), Bx(2.2, lhh, th + 1, 1.1, lhh / 2, 0), Bx(2.2, lhh, th + 1, lw - 1.1, lhh / 2, 0));
+					} else if (lay.style === "sectional") {
+						const sections = 4;
+						const nCols = Math.max(2, Math.round(lw / 36));
+						metal.push(Bx(lw, 2, th + .5, lw / 2, 1, 0), Bx(1.8, lhh, th + .8, .9, lhh / 2, 0), Bx(1.8, lhh, th + .8, lw - .9, lhh / 2, 0));
+						for (let i = 0; i < sections; i++) {
+							const y0 = lhh * i / sections + .45;
+							const y1 = lhh * (i + 1) / sections - .45;
+							const sh = y1 - y0;
+							const yc = (y0 + y1) / 2;
+							if (i > 0) metal.push(Bx(lw - 2, .85, th + .35, lw / 2, lhh * i / sections, 0));
+							if (i === 3 && lw >= 72) {
+								const rail = Math.min(4.5, sh * .22);
+								solid.push(Bx(lw, rail, th, lw / 2, y0 + rail / 2, 0), Bx(lw, rail, th, lw / 2, y1 - rail / 2, 0), Bx(rail, sh, th, rail / 2, yc, 0), Bx(rail, sh, th, lw - rail / 2, yc, 0));
+								const paneAreaW = lw - rail * 2;
+								const mullW = 2.6;
+								const paneW = (paneAreaW - mullW * (nCols - 1)) / nCols;
+								for (let j = 0; j < nCols; j++) {
+									const px0 = rail + j * (paneW + mullW);
+									glassP.push(Bx(paneW - .8, sh - rail * 2, .35, px0 + paneW / 2, yc, 0));
+									metal.push(Bx(paneW, .9, th + .45, px0 + paneW / 2, y0 + rail, 0), Bx(paneW, .9, th + .45, px0 + paneW / 2, y1 - rail, 0));
+									if (j < nCols - 1) solid.push(Bx(mullW, sh - rail * 2, th, px0 + paneW + mullW / 2, yc, 0));
+								}
+							} else {
+								solid.push(Bx(lw, sh, th, lw / 2, yc, 0));
+								for (let j = 0; j < nCols; j++) {
+									const cw = lw / nCols;
+									const cxP = cw * (j + .5);
+									const pw = Math.max(8, cw - 7);
+									const ph = Math.max(6, sh - 6);
+									for (const zz of [th / 2 + .25, -th / 2 - .25]) solid.push(Bx(pw, ph, .55, cxP, yc, zz));
+									metal.push(Bx(pw + .8, .65, .35, cxP, yc - ph / 2 - .25, th / 2 + .35), Bx(pw + .8, .65, .35, cxP, yc + ph / 2 + .25, th / 2 + .35), Bx(pw + .8, .65, .35, cxP, yc - ph / 2 - .25, -th / 2 - .35), Bx(pw + .8, .65, .35, cxP, yc + ph / 2 + .25, -th / 2 - .35));
+								}
+							}
+						}
+					} else {
 						const gy = lhh * .75;
 						solid.push(Bx(lw, gy, th, lw / 2, gy / 2, 0));
 						for (const half of [0, 1]) {
@@ -132769,6 +134210,11 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 	const siteContextOnRef = (0, import_react.useRef)(siteContextOn);
 	siteContextOnRef.current = siteContextOn;
 	const [dockCollapsed, setDockCollapsed] = (0, import_react.useState)(false);
+	const [boxSelectMode3D, setBoxSelectMode3D] = (0, import_react.useState)(false);
+	const boxSelectMode3DRef = (0, import_react.useRef)(false);
+	boxSelectMode3DRef.current = boxSelectMode3D;
+	const marquee3dRef = (0, import_react.useRef)(null);
+	const marquee3dBadgeRef = (0, import_react.useRef)(null);
 	const navRef = (0, import_react.useRef)({
 		ground,
 		sectionBox,
@@ -132788,6 +134234,8 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 	const badgeRef = (0, import_react.useRef)(null);
 	const hoverTipRef = (0, import_react.useRef)(null);
 	const markersRef = (0, import_react.useRef)(null);
+	const onLogRef = (0, import_react.useRef)(onLog);
+	onLogRef.current = onLog;
 	const unitsRef = (0, import_react.useRef)(model.settings.units);
 	unitsRef.current = model.settings.units;
 	const issues = import_react.useMemo(() => preview ? [] : belowGradeChecks(model), [
@@ -133469,8 +134917,13 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 				scene.overrideMaterial = preset === "clay" ? clayOverrideMat : null;
 				scene.environmentIntensity = cfg.envIntensity;
 				renderer.toneMappingExposure = cfg.exposure;
-				dirLight.position.set(cfg.keyPos[0], cfg.keyPos[1], cfg.keyPos[2]);
-				dirLight.target.position.set(0, 0, 0);
+				const ext = extentsNoCameras(modelRef.current);
+				const cxL = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? (ext.minX + ext.maxX) / 2 : 0;
+				const czL = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? (ext.minY + ext.maxY) / 2 : 0;
+				const spanL = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? Math.max(360, ext.maxX - ext.minX, ext.maxY - ext.minY) : 400;
+				const distScale = Math.max(1, spanL / 420);
+				dirLight.position.set(cxL + cfg.keyPos[0] * distScale, cfg.keyPos[1] * distScale, czL + cfg.keyPos[2] * distScale);
+				dirLight.target.position.set(cxL, 0, czL);
 				dirLight.target.updateMatrixWorld();
 				dirLight.color.setHex(cfg.keyColor);
 				dirLight.intensity = cfg.keyIntensity;
@@ -133479,19 +134932,21 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 				hemiLight.intensity = cfg.hemiIntensity;
 				rimLight.color.setHex(cfg.rimColor);
 				rimLight.intensity = cfg.rimIntensity;
+				const shadowHalf = Math.max(d, spanL * .95 + 160);
 				const sc = dirLight.shadow.camera;
-				sc.left = -500;
-				sc.right = d;
-				sc.top = d;
-				sc.bottom = -500;
+				sc.left = -shadowHalf;
+				sc.right = shadowHalf;
+				sc.top = shadowHalf;
+				sc.bottom = -shadowHalf;
 				sc.near = 10;
-				sc.far = 1800;
+				sc.far = Math.max(2200, spanL * 3.5 + 1200);
 				sc.updateProjectionMatrix();
 				ensureShadows(!isSoftwareGl);
 			}
 			requestRender();
 		};
 		const entityCache = /* @__PURE__ */ new Map();
+		let lastProjectName = modelRef.current.projectName;
 		const edgeLineMat = new LineBasicMaterial({ color: darkModeRef.current ? 7893356 : 5722958 });
 		const gridLineMat = new LineBasicMaterial({ color: 561586 });
 		function rebuildScene() {
@@ -134255,10 +135710,129 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 				const w = ce.width || 36;
 				const d = ce.depth || 36;
 				const h = ce.height || 48;
+				const baseW = ce.baseWidth || w;
+				const baseD = ce.baseDepth || d;
+				const baseH = ce.baseHeight || h;
+				const rotDeg = ce.rotation || 0;
 				const elevOff = ce.elevationOffset || 0;
 				const colorHex = ce.boxColor || "#6366f1";
-				const sig = `${ce.id}|${levelElev}|${elevOff}|${w}|${d}|${h}|${colorHex}|${isSel}|${ce.testParam}`;
+				const parts = Array.isArray(ce.parts) && ce.parts.length > 0 ? ce.parts : null;
+				const partsSig = parts ? `${parts.length}:${parts.map((p) => `${p.shape[0]}${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)},${p.color}`).join(";")}` : "box";
+				const sig = `${ce.id}|${levelElev}|${elevOff}|${ce.position.x}|${ce.position.y}|${rotDeg}|${w}|${d}|${h}|${baseW}|${baseD}|${baseH}|${colorHex}|${isSel}|${ce.testParam ?? ""}|${partsSig}`;
 				upsertCached(ce.id, sig, () => {
+					if (parts) {
+						const group = new Group();
+						group.position.set(ce.position.x, levelElev + elevOff, ce.position.y);
+						group.rotation.y = -rotDeg * Math.PI / 180;
+						group.scale.set(baseW > .1 ? w / baseW : 1, baseH > .1 ? h / baseH : 1, baseD > .1 ? d / baseD : 1);
+						const localMeshes = [];
+						for (const part of parts) {
+							const pw = Math.max(.5, part.width || 12);
+							const ph = Math.max(.5, part.height || 12);
+							const pd = Math.max(.5, part.depth || 12);
+							let geo;
+							let scaleX = 1;
+							let scaleY = 1;
+							let scaleZ = 1;
+							switch (part.shape) {
+								case "cylinder": {
+									const radius = Math.max(.25, Math.min(pw, pd) / 2);
+									geo = new CylinderGeometry(radius, radius, ph, 24);
+									scaleX = pw / (radius * 2);
+									scaleZ = pd / (radius * 2);
+									break;
+								}
+								case "cone": {
+									const radius = Math.max(.25, Math.min(pw, pd) / 2);
+									geo = new ConeGeometry(radius, ph, 24);
+									scaleX = pw / (radius * 2);
+									scaleZ = pd / (radius * 2);
+									break;
+								}
+								case "sphere":
+									geo = new SphereGeometry(.5, 22, 16);
+									scaleX = pw;
+									scaleY = ph;
+									scaleZ = pd;
+									break;
+								case "torus": {
+									const majorR = Math.max(.5, Math.min(pw, pd) / 2);
+									geo = new TorusGeometry(majorR, Math.max(.25, Math.min(ph / 2, majorR * .45)), 14, 28);
+									geo.rotateX(Math.PI / 2);
+									break;
+								}
+								case "capsule": {
+									const radius = Math.max(.25, Math.min(pw, pd) / 2);
+									geo = new CapsuleGeometry(radius, Math.max(.5, ph - radius * 2), 8, 16);
+									scaleX = pw / (radius * 2);
+									scaleZ = pd / (radius * 2);
+									break;
+								}
+								case "extruded-polygon":
+									if (Array.isArray(part.polygon) && part.polygon.length >= 3) {
+										const shape = new Shape();
+										shape.moveTo(part.polygon[0].x, -part.polygon[0].z);
+										for (let i = 1; i < part.polygon.length; i++) shape.lineTo(part.polygon[i].x, -part.polygon[i].z);
+										shape.closePath();
+										const extrude = new ExtrudeGeometry(shape, {
+											depth: ph,
+											bevelEnabled: true,
+											bevelThickness: Math.min(.4, ph * .08),
+											bevelSize: Math.min(.4, Math.min(pw, pd) * .04),
+											bevelSegments: 2
+										});
+										extrude.rotateX(-Math.PI / 2);
+										extrude.translate(0, -ph / 2, 0);
+										geo = extrude;
+									} else geo = new BoxGeometry(pw, ph, pd);
+									break;
+								default: geo = new BoxGeometry(pw, ph, pd);
+							}
+							const isGlass = part.material === "glass" || part.opacity !== void 0 && part.opacity < .92;
+							const baseColor = new Color(part.color || colorHex);
+							let mat;
+							if (isGlass) mat = new MeshPhysicalMaterial({
+								color: isSel ? 16096779 : baseColor,
+								roughness: part.roughness ?? .08,
+								metalness: part.metalness ?? .1,
+								transparent: true,
+								opacity: part.opacity ?? .36,
+								transmission: .25,
+								depthWrite: false,
+								emissive: isSel ? new Color(9584654) : new Color(0),
+								emissiveIntensity: isSel ? .35 : 0
+							});
+							else mat = new MeshStandardMaterial({
+								color: baseColor,
+								roughness: part.roughness ?? .55,
+								metalness: part.metalness ?? .1,
+								emissive: isSel ? new Color(14251782) : new Color(0),
+								emissiveIntensity: isSel ? .28 : 0
+							});
+							const mesh = new Mesh(geo, mat);
+							mesh.position.set(part.x, part.y, part.z);
+							if (scaleX !== 1 || scaleY !== 1 || scaleZ !== 1) mesh.scale.set(scaleX, scaleY, scaleZ);
+							if (part.rotX) mesh.rotation.x = part.rotX * Math.PI / 180;
+							if (part.rotY) mesh.rotation.y = part.rotY * Math.PI / 180;
+							if (part.rotZ) mesh.rotation.z = part.rotZ * Math.PI / 180;
+							mesh.castShadow = !isSoftwareGl && !isGlass;
+							mesh.receiveShadow = true;
+							mesh.userData = {
+								entityId: ce.id,
+								partName: part.name
+							};
+							if (isSel && part.shape === "box") {
+								const edges = new EdgesGeometry(geo);
+								mesh.add(new LineSegments(edges, new LineBasicMaterial({ color: 16096779 })));
+							}
+							group.add(mesh);
+							localMeshes.push(mesh);
+						}
+						return {
+							obj: group,
+							meshes: localMeshes
+						};
+					}
 					const boxGeo = new BoxGeometry(w, h, d);
 					const mesh = new Mesh(boxGeo, new MeshStandardMaterial({
 						color: isSel ? 16096779 : new Color(colorHex),
@@ -134266,6 +135840,7 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 						metalness: .1
 					}));
 					mesh.position.set(ce.position.x, levelElev + elevOff + h / 2, ce.position.y);
+					mesh.rotation.y = -rotDeg * Math.PI / 180;
 					mesh.castShadow = !isSoftwareGl;
 					mesh.receiveShadow = true;
 					mesh.userData = { entityId: ce.id };
@@ -134284,13 +135859,17 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 			interactables.length = 0;
 			for (const entry of entityCache.values()) for (const m of entry.meshes) interactables.push(m);
 			const ext = extentsNoCameras(currentModel);
-			const cxExt = (ext.minX + ext.maxX) / 2;
-			const czExt = (ext.minY + ext.maxY) / 2;
-			const spanXExt = Math.max(180, ext.maxX - ext.minX);
-			const spanZExt = Math.max(160, ext.maxY - ext.minY);
+			const cxExt = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? (ext.minX + ext.maxX) / 2 : 168;
+			const czExt = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? (ext.minY + ext.maxY) / 2 : 108;
+			const spanXExt = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? Math.max(180, ext.maxX - ext.minX) : 320;
+			const spanZExt = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? Math.max(160, ext.maxY - ext.minY) : 240;
 			contactShadowMesh.position.set(cxExt, -.35, czExt);
 			contactShadowMesh.scale.set(spanXExt * 1.48, 1, spanZExt * 1.48);
 			contactShadowMesh.visible = !navRef.current.ground.hidden && !hasFoundations;
+			gridHelper.position.set(cxExt, -.2, czExt);
+			const gridScale = Math.max(1, Math.ceil(Math.max(spanXExt, spanZExt) / 720));
+			gridHelper.scale.set(gridScale, 1, gridScale);
+			groundMesh.position.set(cxExt, -.5, czExt);
 			const wantSiteContext = siteContextOnRef.current && !hasFoundations && !previewRef.current;
 			const siteSig = wantSiteContext ? `${Math.round(ext.minX / 12)},${Math.round(ext.maxX / 12)},${Math.round(ext.minY / 12)},${Math.round(ext.maxY / 12)}` : "off";
 			if (siteSig !== lastSiteContextSig) {
@@ -134306,6 +135885,10 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 				lastSiteContextSig = siteSig;
 			}
 			if (siteContextGroup) siteContextGroup.visible = !navRef.current.ground.hidden;
+			if (currentModel.projectName !== lastProjectName) {
+				lastProjectName = currentModel.projectName;
+				if (!camViewRef.current && !previewRef.current) setPresetRef.current("fit", false);
+			}
 			if (camViewRef.current?.sun?.enabled) applyLightingRef.current();
 			objToKey.clear();
 			for (const [key, entry] of entityCache.entries()) objToKey.set(entry.obj, key);
@@ -134838,6 +136421,118 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 			renderer.domElement.style.cursor = f ? "grab" : "";
 			requestRender();
 		};
+		const _selMeshBox = new Box3();
+		const _selCorner = new Vector3();
+		const visibleChain3D = (o) => {
+			for (let p = o; p; p = p.parent) if (!p.visible) return false;
+			return true;
+		};
+		const find3DEntitiesInScreenBox = (startClientX, startClientY, endClientX, endClientY) => {
+			const rect = renderer.domElement.getBoundingClientRect();
+			if (rect.width <= 0 || rect.height <= 0) return {
+				ids: [],
+				isCrossing: false
+			};
+			const x1 = startClientX - rect.left;
+			const y1 = startClientY - rect.top;
+			const x2 = endClientX - rect.left;
+			const y2 = endClientY - rect.top;
+			const isCrossing = x2 < x1;
+			const selMinX = Math.min(x1, x2);
+			const selMaxX = Math.max(x1, x2);
+			const selMinY = Math.min(y1, y2);
+			const selMaxY = Math.max(y1, y2);
+			const curModel = modelRef.current;
+			const lockedLayers = new Set(curModel.layers.filter((l) => l.locked || !l.visible).map((l) => l.id));
+			const entityById = new Map(curModel.entities.map((ent) => [ent.id, ent]));
+			const entityBoxes = /* @__PURE__ */ new Map();
+			for (const obj of interactables) {
+				if (!visibleChain3D(obj)) continue;
+				const eid = obj.userData?.entityId;
+				if (!eid) continue;
+				const ent = entityById.get(eid);
+				if (!ent || lockedLayers.has(ent.layer)) continue;
+				_selMeshBox.setFromObject(obj);
+				if (_selMeshBox.isEmpty()) continue;
+				const existing = entityBoxes.get(eid);
+				if (existing) existing.union(_selMeshBox);
+				else entityBoxes.set(eid, _selMeshBox.clone());
+			}
+			const cam = viewCam();
+			cam.updateMatrixWorld();
+			const matched = [];
+			for (const [eid, box] of entityBoxes.entries()) {
+				if (sbox) {
+					if (box.max.x < sbox.min.x - .5 || box.min.x > sbox.max.x + .5 || box.max.y < sbox.min.y - .5 || box.min.y > sbox.max.y + .5 || box.max.z < sbox.min.z - .5 || box.min.z > sbox.max.z + .5) continue;
+				}
+				let projMinX = Infinity;
+				let projMaxX = -Infinity;
+				let projMinY = Infinity;
+				let projMaxY = -Infinity;
+				let anyInFront = false;
+				const xs = [box.min.x, box.max.x];
+				const ys = [box.min.y, box.max.y];
+				const zs = [box.min.z, box.max.z];
+				for (let ix = 0; ix < 2; ix++) for (let iy = 0; iy < 2; iy++) for (let iz = 0; iz < 2; iz++) {
+					_selCorner.set(xs[ix], ys[iy], zs[iz]).project(cam);
+					if (_selCorner.z <= 1) anyInFront = true;
+					const px = (_selCorner.x * .5 + .5) * rect.width;
+					const py = (-_selCorner.y * .5 + .5) * rect.height;
+					if (px < projMinX) projMinX = px;
+					if (px > projMaxX) projMaxX = px;
+					if (py < projMinY) projMinY = py;
+					if (py > projMaxY) projMaxY = py;
+				}
+				if (!anyInFront) continue;
+				if (isCrossing) {
+					if (projMaxX >= selMinX && projMinX <= selMaxX && projMaxY >= selMinY && projMinY <= selMaxY) matched.push(eid);
+				} else if (projMinX >= selMinX && projMaxX <= selMaxX && projMinY >= selMinY && projMaxY <= selMaxY) matched.push(eid);
+			}
+			return {
+				ids: matched,
+				isCrossing
+			};
+		};
+		const hideMarquee3D = () => {
+			if (marquee3dRef.current) marquee3dRef.current.style.display = "none";
+			if (marquee3dBadgeRef.current) marquee3dBadgeRef.current.style.display = "none";
+		};
+		const updateMarquee3DVisual = (startX, startY, curX, curY) => {
+			const boxEl = marquee3dRef.current;
+			const badgeEl = marquee3dBadgeRef.current;
+			if (!boxEl || !badgeEl) return;
+			const hostRect = container.getBoundingClientRect();
+			const x1 = startX - hostRect.left;
+			const y1 = startY - hostRect.top;
+			const x2 = curX - hostRect.left;
+			const y2 = curY - hostRect.top;
+			const w = Math.abs(x2 - x1);
+			const h = Math.abs(y2 - y1);
+			if (w <= 4 && h <= 4) {
+				hideMarquee3D();
+				return;
+			}
+			const isCrossing = x2 < x1;
+			const left = Math.min(x1, x2);
+			const top = Math.min(y1, y2);
+			boxEl.style.display = "";
+			boxEl.style.left = `${Math.round(left)}px`;
+			boxEl.style.top = `${Math.round(top)}px`;
+			boxEl.style.width = `${Math.round(w)}px`;
+			boxEl.style.height = `${Math.round(h)}px`;
+			boxEl.style.backgroundColor = isCrossing ? "rgba(22, 163, 74, 0.16)" : "rgba(37, 99, 235, 0.16)";
+			boxEl.style.border = isCrossing ? "1.5px dashed #16a34a" : "1.5px solid #2563eb";
+			const { ids } = find3DEntitiesInScreenBox(startX, startY, curX, curY);
+			badgeEl.style.display = "";
+			badgeEl.textContent = `${isCrossing ? "Crossing" : "Window"} · ${ids.length} ${ids.length === 1 ? "object" : "objects"}`;
+			badgeEl.style.backgroundColor = isCrossing ? "#047857" : "#1d4ed8";
+			badgeEl.style.borderColor = isCrossing ? "#34d399" : "#60a5fa";
+			badgeEl.style.color = "#ffffff";
+			const bx = Math.max(10, Math.min(left + w + 8, hostRect.width - 170));
+			const by = Math.max(10, Math.min(top + h + 8, hostRect.height - 36));
+			badgeEl.style.left = `${Math.round(bx)}px`;
+			badgeEl.style.top = `${Math.round(by)}px`;
+		};
 		let drag = null;
 		const onCapturePointerDown = (e) => {
 			if (previewRef.current) return;
@@ -134854,6 +136549,24 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 					controls.enabled = false;
 					setHot(f);
 					renderer.domElement.style.cursor = "grabbing";
+					return;
+				}
+				if (e.target === renderer.domElement && !camViewRef.current && !paintRef.current.on && !spacePan && (boxSelectMode3DRef.current || e.shiftKey)) {
+					e.stopImmediatePropagation();
+					e.preventDefault();
+					drag = {
+						kind: "marquee",
+						startX: e.clientX,
+						startY: e.clientY,
+						curX: e.clientX,
+						curY: e.clientY,
+						additive: e.shiftKey && boxSelectMode3DRef.current,
+						moved: false
+					};
+					suppressClick = true;
+					controls.enabled = false;
+					renderer.domElement.style.cursor = "crosshair";
+					hideMarquee3D();
 					return;
 				}
 			}
@@ -134886,13 +136599,45 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 				camera.position.set(next.eye.x, next.eye.y, next.eye.z);
 				controls.target.set(next.target.x, next.target.y, next.target.z);
 				requestRender();
+			} else if (drag.kind === "marquee") {
+				drag.curX = e.clientX;
+				drag.curY = e.clientY;
+				if (Math.hypot(drag.curX - drag.startX, drag.curY - drag.startY) > 5) drag.moved = true;
+				if (drag.moved) updateMarquee3DVisual(drag.startX, drag.startY, drag.curX, drag.curY);
 			}
 		};
-		const onWindowPointerUp = () => {
+		const onWindowPointerUp = (e) => {
 			if (!drag) return;
+			const finished = drag;
 			drag = null;
 			controls.enabled = !previewRef.current;
-			renderer.domElement.style.cursor = hotHandle ? "grab" : "";
+			renderer.domElement.style.cursor = hotHandle ? "grab" : boxSelectMode3DRef.current ? "crosshair" : "";
+			if (finished.kind === "marquee") {
+				hideMarquee3D();
+				if (finished.moved) {
+					const { ids, isCrossing } = find3DEntitiesInScreenBox(finished.startX, finished.startY, e.clientX, e.clientY);
+					const finalIds = finished.additive ? Array.from(/* @__PURE__ */ new Set([...selectedIdsRef.current, ...ids])) : ids;
+					onSelectIdsRef.current(finalIds);
+					onLogRef.current?.(`3D Box Select (${isCrossing ? "Crossing" : "Window"}): ${ids.length} object${ids.length === 1 ? "" : "s"} selected.`, "info");
+				} else {
+					const rect = renderer.domElement.getBoundingClientRect();
+					mouse.x = (e.clientX - rect.left) / rect.width * 2 - 1;
+					mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+					raycaster.setFromCamera(mouse, viewCam());
+					const hits = raycaster.intersectObjects(interactables, false).filter((h) => visibleChain3D(h.object) && (!sbox || insideSectionBox(h.point, sbox, .5)));
+					if (hits.length > 0) {
+						const hitId = hits[0].object.userData?.entityId;
+						if (hitId) {
+							if (e.shiftKey) {
+								const cur = selectedIdsRef.current;
+								onSelectIdsRef.current(cur.includes(hitId) ? cur.filter((id) => id !== hitId) : [...cur, hitId]);
+							} else onSelectIdsRef.current([hitId]);
+						}
+					} else if (!e.shiftKey) onSelectIdsRef.current([]);
+				}
+				window.setTimeout(() => suppressClick = false, 0);
+				return;
+			}
 			controls.update();
 			requestRender();
 			window.setTimeout(() => suppressClick = false, 0);
@@ -134976,6 +136721,20 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 		};
 		const onNavKeyDown = (e) => {
 			if (previewRef.current || isTyping(e.target)) return;
+			if (e.key === "Escape") {
+				if (drag?.kind === "marquee") {
+					drag = null;
+					hideMarquee3D();
+					controls.enabled = !previewRef.current;
+					renderer.domElement.style.cursor = boxSelectMode3DRef.current ? "crosshair" : "";
+					return;
+				}
+				if (boxSelectMode3DRef.current) {
+					setBoxSelectMode3D(false);
+					renderer.domElement.style.cursor = "";
+					return;
+				}
+			}
 			if (e.code === "Space" && overCanvas && !camViewRef.current) {
 				e.preventDefault();
 				if (!spacePan) {
@@ -135449,7 +137208,7 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				ref: mountRef,
 				"data-testid": "cad-3d-canvas",
-				className: "w-full h-full"
+				className: `w-full h-full ${boxSelectMode3D ? "cursor-crosshair" : ""}`
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				ref: badgeRef,
@@ -135466,6 +137225,18 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 					top: 0
 				},
 				className: `absolute z-20 px-2 py-0.5 rounded border text-[11px] font-mono shadow-md pointer-events-none whitespace-pre ${panel}`
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				ref: marquee3dRef,
+				"data-testid": "box-select-rect-3d",
+				style: { display: "none" },
+				className: "absolute z-20 pointer-events-none"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				ref: marquee3dBadgeRef,
+				"data-testid": "box-select-badge-3d",
+				style: { display: "none" },
+				className: "absolute z-20 px-2 py-0.5 rounded text-[11px] font-mono font-semibold shadow-md border pointer-events-none whitespace-nowrap"
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				ref: markersRef,
@@ -135581,6 +137352,21 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 						title: `Set 3D camera to ${btn.label} view`,
 						children: btn.label
 					}, btn.id)),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-px h-5 bg-stone-300 dark:bg-stone-700 mx-0.5" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						"data-testid": "viewport-3d-box-select-btn",
+						"aria-pressed": boxSelectMode3D,
+						"aria-label": "3D Box Select mode",
+						onClick: () => {
+							const next = !boxSelectMode3D;
+							setBoxSelectMode3D(next);
+							onLog?.(next ? "3D Box Select active: click-drag over the structure to select all (Left→Right = Window, Right→Left = Crossing)." : "3D Orbit mode active (hold Shift + drag anytime for 3D Box Select).", "info");
+						},
+						title: "Click-drag over the 3D structure to select all (Left→Right = Window, Right→Left = Crossing). Tip: Shift+Drag also works anytime in Orbit mode.",
+						className: `px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${boxSelectMode3D ? "bg-blue-600 text-white" : darkMode ? "bg-stone-800 text-stone-200 hover:bg-stone-700" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}`,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SquareDashed, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Box Select" })]
+					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-px h-5 bg-stone-300 dark:bg-stone-700 mx-0.5" }),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "relative",
@@ -136073,8 +137859,18 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 	});
 	const [boxSelectStart, setBoxSelectStart] = (0, import_react.useState)(null);
 	const [boxSelectEnd, setBoxSelectEnd] = (0, import_react.useState)(null);
+	const [isBoxAutoPanning, setIsBoxAutoPanning] = (0, import_react.useState)(false);
+	const boxDragStartScreenRef = (0, import_react.useRef)(null);
+	const boxDragClientRef = (0, import_react.useRef)(null);
+	const boxDragMovedRef = (0, import_react.useRef)(false);
+	const boxDragPointerIdRef = (0, import_react.useRef)(null);
+	const boxDragStartedOnEmptyRef = (0, import_react.useRef)(false);
+	const suppressNextEntityClickRef = (0, import_react.useRef)(false);
+	const viewTransformRef = (0, import_react.useRef)(viewTransform);
+	viewTransformRef.current = viewTransform;
 	const [draggingGrip, setDraggingGrip] = (0, import_react.useState)(null);
 	const [previewEntities, setPreviewEntities] = (0, import_react.useState)(null);
+	const [activeWallFinishSnap, setActiveWallFinishSnap] = (0, import_react.useState)(null);
 	const [shiftPressed, setShiftPressed] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
 		const onKeyChange = (e) => {
@@ -136218,6 +138014,12 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 		};
 	}, []);
 	const wallsForFace = (0, import_react.useMemo)(() => entities.filter((e) => e.type === "wall"), [entities]);
+	const floorSnapWalls = (0, import_react.useMemo)(() => {
+		const byId = /* @__PURE__ */ new Map();
+		for (const w of wallsForFace) byId.set(w.id, w);
+		for (const u of underlayEnts) if (u.type === "wall" && !byId.has(u.id)) byId.set(u.id, u);
+		return Array.from(byId.values());
+	}, [wallsForFace, underlayEnts]);
 	const isDimWallTool = [
 		"dimension",
 		"dli",
@@ -136298,6 +138100,29 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 	const computeSnappedPoint = (0, import_react.useCallback)((rawWorld) => {
 		const refPoint = drawingPoints.length > 0 ? drawingPoints[drawingPoints.length - 1] : null;
 		const tolWorld = 12 / viewTransform.zoom;
+		const draggingFloor = draggingGrip ? model.entities.find((e) => e.id === draggingGrip.entityId && e.type === "floor") || null : null;
+		if ((draggingFloor || activeTool === "floor") && floorSnapWalls.length > 0 && !modifierRef.current.alt) {
+			const finishTol = Math.max(tolWorld * 1.45, 6);
+			if (draggingFloor && draggingGrip?.gripIndex.startsWith("edge-")) {
+				const edgeRes = snapFloorEdgeToWallExteriorFinish(draggingFloor, parseInt(draggingGrip.gripIndex.replace("edge-", ""), 10), rawWorld, floorSnapWalls, finishTol);
+				if (edgeRes.snap) return {
+					snapped: edgeRes.snappedPoint,
+					osnap: null,
+					polar: null,
+					inference: null,
+					wallFinishSnap: edgeRes.snap
+				};
+			} else {
+				const finishHit = snapPointToWallExteriorFinish(rawWorld, floorSnapWalls, finishTol);
+				if (finishHit) return {
+					snapped: finishHit.point,
+					osnap: null,
+					polar: null,
+					inference: null,
+					wallFinishSnap: finishHit
+				};
+			}
+		}
 		if (activeTool === "column" && gridIntersections.length > 0) {
 			let bestGridHit = null;
 			for (const gi of gridIntersections) {
@@ -136314,7 +138139,8 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 					type: "Intersection"
 				},
 				polar: null,
-				inference: null
+				inference: null,
+				wallFinishSnap: null
 			};
 		}
 		let osnap = null;
@@ -136323,7 +138149,8 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 			snapped: osnap.point,
 			osnap,
 			polar: null,
-			inference: null
+			inference: null,
+			wallFinishSnap: null
 		};
 		let inference = null;
 		const trackTool = activeTool !== "select" || !!draggingGrip;
@@ -136368,7 +138195,8 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 			snapped: inference.point,
 			osnap: null,
 			polar: null,
-			inference
+			inference,
+			wallFinishSnap: null
 		};
 		let polarSnap = null;
 		if (model.settings.polarTracking && refPoint) {
@@ -136387,13 +138215,16 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 			snapped: pt,
 			osnap: null,
 			polar: polarSnap,
-			inference: null
+			inference: null,
+			wallFinishSnap: null
 		};
 	}, [
 		activeTool,
+		floorSnapWalls,
 		gridIntersections,
 		drawingPoints,
 		entities,
+		model.entities,
 		model.layers,
 		model.settings.orthoEnabled,
 		model.settings.osnapEnabled,
@@ -136523,6 +138354,11 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 			setIsPanning(false);
 			setBoxSelectStart(null);
 			setBoxSelectEnd(null);
+			setIsBoxAutoPanning(false);
+			boxDragMovedRef.current = false;
+			boxDragStartScreenRef.current = null;
+			boxDragClientRef.current = null;
+			boxDragPointerIdRef.current = null;
 			setDraggingGrip(null);
 			setPreviewEntities(null);
 			fencePointerDownRef.current = false;
@@ -137445,7 +139281,17 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 			return;
 		}
 		if (activeTool === "select") {
-			if (!e.shiftKey) onSelectIds([]);
+			boxDragStartScreenRef.current = {
+				x: e.clientX,
+				y: e.clientY
+			};
+			boxDragClientRef.current = {
+				x: e.clientX,
+				y: e.clientY
+			};
+			boxDragMovedRef.current = false;
+			boxDragPointerIdRef.current = e.pointerId;
+			boxDragStartedOnEmptyRef.current = e.target === svgRef.current;
 			setBoxSelectStart(raw);
 			setBoxSelectEnd(raw);
 		}
@@ -137538,11 +139384,12 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 		if (e.shiftKey) {
 			if (!guideLockRef.current && lastInferenceRef.current?.guides.length) guideLockRef.current = lastInferenceRef.current.guides[0];
 		} else guideLockRef.current = null;
-		const { snapped, osnap, polar, inference } = computeSnappedPoint(raw);
+		const { snapped, osnap, polar, inference, wallFinishSnap } = computeSnappedPoint(raw);
 		setCursorWorld(snapped);
 		setActiveOsnap(osnap);
 		setActivePolarSnap(polar);
 		setActiveInference(inference);
+		setActiveWallFinishSnap(wallFinishSnap ?? null);
 		lastInferenceRef.current = inference;
 		onCursorMove(snapped, osnap);
 		const rect = svgRef.current?.getBoundingClientRect();
@@ -137562,8 +139409,129 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 			setPreviewEntities(updated);
 			return;
 		}
-		if (boxSelectStart) setBoxSelectEnd(raw);
+		if (boxSelectStart) {
+			boxDragClientRef.current = {
+				x: e.clientX,
+				y: e.clientY
+			};
+			if (!boxDragMovedRef.current && boxDragStartScreenRef.current) {
+				if (Math.hypot(e.clientX - boxDragStartScreenRef.current.x, e.clientY - boxDragStartScreenRef.current.y) > 4) {
+					boxDragMovedRef.current = true;
+					suppressNextEntityClickRef.current = true;
+					try {
+						svgRef.current?.setPointerCapture(e.pointerId);
+					} catch {}
+				}
+			}
+			setBoxSelectEnd(raw);
+		}
 	};
+	(0, import_react.useEffect)(() => {
+		if (!boxSelectStart) {
+			setIsBoxAutoPanning(false);
+			return;
+		}
+		let rafId = 0;
+		let activePan = false;
+		const EDGE_MARGIN = 52;
+		const MAX_PAN_SPEED = 16;
+		const tick = () => {
+			const svg = svgRef.current;
+			const client = boxDragClientRef.current;
+			if (svg && client && boxDragMovedRef.current) {
+				const rect = svg.getBoundingClientRect();
+				const mx = client.x - rect.left;
+				const my = client.y - rect.top;
+				let panDx = 0;
+				let panDy = 0;
+				if (mx < EDGE_MARGIN) panDx = Math.min(MAX_PAN_SPEED, Math.max(2.5, (EDGE_MARGIN - mx) / EDGE_MARGIN * 12));
+				else if (mx > rect.width - EDGE_MARGIN) panDx = -Math.min(MAX_PAN_SPEED, Math.max(2.5, (mx - (rect.width - EDGE_MARGIN)) / EDGE_MARGIN * 12));
+				if (my < EDGE_MARGIN) panDy = Math.min(MAX_PAN_SPEED, Math.max(2.5, (EDGE_MARGIN - my) / EDGE_MARGIN * 12));
+				else if (my > rect.height - EDGE_MARGIN) panDy = -Math.min(MAX_PAN_SPEED, Math.max(2.5, (my - (rect.height - EDGE_MARGIN)) / EDGE_MARGIN * 12));
+				if (panDx !== 0 || panDy !== 0) {
+					if (!activePan) {
+						activePan = true;
+						setIsBoxAutoPanning(true);
+					}
+					const prev = viewTransformRef.current;
+					const next = {
+						...prev,
+						panX: prev.panX + panDx,
+						panY: prev.panY + panDy
+					};
+					viewTransformRef.current = next;
+					onChangeViewTransform(next);
+					setBoxSelectEnd({
+						x: (client.x - rect.left - next.panX) / next.zoom,
+						y: (client.y - rect.top - next.panY) / next.zoom
+					});
+				} else if (activePan) {
+					activePan = false;
+					setIsBoxAutoPanning(false);
+				}
+			}
+			rafId = requestAnimationFrame(tick);
+		};
+		const onWindowKeyDown = (ev) => {
+			if (ev.key === "Escape") {
+				boxDragMovedRef.current = false;
+				boxDragStartScreenRef.current = null;
+				boxDragClientRef.current = null;
+				boxDragPointerIdRef.current = null;
+				boxDragStartedOnEmptyRef.current = false;
+				setBoxSelectStart(null);
+				setBoxSelectEnd(null);
+				setIsBoxAutoPanning(false);
+			}
+		};
+		const onWindowPointerUpFallback = (ev) => {
+			if (!boxDragStartScreenRef.current) return;
+			const svg = svgRef.current;
+			if (!svg) return;
+			const rect = svg.getBoundingClientRect();
+			const vt = viewTransformRef.current;
+			const finalEnd = {
+				x: (ev.clientX - rect.left - vt.panX) / vt.zoom,
+				y: (ev.clientY - rect.top - vt.panY) / vt.zoom
+			};
+			if (boxDragMovedRef.current || dist$1(boxSelectStart, finalEnd) > 4 / vt.zoom) {
+				suppressNextEntityClickRef.current = true;
+				window.setTimeout(() => {
+					suppressNextEntityClickRef.current = false;
+				}, 0);
+				const lockedLayers = new Set(model.layers.filter((l) => l.locked || !l.visible).map((l) => l.id));
+				const matched = entities.filter((ent) => !lockedLayers.has(ent.layer) && isEntityInSelectionBox(ent, entities, boxSelectStart, finalEnd)).map((ent) => ent.id);
+				if (ev.shiftKey) onSelectIds(Array.from(/* @__PURE__ */ new Set([...selectedIds, ...matched])));
+				else onSelectIds(matched);
+				onLog(`Box Select (${finalEnd.x < boxSelectStart.x ? "Crossing" : "Window"}): ${matched.length} object${matched.length === 1 ? "" : "s"} selected.`, "info");
+			}
+			boxDragMovedRef.current = false;
+			boxDragStartScreenRef.current = null;
+			boxDragClientRef.current = null;
+			boxDragPointerIdRef.current = null;
+			boxDragStartedOnEmptyRef.current = false;
+			setBoxSelectStart(null);
+			setBoxSelectEnd(null);
+			setIsBoxAutoPanning(false);
+		};
+		window.addEventListener("keydown", onWindowKeyDown);
+		window.addEventListener("pointerup", onWindowPointerUpFallback);
+		rafId = requestAnimationFrame(tick);
+		return () => {
+			window.removeEventListener("keydown", onWindowKeyDown);
+			window.removeEventListener("pointerup", onWindowPointerUpFallback);
+			cancelAnimationFrame(rafId);
+			setIsBoxAutoPanning(false);
+		};
+	}, [
+		boxSelectStart,
+		entities,
+		model.layers,
+		onChangeViewTransform,
+		onLog,
+		onSelectIds,
+		selectedIds
+	]);
 	const handlePointerUp = (e) => {
 		if (isPanning) {
 			setIsPanning(false);
@@ -137595,20 +139563,41 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 			onUpdateModel(previewEntities, "Edit Grip");
 			setDraggingGrip(null);
 			setPreviewEntities(null);
+			setActiveWallFinishSnap(null);
 			return;
 		}
 		if (boxSelectStart && boxSelectEnd) {
-			if (dist$1(boxSelectStart, boxSelectEnd) > 4 / viewTransform.zoom) {
+			if (boxDragPointerIdRef.current !== null) try {
+				if (svgRef.current?.hasPointerCapture(boxDragPointerIdRef.current)) svgRef.current.releasePointerCapture(boxDragPointerIdRef.current);
+			} catch {}
+			const finalEnd = screenToWorld(e.clientX, e.clientY);
+			if (boxDragMovedRef.current || dist$1(boxSelectStart, finalEnd) > 4 / viewTransform.zoom) {
+				suppressNextEntityClickRef.current = true;
+				window.setTimeout(() => {
+					suppressNextEntityClickRef.current = false;
+				}, 0);
 				const lockedLayers = new Set(model.layers.filter((l) => l.locked || !l.visible).map((l) => l.id));
-				const matched = entities.filter((ent) => !lockedLayers.has(ent.layer) && isEntityInSelectionBox(ent, entities, boxSelectStart, boxSelectEnd)).map((ent) => ent.id);
+				const matched = entities.filter((ent) => !lockedLayers.has(ent.layer) && isEntityInSelectionBox(ent, entities, boxSelectStart, finalEnd)).map((ent) => ent.id);
 				if (e.shiftKey) onSelectIds(Array.from(/* @__PURE__ */ new Set([...selectedIds, ...matched])));
 				else onSelectIds(matched);
-			}
+				onLog(`Box Select (${finalEnd.x < boxSelectStart.x ? "Crossing" : "Window"}): ${matched.length} object${matched.length === 1 ? "" : "s"} selected.`, "info");
+			} else if (boxDragStartedOnEmptyRef.current && !e.shiftKey) onSelectIds([]);
+			boxDragMovedRef.current = false;
+			boxDragStartScreenRef.current = null;
+			boxDragClientRef.current = null;
+			boxDragPointerIdRef.current = null;
+			boxDragStartedOnEmptyRef.current = false;
 			setBoxSelectStart(null);
 			setBoxSelectEnd(null);
+			setIsBoxAutoPanning(false);
 		}
 	};
 	const handleEntityClick = (e, entity) => {
+		if (suppressNextEntityClickRef.current) {
+			suppressNextEntityClickRef.current = false;
+			e.stopPropagation();
+			return;
+		}
 		const layerObj = model.layers.find((l) => l.id === entity.layer);
 		if (layerObj?.locked) {
 			onLog(`Layer "${layerObj.name}" is locked.`, "info");
@@ -138167,6 +140156,30 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 		name: "Level 1",
 		elevation: 0
 	};
+	const activeBoxSelection = (0, import_react.useMemo)(() => {
+		if (!boxSelectStart || !boxSelectEnd) return null;
+		if (dist$1(boxSelectStart, boxSelectEnd) <= 4 / viewTransform.zoom) return null;
+		const lockedLayers = new Set(model.layers.filter((l) => l.locked || !l.visible).map((l) => l.id));
+		let count = 0;
+		for (const ent of entities) if (!lockedLayers.has(ent.layer) && isEntityInSelectionBox(ent, entities, boxSelectStart, boxSelectEnd)) count++;
+		const isCrossing = boxSelectEnd.x < boxSelectStart.x;
+		const screenX = Math.max(boxSelectStart.x, boxSelectEnd.x) * viewTransform.zoom + viewTransform.panX;
+		const screenY = Math.max(boxSelectStart.y, boxSelectEnd.y) * viewTransform.zoom + viewTransform.panY;
+		return {
+			count,
+			isCrossing,
+			screenX,
+			screenY
+		};
+	}, [
+		boxSelectStart,
+		boxSelectEnd,
+		entities,
+		model.layers,
+		viewTransform.zoom,
+		viewTransform.panX,
+		viewTransform.panY
+	]);
 	const singleSelectedEntity = (0, import_react.useMemo)(() => {
 		if (activeTool !== "select" || selectedIds.length !== 1 || draggingGrip !== null || boxSelectStart !== null) return null;
 		return entities.find((e) => e.id === selectedIds[0]) ?? null;
@@ -138597,7 +140610,10 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 		roofFacadeEntities.map((ent) => {
 			const isSelected = selectedIdsSet.has(ent.id);
 			const prims = buildRoofFacadePlanPrims(model, ent, viewTransform.zoom / SCREEN_PX_PER_MM, { color: isSelected ? "#d97706" : ent.type === "roof" ? "#92400e" : void 0 });
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("g", {
+			const v2Roof = isSelected && ent.type === "roof" && ent.roofStyle !== "flat" && ent.roofStyle !== "mansard" && ent.polygon.length >= 3 && ent.polygon.length <= 12 ? ensureRoofV2(ent) : null;
+			const roofGeom = v2Roof ? getRoofGeometry(v2Roof, 0) : null;
+			const edgeFlags = v2Roof && roofGeom ? v2Roof.edgeSlopes && v2Roof.edgeSlopes.length === v2Roof.polygon.length ? v2Roof.edgeSlopes : roofGeom.flags : null;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("g", {
 				onClick: (e) => handleEntityClickStable(e, ent),
 				onContextMenu: (e) => handleEntityContextMenuStable(e, ent),
 				className: "cursor-pointer",
@@ -138606,7 +140622,56 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 					zoom: viewTransform.zoom,
 					onPrimClick: () => void 0
 				})
-			}, ent.id);
+			}), v2Roof && edgeFlags && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("g", { children: v2Roof.polygon.map((p, idx) => {
+				const q = v2Roof.polygon[(idx + 1) % v2Roof.polygon.length];
+				const mid = midpoint(p, q);
+				const compass = roofEdgeCompass(p, q, v2Roof.polygon);
+				const sloped = !!edgeFlags[idx];
+				const offsetDist = Math.max(14, (v2Roof.overhang || 0) + 18 / viewTransform.zoom);
+				const bx = mid.x + compass.outward.x * offsetDist;
+				const by = mid.y + compass.outward.y * offsetDist;
+				const inv = 1 / viewTransform.zoom;
+				const label = sloped ? `⊿ ${formatSlope(v2Roof.slope)}` : "Gable";
+				const pillW = Math.max(46, label.length * 6.5 + 12);
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+					transform: `translate(${bx}, ${by}) scale(${inv})`,
+					"data-testid": `canvas2d-roof-edge-${idx}`,
+					className: "cursor-pointer",
+					onClick: (ev) => {
+						ev.stopPropagation();
+						const nextFlags = edgeFlags.slice();
+						nextFlags[idx] = !sloped;
+						const updatedRoof = {
+							...v2Roof,
+							edgeSlopes: nextFlags
+						};
+						onUpdateModel(model.entities.map((e) => e.id === updatedRoof.id ? updatedRoof : e), `${compass.full} Edge ${!sloped ? "Defines Slope" : "Gable End"}`);
+					},
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("title", { children: `${compass.full} edge — Click to toggle Defines Slope (Revit hip/gable/shed)` }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+							x: -pillW / 2,
+							y: -10,
+							width: pillW,
+							height: 20,
+							rx: 5,
+							fill: sloped ? "#d97706" : darkMode ? "#1c1917" : "#ffffff",
+							stroke: sloped ? "#92400e" : "#78716c",
+							strokeWidth: 1.2
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+							x: 0,
+							y: 3.5,
+							textAnchor: "middle",
+							fontSize: 10,
+							fontWeight: "700",
+							fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+							fill: sloped ? "#ffffff" : darkMode ? "#e7e5e4" : "#44403c",
+							children: label
+						})
+					]
+				}, `roof-slope-badge-${idx}`);
+			}) })] }, ent.id);
 		}),
 		mepRuns.map((run) => {
 			if (run.path.length < 2) return null;
@@ -139241,6 +141306,91 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 					})
 				}, ent.id);
 			}
+			if (ent.type === "custom") {
+				if (getElementCategory(ent.customCategory)?.renderPlan2D) return null;
+				const w = ent.width || 36;
+				const d = ent.depth || 36;
+				const baseW = ent.baseWidth || w;
+				const baseD = ent.baseDepth || d;
+				const sx = baseW > .1 ? w / baseW : 1;
+				const sz = baseD > .1 ? d / baseD : 1;
+				const rot = ent.rotation || 0;
+				const accentCol = ent.boxColor || layer.color || "#6366f1";
+				const strokeCol = isSelected ? "#d97706" : accentCol;
+				const fillCol = isSelected ? "rgba(217, 119, 6, 0.18)" : `${accentCol}22`;
+				const sw = (isSelected ? 2.2 : 1.4) / viewTransform.zoom;
+				const labelText = ent.name || ent.customCategory || "Custom 3D BIM";
+				const labelSize = Math.max(5, Math.min(11, Math.min(w, d) * .16, 12 / viewTransform.zoom));
+				const parts = Array.isArray(ent.parts) ? ent.parts : [];
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+					transform: `translate(${ent.position.x}, ${ent.position.y}) rotate(${-rot})`,
+					onClick: (e) => handleEntityClickStable(e, ent),
+					onContextMenu: (e) => handleEntityContextMenuStable(e, ent),
+					className: "cursor-pointer",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+							x: -w / 2,
+							y: -d / 2,
+							width: w,
+							height: d,
+							fill: fillCol,
+							stroke: strokeCol,
+							strokeWidth: sw,
+							strokeDasharray: parts.length > 0 ? `${5 / viewTransform.zoom} ${3 / viewTransform.zoom}` : void 0
+						}),
+						parts.map((part, idx) => {
+							const px = part.x * sx;
+							const pz = part.z * sz;
+							const pw = Math.max(1, part.width * sx);
+							const pd = Math.max(1, part.depth * sz);
+							const pStroke = isSelected ? "#d97706" : part.color || strokeCol;
+							const pFill = part.material === "glass" ? "rgba(147, 197, 253, 0.25)" : `${part.color || accentCol}33`;
+							if (part.shape === "cylinder" || part.shape === "cone" || part.shape === "sphere" || part.shape === "torus" || part.shape === "capsule") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ellipse", {
+								cx: px,
+								cy: pz,
+								rx: pw / 2,
+								ry: pd / 2,
+								fill: pFill,
+								stroke: pStroke,
+								strokeWidth: sw * .75
+							}, idx);
+							if (part.shape === "extruded-polygon" && Array.isArray(part.polygon) && part.polygon.length >= 3) {
+								const pts = part.polygon.map((pt) => `${(part.x + pt.x) * sx},${(part.z + pt.z) * sz}`).join(" ");
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polygon", {
+									points: pts,
+									fill: pFill,
+									stroke: pStroke,
+									strokeWidth: sw * .75
+								}, idx);
+							}
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+								x: px - pw / 2,
+								y: pz - pd / 2,
+								width: pw,
+								height: pd,
+								transform: part.rotY ? `rotate(${-part.rotY}, ${px}, ${pz})` : void 0,
+								fill: pFill,
+								stroke: pStroke,
+								strokeWidth: sw * .75
+							}, idx);
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+							x: 0,
+							y: 0,
+							textAnchor: "middle",
+							dominantBaseline: "central",
+							fontSize: labelSize,
+							fontWeight: 600,
+							fill: isSelected ? "#d97706" : darkMode ? "#e7e5e4" : "#292524",
+							style: {
+								pointerEvents: "none",
+								userSelect: "none"
+							},
+							children: labelText.length > 26 ? `${labelText.slice(0, 24)}…` : labelText
+						})
+					]
+				}, ent.id);
+			}
 			return null;
 		})
 	] }), [
@@ -139472,6 +141622,7 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 				},
 				onPointerMove: handlePointerMove,
 				onPointerUp: handlePointerUp,
+				onPointerCancel: handlePointerUp,
 				onContextMenu: handleSvgContextMenu,
 				className: `w-full h-full block touch-none ${isPanning || spacePressed ? "cursor-grab active:cursor-grabbing" : activeTool === "select" ? "cursor-default" : "cursor-crosshair"}`,
 				children: [
@@ -140562,19 +142713,92 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 									})
 								]
 							}),
-							boxSelectStart && boxSelectEnd && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+							activeWallFinishSnap && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+								pointerEvents: "none",
+								"data-testid": "wall-exterior-finish-snap",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
+										x1: activeWallFinishSnap.segment.start.x,
+										y1: activeWallFinishSnap.segment.start.y,
+										x2: activeWallFinishSnap.segment.end.x,
+										y2: activeWallFinishSnap.segment.end.y,
+										stroke: "#10b981",
+										strokeWidth: 3 / viewTransform.zoom,
+										strokeLinecap: "round",
+										opacity: .95
+									}),
+									activeWallFinishSnap.secondarySegment && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
+										x1: activeWallFinishSnap.secondarySegment.start.x,
+										y1: activeWallFinishSnap.secondarySegment.start.y,
+										x2: activeWallFinishSnap.secondarySegment.end.x,
+										y2: activeWallFinishSnap.secondarySegment.end.y,
+										stroke: "#10b981",
+										strokeWidth: 2.5 / viewTransform.zoom,
+										strokeLinecap: "round",
+										opacity: .85
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+										transform: `translate(${activeWallFinishSnap.point.x}, ${activeWallFinishSnap.point.y}) scale(${1 / viewTransform.zoom})`,
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polygon", {
+												points: "0,-7 7,0 0,7 -7,0",
+												fill: "#10b981",
+												fillOpacity: .25,
+												stroke: "#10b981",
+												strokeWidth: 2
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+												x: 9,
+												y: -10,
+												width: activeWallFinishSnap.label.length * 6.2 + 12,
+												height: 18,
+												rx: 3,
+												fill: "#064e3b",
+												opacity: .94
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+												x: 15,
+												y: 2,
+												fontSize: 10,
+												fontFamily: "JetBrains Mono, monospace",
+												fontWeight: 600,
+												fill: "#6ee7b7",
+												children: activeWallFinishSnap.label
+											})
+										]
+									})
+								]
+							}),
+							boxSelectStart && boxSelectEnd && dist$1(boxSelectStart, boxSelectEnd) > 4 / viewTransform.zoom && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+								"data-testid": "box-select-rect-2d",
 								x: Math.min(boxSelectStart.x, boxSelectEnd.x),
 								y: Math.min(boxSelectStart.y, boxSelectEnd.y),
 								width: Math.abs(boxSelectEnd.x - boxSelectStart.x),
 								height: Math.abs(boxSelectEnd.y - boxSelectStart.y),
-								fill: boxSelectEnd.x >= boxSelectStart.x ? "rgba(37, 99, 235, 0.12)" : "rgba(22, 163, 74, 0.12)",
+								fill: boxSelectEnd.x >= boxSelectStart.x ? "rgba(37, 99, 235, 0.14)" : "rgba(22, 163, 74, 0.14)",
 								stroke: boxSelectEnd.x >= boxSelectStart.x ? "#2563eb" : "#16a34a",
-								strokeWidth: 1.2 / viewTransform.zoom,
-								strokeDasharray: boxSelectEnd.x < boxSelectStart.x ? `${4 / viewTransform.zoom},${3 / viewTransform.zoom}` : void 0,
+								strokeWidth: 1.4 / viewTransform.zoom,
+								strokeDasharray: boxSelectEnd.x < boxSelectStart.x ? `${5 / viewTransform.zoom},${3 / viewTransform.zoom}` : void 0,
 								pointerEvents: "none"
 							})
 						]
 					})
+				]
+			}),
+			activeBoxSelection && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				"data-testid": "box-select-badge-2d",
+				style: {
+					left: `${Math.max(12, Math.min(activeBoxSelection.screenX + 10, (containerRef.current?.clientWidth ?? 800) - 180))}px`,
+					top: `${Math.max(12, Math.min(activeBoxSelection.screenY + 10, (containerRef.current?.clientHeight ?? 600) - 36))}px`
+				},
+				className: `pointer-events-none absolute z-30 px-2 py-0.5 rounded text-[11px] font-mono font-semibold shadow-md border whitespace-nowrap ${activeBoxSelection.isCrossing ? "bg-emerald-700/95 border-emerald-400 text-white" : "bg-blue-700/95 border-blue-400 text-white"}`,
+				children: [
+					activeBoxSelection.isCrossing ? "Crossing" : "Window",
+					" · ",
+					activeBoxSelection.count,
+					" ",
+					activeBoxSelection.count === 1 ? "object" : "objects",
+					isBoxAutoPanning ? " · Panning" : ""
 				]
 			}),
 			activeLevelId !== "level-1" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -144229,6 +146453,7 @@ var WallSectionView = ({ model, selectedWallId, onSelectWallId, onAddUpperFloorS
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "flex-1 flex min-h-0 overflow-hidden relative",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+				"data-testid": "wall-section-svg",
 				className: "flex-1 h-full select-none",
 				"aria-label": "Detailed wall section drawing",
 				onWheel: (e) => {
@@ -145320,6 +147545,20 @@ var VALID_ROOF_STYLES = /* @__PURE__ */ new Set([
 	"flat",
 	"mansard"
 ]);
+var VALID_ROOF_MATERIALS = /* @__PURE__ */ new Set([
+	"asphalt-shingle",
+	"standing-seam",
+	"corrugated-metal",
+	"clay-tile",
+	"slate",
+	"membrane",
+	"green-roof"
+]);
+var STORAGE_KINDS = /* @__PURE__ */ new Set([
+	"storage-cabinet",
+	"workbench",
+	"shelving-rack"
+]);
 function snapInches(ft) {
 	const inches = Math.round(ft * 2) * 6;
 	return Math.max(0, inches);
@@ -145327,11 +147566,270 @@ function snapInches(ft) {
 function clamp(v, lo, hi) {
 	return Math.max(lo, Math.min(hi, v));
 }
+function roundTenth(n) {
+	return Math.round(n * 10) / 10;
+}
+function sumLayers(layers) {
+	return Math.round(layers.reduce((s, l) => s + l.thickness, 0) * 100) / 100;
+}
 function findBlockForKind(blocks, kind) {
 	if (kind === "fireplace") return blocks.find((b) => b.libKind === "fireplace-stone") || blocks.find((b) => b.name.toLowerCase().includes("fireplace"));
+	const byLib = blocks.find((b) => b.libKind === kind);
+	if (byLib) return byLib;
 	const direct = blocks.find((b) => b.kind === kind);
 	if (direct) return direct;
 	return blocks.find((b) => b.tags?.some((t) => t.toLowerCase().includes(kind.split("-")[0])) || b.name.toLowerCase().includes(kind.split("-")[0]));
+}
+function resolveExteriorWallAssembly(spec, exteriorFinish, wallHeightIn) {
+	const asm = spec.exteriorWallAssembly;
+	const preset = asm?.preset || "ext-2x6";
+	if (preset === "cmu-brick-metal-stud") {
+		const layers = [
+			{
+				id: "l-brick",
+				name: "Brick Veneer 3-5/8\"",
+				function: "finish1",
+				thickness: 3.625,
+				color: "#a84a32"
+			},
+			{
+				id: "l-air",
+				name: "Air Cavity / WRB 1\"",
+				function: "thermal",
+				thickness: 1,
+				color: "#e2e8f0"
+			},
+			{
+				id: "l-cmu",
+				name: "CMU Block 7-5/8\"",
+				function: "structure",
+				thickness: 7.625,
+				color: "#94a3b8"
+			},
+			{
+				id: "l-mstud",
+				name: "Metal Studs 3-5/8\" + Insul.",
+				function: "thermal",
+				thickness: 3.625,
+				color: "#cbd5e1"
+			},
+			{
+				id: "l-gyp",
+				name: "Gypsum Board 5/8\"",
+				function: "finish2",
+				thickness: .625,
+				color: "#f8fafc"
+			}
+		];
+		const thickness = sumLayers(layers);
+		const name = asm?.name?.trim() || "CMU Brick w/ Metal Studs";
+		const customWallType = {
+			id: "wt-ai-cmu-brick-mstud",
+			name,
+			layers,
+			defaultHeight: wallHeightIn,
+			exteriorFinish: "brick",
+			interiorFinish: "paint"
+		};
+		return {
+			wallTypeId: customWallType.id,
+			thickness,
+			label: `${name} (${roundTenth(thickness)}")`,
+			structuralMaterialId: "cmu",
+			exteriorFinish: "brick",
+			customWallType
+		};
+	}
+	if (preset === "cmu-8") {
+		const targetT = clamp(Number(asm?.thicknessIn) || 8, 6, 14);
+		const coreT = Math.max(5.5, targetT - .375);
+		const layers = [{
+			id: "l-sealer",
+			name: "Masonry Sealer / Parapet Coat 3/8\"",
+			function: "finish1",
+			thickness: .375,
+			color: "#cbd5e1"
+		}, {
+			id: "l-cmu",
+			name: `CMU Block ${roundTenth(coreT)}"`,
+			function: "structure",
+			thickness: coreT,
+			color: "#94a3b8"
+		}];
+		const thickness = sumLayers(layers);
+		const name = asm?.name?.trim() || `CMU Block ${roundTenth(thickness)}"`;
+		const customWallType = {
+			id: `wt-ai-cmu-${Math.round(thickness * 10)}`,
+			name,
+			layers,
+			defaultHeight: wallHeightIn,
+			exteriorFinish: exteriorFinish === "brick" ? "brick" : "concrete",
+			interiorFinish: "exposed"
+		};
+		return {
+			wallTypeId: customWallType.id,
+			thickness,
+			label: `${name} (${roundTenth(thickness)}")`,
+			structuralMaterialId: "cmu",
+			exteriorFinish: exteriorFinish === "brick" ? "brick" : "concrete",
+			customWallType
+		};
+	}
+	if (preset === "brick-veneer") {
+		const layers = [
+			{
+				id: "l-brick",
+				name: "Brick Veneer 3-5/8\"",
+				function: "finish1",
+				thickness: 3.625,
+				color: "#a84a32"
+			},
+			{
+				id: "l-air",
+				name: "Air Gap 1\"",
+				function: "thermal",
+				thickness: 1,
+				color: "#e2e8f0"
+			},
+			{
+				id: "l-sheath",
+				name: "Sheathing 1/2\"",
+				function: "substrate",
+				thickness: .5,
+				color: "#d4a373"
+			},
+			{
+				id: "l-stud",
+				name: asm?.structuralMaterial === "steel" ? "Metal Studs 3-5/8\" + Batt" : "Wood Studs 5-1/2\" + Batt",
+				function: "structure",
+				thickness: asm?.structuralMaterial === "steel" ? 3.625 : 5.5,
+				color: asm?.structuralMaterial === "steel" ? "#94a3b8" : "#b45309"
+			},
+			{
+				id: "l-gyp",
+				name: "Gypsum Board 5/8\"",
+				function: "finish2",
+				thickness: .625,
+				color: "#f8fafc"
+			}
+		];
+		const thickness = sumLayers(layers);
+		const name = asm?.name?.trim() || "Brick Veneer Exterior";
+		const customWallType = {
+			id: `wt-ai-brick-${asm?.structuralMaterial === "steel" ? "mstud" : "wood"}`,
+			name,
+			layers,
+			defaultHeight: wallHeightIn,
+			exteriorFinish: "brick",
+			interiorFinish: "paint"
+		};
+		return {
+			wallTypeId: customWallType.id,
+			thickness,
+			label: `${name} (${roundTenth(thickness)}")`,
+			structuralMaterialId: asm?.structuralMaterial === "steel" ? "a992" : "spf2",
+			exteriorFinish: "brick",
+			customWallType
+		};
+	}
+	if (preset === "concrete-8") return {
+		wallTypeId: "wt-conc-8",
+		thickness: 8,
+		label: asm?.name?.trim() || "Concrete 8\"",
+		structuralMaterialId: "conc-4000",
+		exteriorFinish: "concrete"
+	};
+	if (preset === "cabin-log") return {
+		wallTypeId: "wt-log-round-10",
+		thickness: 10,
+		label: asm?.name?.trim() || "Round Log 10\"",
+		structuralMaterialId: "spf2",
+		exteriorFinish: "log-round"
+	};
+	return {
+		wallTypeId: "wt-ext-2x6",
+		thickness: 6.5,
+		label: asm?.name?.trim() || "Exterior 2x6 Frame (6.5\")",
+		structuralMaterialId: asm?.structuralMaterial === "cmu" ? "cmu" : "spf2",
+		exteriorFinish
+	};
+}
+function resolveInteriorWallAssembly(spec, wallHeightIn) {
+	const asm = spec.interiorWallAssembly;
+	if (!asm) return {
+		wallTypeId: "wt-int-45",
+		thickness: 4.5,
+		label: "Interior 4-1/2\" Partition"
+	};
+	const targetT = clamp(Math.round((Number(asm.thicknessIn) || 4.5) * 4) / 4, 3.5, 12);
+	const framing = asm.framing || "wood-stud";
+	if (Math.abs(targetT - 4.5) < .15 && framing === "wood-stud") return {
+		wallTypeId: "wt-int-45",
+		thickness: 4.5,
+		label: asm.name?.trim() || "Interior 4-1/2\" Partition"
+	};
+	const gyp = .625;
+	const coreT = Math.max(2.25, Math.round((targetT - gyp * 2) * 100) / 100);
+	const layers = framing === "cmu" ? [
+		{
+			id: "l-p1",
+			name: "Finish Coat 1/4\"",
+			function: "finish1",
+			thickness: .25,
+			color: "#f1f5f9"
+		},
+		{
+			id: "l-core",
+			name: `CMU Core ${roundTenth(targetT - .5)}"`,
+			function: "structure",
+			thickness: Math.max(3, targetT - .5),
+			color: "#94a3b8"
+		},
+		{
+			id: "l-p2",
+			name: "Finish Coat 1/4\"",
+			function: "finish2",
+			thickness: .25,
+			color: "#f1f5f9"
+		}
+	] : [
+		{
+			id: "l-g1",
+			name: "Gypsum Board 5/8\"",
+			function: "finish1",
+			thickness: gyp,
+			color: "#f8fafc"
+		},
+		{
+			id: "l-stud",
+			name: framing === "metal-stud" ? `Metal Stud ${roundTenth(coreT)}"` : `Framing Core ${roundTenth(coreT)}"`,
+			function: "structure",
+			thickness: coreT,
+			color: framing === "metal-stud" ? "#94a3b8" : "#d97706"
+		},
+		{
+			id: "l-g2",
+			name: "Gypsum Board 5/8\"",
+			function: "finish2",
+			thickness: gyp,
+			color: "#f8fafc"
+		}
+	];
+	const thickness = sumLayers(layers);
+	const name = asm.name?.trim() || `Generic ${roundTenth(thickness)}" Partition`;
+	const customWallType = {
+		id: `wt-ai-int-${Math.round(thickness * 10)}-${framing}`,
+		name,
+		layers,
+		defaultHeight: wallHeightIn,
+		interiorFinish: "paint"
+	};
+	return {
+		wallTypeId: customWallType.id,
+		thickness,
+		label: `${name} (${roundTenth(thickness)}")`,
+		customWallType
+	};
 }
 /**
 * Splits overlapping collinear room edges into elementary non-overlapping segments,
@@ -145402,7 +147900,7 @@ function buildCleanWallSegments(rects) {
 function buildModelFromAiFloorPlan(currentModel, spec, options) {
 	const levelId = options.levelId || currentModel.activeLevelId || "level-1";
 	const uid = `ai-${Date.now().toString(36)}`;
-	const sanitizedRooms = spec.rooms.filter((r) => r && Number.isFinite(r.xFt) && Number.isFinite(r.yFt) && Number.isFinite(r.widthFt) && Number.isFinite(r.depthFt) && r.widthFt >= 3 && r.depthFt >= 3).slice(0, 24);
+	const sanitizedRooms = spec.rooms.filter((r) => r && Number.isFinite(r.xFt) && Number.isFinite(r.yFt) && Number.isFinite(r.widthFt) && Number.isFinite(r.depthFt) && r.widthFt >= 3 && r.depthFt >= 3).slice(0, 28);
 	if (sanitizedRooms.length === 0) throw new Error("No valid rooms were provided in the AI floor plan.");
 	const rawMinX = Math.min(...sanitizedRooms.map((r) => r.xFt));
 	const rawMinY = Math.min(...sanitizedRooms.map((r) => r.yFt));
@@ -145435,9 +147933,15 @@ function buildModelFromAiFloorPlan(currentModel, spec, options) {
 	const minY = Math.min(...rects.map((r) => r.y0));
 	const maxX = Math.max(...rects.map((r) => r.x1));
 	const maxY = Math.max(...rects.map((r) => r.y1));
-	const exteriorFinish = VALID_FINISHES.has(spec.exteriorFinish) ? spec.exteriorFinish : "lap-siding";
+	const hasWorkshop = sanitizedRooms.some((r) => r.kind === "workshop");
+	const wallHeightIn = clamp(Math.round(Number(spec.wallHeightIn) || (hasWorkshop ? 144 : 108)), 96, 192);
+	const extAsm = resolveExteriorWallAssembly(spec, VALID_FINISHES.has(spec.exteriorFinish) ? spec.exteriorFinish : "lap-siding", wallHeightIn);
+	const intAsm = resolveInteriorWallAssembly(spec, wallHeightIn);
+	const exteriorFinish = extAsm.exteriorFinish;
 	const roofStyle = VALID_ROOF_STYLES.has(spec.roofStyle) ? spec.roofStyle : "gable";
-	const roofSlope = roofStyle === "flat" ? 0 : clamp(Number(spec.roofSlope) || 22, 6, 38);
+	const roofSlope = roofStyle === "flat" ? 0 : clamp(Number(spec.roofSlope) || (hasWorkshop ? 14 : 22), 6, 38);
+	const roofMaterial = spec.roofMaterial && VALID_ROOF_MATERIALS.has(spec.roofMaterial) ? spec.roofMaterial : roofStyle === "flat" ? "membrane" : exteriorFinish === "wood-cladding" || exteriorFinish === "board-batten" ? "standing-seam" : "asphalt-shingle";
+	const roofId = `${uid}-roof`;
 	const rawSegs = buildCleanWallSegments(rects);
 	const walls = rawSegs.map((seg, idx) => {
 		const isExterior = seg.roomIndices.length === 1;
@@ -145455,21 +147959,37 @@ function buildModelFromAiFloorPlan(currentModel, spec, options) {
 			x: seg.coord,
 			y: seg.end
 		};
+		let exteriorSide;
+		if (isExterior) {
+			const adjRoom = rects[seg.roomIndices[0]];
+			if (adjRoom) {
+				if (seg.axis === "h") {
+					const roomMidY = (adjRoom.y0 + adjRoom.y1) / 2;
+					exteriorSide = seg.coord >= roomMidY ? "left" : "right";
+				} else {
+					const roomMidX = (adjRoom.x0 + adjRoom.x1) / 2;
+					exteriorSide = seg.coord <= roomMidX ? "left" : "right";
+				}
+			}
+		}
 		return {
 			id: `${uid}-w-${idx}`,
 			type: "wall",
 			layer: "A-WALL",
 			levelId,
-			wallTypeId: isExterior ? "wt-ext-2x6" : "wt-int-45",
+			wallTypeId: isExterior ? extAsm.wallTypeId : intAsm.wallTypeId,
 			start,
 			end,
-			thickness: isExterior ? 6.5 : 4.5,
-			height: 108,
+			thickness: isExterior ? extAsm.thickness : intAsm.thickness,
+			height: wallHeightIn,
 			baseOffset: 0,
 			justification: "center",
 			exteriorFinish: isExterior ? exteriorFinish : void 0,
+			exteriorSide,
 			interiorFinish: "paint",
-			structural: isExterior
+			attachedRoofId: roofStyle !== "flat" ? roofId : void 0,
+			structural: isExterior,
+			structuralMaterialId: isExterior ? extAsm.structuralMaterialId : void 0
 		};
 	});
 	const findWallForRoomSide = (roomIdx, side, ratio, requireExterior) => {
@@ -145479,7 +147999,7 @@ function buildModelFromAiFloorPlan(currentModel, spec, options) {
 		const targetCoord = side === "north" ? rect.y0 : side === "south" ? rect.y1 : side === "west" ? rect.x0 : rect.x1;
 		const targetMin = targetAxis === "h" ? rect.x0 : rect.y0;
 		const targetMax = targetAxis === "h" ? rect.x1 : rect.y1;
-		const targetPos = targetMin + clamp(ratio, .15, .85) * (targetMax - targetMin);
+		const targetPos = targetMin + clamp(ratio, .1, .9) * (targetMax - targetMin);
 		let best = null;
 		for (let i = 0; i < rawSegs.length; i++) {
 			const seg = rawSegs[i];
@@ -145488,42 +148008,63 @@ function buildModelFromAiFloorPlan(currentModel, spec, options) {
 			const isExt = seg.roomIndices.length === 1;
 			if (requireExterior && !isExt) continue;
 			const segLen = seg.end - seg.start;
-			const clampedPos = clamp(targetPos, seg.start + 12, seg.end - 12);
+			const clampedPos = clamp(targetPos, seg.start + 8, seg.end - 8);
 			const distToTarget = Math.abs(clampedPos - targetPos);
-			const wallOffset = clamp((clampedPos - seg.start) / segLen, .18, .82);
+			const wallOffset = clamp((clampedPos - seg.start) / segLen, .12, .88);
 			if (!best || distToTarget < best.dist - .5 || Math.abs(distToTarget - best.dist) <= .5 && segLen > best.segLen) best = {
 				wall: walls[i],
 				wallOffset,
 				segLen,
 				isExterior: isExt,
+				seg,
 				dist: distToTarget
 			};
 		}
 		return best;
 	};
 	const wallOccupied = /* @__PURE__ */ new Map();
+	const doorSpansByRoomSide = /* @__PURE__ */ new Map();
+	const recordDoorSpan = (roomIdx, side, lo, hi) => {
+		const key = `${roomIdx}:${side}`;
+		const arr = doorSpansByRoomSide.get(key) ?? [];
+		arr.push([lo, hi]);
+		doorSpansByRoomSide.set(key, arr);
+	};
 	const canPlaceOnWall = (wallId, segLen, offset, width) => {
-		if (segLen < width + 10) return null;
-		const halfW = width / 2 + 4;
+		if (segLen < width + 8) return null;
+		const halfW = width / 2 + 2;
 		const occ = wallOccupied.get(wallId) ?? [];
-		const candidates = [
-			offset,
-			.5,
-			.35,
-			.65,
-			.25,
-			.75
-		];
-		for (const cand of candidates) {
-			const center = cand * segLen;
-			const lo = center - halfW;
-			const hi = center + halfW;
-			if (lo < 4 || hi > segLen - 4) continue;
-			if (!occ.some(([a, b]) => lo < b && hi > a)) {
-				occ.push([lo, hi]);
-				wallOccupied.set(wallId, occ);
-				return cand;
+		const desiredCenter = clamp(offset * segLen, halfW + 3, segLen - halfW - 3);
+		const dLo = desiredCenter - halfW;
+		const dHi = desiredCenter + halfW;
+		if (!occ.some(([a, b]) => dLo < b && dHi > a)) {
+			occ.push([dLo, dHi]);
+			wallOccupied.set(wallId, occ);
+			return desiredCenter / segLen;
+		}
+		const sorted = [...occ].sort((a, b) => a[0] - b[0]);
+		const gaps = [];
+		let cursor = 3;
+		for (const [a, b] of sorted) {
+			if (a > cursor) gaps.push([cursor, a]);
+			cursor = Math.max(cursor, b);
+		}
+		if (cursor < segLen - 3) gaps.push([cursor, segLen - 3]);
+		let bestCenter = null;
+		let bestDist = Infinity;
+		for (const [gLo, gHi] of gaps) {
+			if (gHi - gLo < width + 4) continue;
+			const candCenter = clamp(desiredCenter, gLo + halfW, gHi - halfW);
+			const dist = Math.abs(candCenter - desiredCenter);
+			if (dist < bestDist) {
+				bestDist = dist;
+				bestCenter = candCenter;
 			}
+		}
+		if (bestCenter !== null) {
+			occ.push([bestCenter - halfW, bestCenter + halfW]);
+			wallOccupied.set(wallId, occ);
+			return bestCenter / segLen;
 		}
 		return null;
 	};
@@ -145532,12 +148073,21 @@ function buildModelFromAiFloorPlan(currentModel, spec, options) {
 	for (const d of spec.doors || []) {
 		const match = findWallForRoomSide(d.roomIndex, d.side, d.offsetRatio, false);
 		if (!match) continue;
-		const width = clamp(Math.round(d.widthIn || 32), 28, match.segLen - 12);
+		const maxAllowedW = Math.max(28, match.segLen - 8);
+		const width = clamp(Math.round(d.widthIn || 32), 28, maxAllowedW);
 		if (width < 28) continue;
 		const placedOffset = canPlaceOnWall(match.wall.id, match.segLen, match.wallOffset, width);
 		if (placedOffset === null) continue;
 		const kind = d.kind === "garage" && match.isExterior ? "garage" : d.kind || "single";
-		const doorTypeId = kind === "garage" ? "dt-garage-108x84" : kind === "sliding" ? "dt-sl-72x80" : kind === "double" ? "dt-dbl-60x80" : match.isExterior ? "dt-36x80" : "dt-32x80";
+		const doorTypeId = kind === "garage" ? width >= 156 ? "dt-garage-16x7" : "dt-rollup-9x7" : kind === "sliding" ? "dt-sl-72x80" : kind === "double" ? "dt-dbl-60x80" : match.isExterior ? "dt-36x80" : "dt-32x80";
+		const defaultDoorH = kind === "garage" ? wallHeightIn >= 120 ? 96 : 84 : 80;
+		const height = clamp(Math.round(Number(d.heightIn) || defaultDoorH), 78, Math.max(80, wallHeightIn - 12));
+		const doorCenterWorld = match.seg.start + placedOffset * match.segLen;
+		for (const rIdx of match.seg.roomIndices) {
+			const r = rects[rIdx];
+			if (!r) continue;
+			recordDoorSpan(rIdx, match.seg.axis === "h" ? Math.abs(match.seg.coord - r.y0) < 1 ? "north" : "south" : Math.abs(match.seg.coord - r.x0) < 1 ? "west" : "east", doorCenterWorld - width / 2 - 12, doorCenterWorld + width / 2 + 12);
+		}
 		doors.push({
 			id: `${uid}-d-${doorNum}`,
 			type: "door",
@@ -145548,9 +148098,10 @@ function buildModelFromAiFloorPlan(currentModel, spec, options) {
 			wallId: match.wall.id,
 			offset: placedOffset,
 			width,
-			height: kind === "garage" ? 84 : 80,
+			height,
 			swing: doorNum % 2 === 0 ? "right-in" : "left-in",
 			kind,
+			panelStyle: kind === "garage" ? "sectional" : void 0,
 			depthPosition: match.isExterior ? "exterior" : "center",
 			trim: true
 		});
@@ -145587,10 +148138,24 @@ function buildModelFromAiFloorPlan(currentModel, spec, options) {
 	for (const w of spec.windows || []) {
 		const match = findWallForRoomSide(w.roomIndex, w.side, w.offsetRatio, true);
 		if (!match) continue;
-		const width = clamp(Math.round(w.widthIn || 48), 24, Math.min(84, match.segLen - 16));
+		let width = clamp(Math.round(w.widthIn || 48), 24, Math.min(84, match.segLen - 14));
 		if (width < 24) continue;
 		const height = clamp(Math.round(w.heightIn || 48), 24, 66);
-		const placedOffset = canPlaceOnWall(match.wall.id, match.segLen, match.wallOffset, width);
+		let placedOffset = canPlaceOnWall(match.wall.id, match.segLen, match.wallOffset, width);
+		if (placedOffset === null && width > 30) for (const fallbackW of [
+			width - 6,
+			width - 12,
+			36,
+			30
+		]) {
+			if (fallbackW < 28 || fallbackW >= width) continue;
+			const attempt = canPlaceOnWall(match.wall.id, match.segLen, match.wallOffset, fallbackW);
+			if (attempt !== null) {
+				width = fallbackW;
+				placedOffset = attempt;
+				break;
+			}
+		}
 		if (placedOffset === null) continue;
 		windows.push({
 			id: `${uid}-win-${winNum}`,
@@ -145670,36 +148235,85 @@ function buildModelFromAiFloorPlan(currentModel, spec, options) {
 		thickness: 6,
 		material: "concrete",
 		structural: true,
-		foundation: true
+		foundation: false
 	};
 	const roof = {
-		id: `${uid}-roof`,
+		id: roofId,
 		type: "roof",
 		layer: "A-ROOF",
 		levelId,
 		polygon: footprintPoly,
 		roofStyle,
 		slope: roofSlope,
+		edgeSlopes: defaultEdgeSlopes(footprintPoly, roofStyle),
 		thickness: 8,
 		overhang: roofStyle === "flat" ? 6 : 18,
 		roofVersion: 2,
-		baseOffset: 108,
+		baseOffset: wallHeightIn,
 		fasciaDepth: 8,
 		gutter: roofStyle !== "flat",
-		material: roofStyle === "flat" ? "membrane" : exteriorFinish === "wood-cladding" || exteriorFinish === "board-batten" ? "standing-seam" : "asphalt-shingle"
+		material: roofMaterial
 	};
 	const blocks = currentModel.blocks ?? [];
 	const furnitureEntities = [];
+	const placedBoxes = [];
 	let furnNum = 1;
-	for (const f of spec.furniture || []) {
+	let storageUnits = 0;
+	const wallClearance = Math.max(extAsm.thickness / 2, intAsm.thickness / 2) + 2;
+	for (const f of (spec.furniture || []).slice(0, 48)) {
 		const rect = rects[f.roomIndex];
 		if (!rect) continue;
 		const def = findBlockForKind(blocks, f.kind);
 		if (!def) continue;
-		const marginX = Math.min(rect.w * .25, def.width / 2 + 8);
-		const marginY = Math.min(rect.d * .25, def.depth / 2 + 8);
-		const fx = clamp(rect.x0 + clamp(f.relX, .15, .85) * rect.w, rect.x0 + marginX, rect.x1 - marginX);
-		const fy = clamp(rect.y0 + clamp(f.relY, .15, .85) * rect.d, rect.y0 + marginY, rect.y1 - marginY);
+		let fx;
+		let fy;
+		let rotation = (Math.round((f.rotationDeg || 0) / 90) * 90 % 360 + 360) % 360;
+		const wallSide = f.wallSide && f.wallSide !== "none" ? f.wallSide : void 0;
+		if (wallSide) {
+			const isHorizWall = wallSide === "north" || wallSide === "south";
+			const alongHalf = def.width / 2 + wallClearance + 2;
+			const perpOffset = def.depth / 2 + wallClearance;
+			if (wallSide === "north") {
+				rotation = 0;
+				fx = clamp(rect.x0 + clamp(f.relX, .08, .92) * rect.w, rect.x0 + alongHalf, rect.x1 - alongHalf);
+				fy = rect.y0 + perpOffset;
+			} else if (wallSide === "south") {
+				rotation = 180;
+				fx = clamp(rect.x0 + clamp(f.relX, .08, .92) * rect.w, rect.x0 + alongHalf, rect.x1 - alongHalf);
+				fy = rect.y1 - perpOffset;
+			} else if (wallSide === "east") {
+				rotation = 90;
+				fx = rect.x1 - perpOffset;
+				fy = clamp(rect.y0 + clamp(f.relY, .08, .92) * rect.d, rect.y0 + alongHalf, rect.y1 - alongHalf);
+			} else {
+				rotation = 270;
+				fx = rect.x0 + perpOffset;
+				fy = clamp(rect.y0 + clamp(f.relY, .08, .92) * rect.d, rect.y0 + alongHalf, rect.y1 - alongHalf);
+			}
+			const doorSpans = doorSpansByRoomSide.get(`${f.roomIndex}:${wallSide}`) ?? [];
+			const alongCenter = isHorizWall ? fx : fy;
+			const unitLo = alongCenter - def.width / 2;
+			const unitHi = alongCenter + def.width / 2;
+			if (doorSpans.some(([dLo, dHi]) => unitLo < dHi && unitHi > dLo)) continue;
+		} else {
+			const marginX = Math.min(rect.w * .25, def.width / 2 + wallClearance);
+			const marginY = Math.min(rect.d * .25, def.depth / 2 + wallClearance);
+			fx = clamp(rect.x0 + clamp(f.relX, .12, .88) * rect.w, rect.x0 + marginX, rect.x1 - marginX);
+			fy = clamp(rect.y0 + clamp(f.relY, .12, .88) * rect.d, rect.y0 + marginY, rect.y1 - marginY);
+		}
+		const rotated = rotation === 90 || rotation === 270;
+		const halfBoxW = (rotated ? def.depth : def.width) / 2 - 2;
+		const halfBoxH = (rotated ? def.width : def.depth) / 2 - 2;
+		const box = {
+			x0: fx - halfBoxW,
+			y0: fy - halfBoxH,
+			x1: fx + halfBoxW,
+			y1: fy + halfBoxH,
+			roomIdx: f.roomIndex
+		};
+		if (wallSide && placedBoxes.some((b) => b.roomIdx === box.roomIdx && box.x0 < b.x1 && box.x1 > b.x0 && box.y0 < b.y1 && box.y1 > b.y0)) continue;
+		placedBoxes.push(box);
+		if (STORAGE_KINDS.has(f.kind)) storageUnits++;
 		furnitureEntities.push({
 			id: `${uid}-blk-${furnNum++}`,
 			type: "block",
@@ -145711,13 +148325,88 @@ function buildModelFromAiFloorPlan(currentModel, spec, options) {
 				x: Math.round(fx),
 				y: Math.round(fy)
 			},
-			rotation: (Math.round((f.rotationDeg || 0) / 90) * 90 % 360 + 360) % 360,
+			rotation,
 			scale: 1,
 			width: def.width,
 			depth: def.depth,
 			height: def.height,
 			color: def.color
 		});
+	}
+	const siteEntities = [];
+	const lotSide = spec.lotSide && spec.lotSide !== "none" ? spec.lotSide : void 0;
+	if (spec.includeParkingLot && lotSide) {
+		const parkRowDef = blocks.find((b) => b.libKind === "parking-row-4") || blocks.find((b) => b.libKind === "asphalt-drive");
+		const driveDef = blocks.find((b) => b.libKind === "asphalt-drive");
+		if (parkRowDef) {
+			const centerX = Math.round((minX + maxX) / 2);
+			const centerY = Math.round((minY + maxY) / 2);
+			const bldgW = maxX - minX;
+			const bldgD = maxY - minY;
+			const setback = 168;
+			let px = centerX;
+			let py = centerY;
+			let pRot = 0;
+			let apronX = centerX;
+			let apronY = centerY;
+			let apronW = Math.max(parkRowDef.width, bldgW);
+			let apronD = 180;
+			if (lotSide === "south") {
+				py = Math.round(maxY + setback + parkRowDef.depth / 2);
+				pRot = 0;
+				apronY = Math.round(maxY + setback / 2);
+			} else if (lotSide === "north") {
+				py = Math.round(minY - setback - parkRowDef.depth / 2);
+				pRot = 180;
+				apronY = Math.round(minY - setback / 2);
+			} else if (lotSide === "east") {
+				px = Math.round(maxX + setback + parkRowDef.depth / 2);
+				pRot = 90;
+				apronX = Math.round(maxX + setback / 2);
+				apronW = Math.max(parkRowDef.width, bldgD);
+			} else {
+				px = Math.round(minX - setback - parkRowDef.depth / 2);
+				pRot = 270;
+				apronX = Math.round(minX - setback / 2);
+				apronW = Math.max(parkRowDef.width, bldgD);
+			}
+			if (driveDef) siteEntities.push({
+				id: `${uid}-site-apron`,
+				type: "block",
+				layer: "L-SITE-PARK",
+				levelId,
+				blockId: driveDef.id,
+				name: "Asphalt Driveway Apron",
+				position: {
+					x: apronX,
+					y: apronY
+				},
+				rotation: pRot,
+				scale: 1,
+				width: Math.round(apronW),
+				depth: Math.round(apronD),
+				height: driveDef.height,
+				color: driveDef.color
+			});
+			siteEntities.push({
+				id: `${uid}-site-park`,
+				type: "block",
+				layer: "L-SITE-PARK",
+				levelId,
+				blockId: parkRowDef.id,
+				name: parkRowDef.name,
+				position: {
+					x: px,
+					y: py
+				},
+				rotation: pRot,
+				scale: 1,
+				width: parkRowDef.width,
+				depth: parkRowDef.depth,
+				height: parkRowDef.height,
+				color: parkRowDef.color
+			});
+		}
 	}
 	const generatedEntities = [
 		floorSlab,
@@ -145726,30 +148415,434 @@ function buildModelFromAiFloorPlan(currentModel, spec, options) {
 		...windows,
 		...rooms,
 		roof,
-		...furnitureEntities
+		...furnitureEntities,
+		...siteEntities
 	];
-	const preservedEntities = options.mode === "replace" ? currentModel.entities.filter((e) => (e.levelId || "level-1") !== levelId && e.type !== "camera") : currentModel.entities;
+	let preservedEntities;
+	if (options.mode === "replace") {
+		const removedIds = /* @__PURE__ */ new Set();
+		const kept = currentModel.entities.filter((e) => {
+			if ((e.levelId || "level-1") === levelId || e.type === "camera") {
+				removedIds.add(e.id);
+				return false;
+			}
+			return true;
+		});
+		const FRAMING_ONLY_TYPES = /* @__PURE__ */ new Set([
+			"beam",
+			"beamsystem",
+			"rebar",
+			"areareinf",
+			"connection",
+			"sjoint",
+			"load",
+			"truss"
+		]);
+		const levelsWithArch = /* @__PURE__ */ new Set();
+		for (const e of kept) if (!FRAMING_ONLY_TYPES.has(e.type)) levelsWithArch.add(e.levelId || "level-1");
+		const replacingGround = levelId === (currentModel.levels && currentModel.levels.length > 0 ? [...currentModel.levels].sort((a, b) => a.elevation - b.elevation)[0].id : "level-1") || levelId === "level-1";
+		let remaining = kept;
+		let changed = true;
+		while (changed) {
+			changed = false;
+			remaining = remaining.filter((e) => {
+				const entLevel = e.levelId || "level-1";
+				if (replacingGround && FRAMING_ONLY_TYPES.has(e.type) && !levelsWithArch.has(entLevel)) {
+					removedIds.add(e.id);
+					changed = true;
+					return false;
+				}
+				const ref = e;
+				if (ref.wallId && removedIds.has(ref.wallId) || ref.roofId && removedIds.has(ref.roofId) || ref.hostId && removedIds.has(ref.hostId) || ref.columnId && removedIds.has(ref.columnId) || ref.topBeamId && removedIds.has(ref.topBeamId) || Array.isArray(ref.memberIds) && ref.memberIds.some((id) => removedIds.has(id))) {
+					removedIds.add(e.id);
+					changed = true;
+					return false;
+				}
+				return true;
+			});
+		}
+		preservedEntities = remaining;
+	} else preservedEntities = currentModel.entities;
+	const nextWallTypes = [...currentModel.wallTypes ?? []];
+	for (const wt of [extAsm.customWallType, intAsm.customWallType]) {
+		if (!wt) continue;
+		const idx = nextWallTypes.findIndex((existing) => existing.id === wt.id);
+		if (idx >= 0) nextWallTypes[idx] = wt;
+		else nextWallTypes.push(wt);
+	}
 	const totalSqFt = Math.round(rects.reduce((sum, r) => sum + r.w * r.d / 144, 0));
+	const garageDoors = doors.filter((d) => d.kind === "garage").length;
 	return {
 		nextModel: {
 			...currentModel,
 			projectName: options.mode === "replace" && spec.projectName?.trim() ? spec.projectName.trim() : currentModel.projectName,
+			wallTypes: nextWallTypes,
 			entities: [...preservedEntities, ...generatedEntities]
 		},
 		stats: {
 			rooms: rooms.length,
 			walls: walls.length,
 			doors: doors.length,
+			garageDoors,
 			windows: windows.length,
 			furniture: furnitureEntities.length,
+			storageUnits,
 			totalSqFt,
-			footprintWidthFt: Math.round((maxX - minX) / 12 * 10) / 10,
-			footprintDepthFt: Math.round((maxY - minY) / 12 * 10) / 10
+			footprintWidthFt: roundTenth((maxX - minX) / 12),
+			footprintDepthFt: roundTenth((maxY - minY) / 12),
+			wallHeightFt: roundTenth(wallHeightIn / 12),
+			exteriorWallLabel: extAsm.label,
+			interiorWallLabel: intAsm.label,
+			roofMaterialLabel: roofMaterialDef(roofMaterial).label,
+			hasParkingLot: siteEntities.length > 0
+		}
+	};
+}
+// src/engine/customBimBuilder.ts
+var VALID_SHAPES = /* @__PURE__ */ new Set([
+	"box",
+	"cylinder",
+	"cone",
+	"sphere",
+	"torus",
+	"capsule",
+	"extruded-polygon"
+]);
+var VALID_MATERIALS = /* @__PURE__ */ new Set([
+	"wood",
+	"steel",
+	"aluminum",
+	"concrete",
+	"brick",
+	"stone",
+	"glass",
+	"fabric",
+	"leather",
+	"ceramic",
+	"copper",
+	"brass",
+	"plastic",
+	"paint-matte",
+	"foliage"
+]);
+var VALID_CATEGORIES = /* @__PURE__ */ new Set([
+	"architecture",
+	"structure",
+	"mep",
+	"furniture",
+	"site",
+	"equipment"
+]);
+var MATERIAL_PBR_DEFAULTS = {
+	wood: {
+		roughness: .64,
+		metalness: .02,
+		opacity: 1,
+		fallbackColor: "#9a6b3f"
+	},
+	steel: {
+		roughness: .28,
+		metalness: .85,
+		opacity: 1,
+		fallbackColor: "#525b66"
+	},
+	aluminum: {
+		roughness: .24,
+		metalness: .88,
+		opacity: 1,
+		fallbackColor: "#c8d0d8"
+	},
+	concrete: {
+		roughness: .88,
+		metalness: .02,
+		opacity: 1,
+		fallbackColor: "#9ca3af"
+	},
+	brick: {
+		roughness: .85,
+		metalness: .02,
+		opacity: 1,
+		fallbackColor: "#9e4b3a"
+	},
+	stone: {
+		roughness: .82,
+		metalness: .04,
+		opacity: 1,
+		fallbackColor: "#7d7a72"
+	},
+	glass: {
+		roughness: .08,
+		metalness: .1,
+		opacity: .36,
+		fallbackColor: "#93c5fd"
+	},
+	fabric: {
+		roughness: .92,
+		metalness: 0,
+		opacity: 1,
+		fallbackColor: "#64748b"
+	},
+	leather: {
+		roughness: .48,
+		metalness: .05,
+		opacity: 1,
+		fallbackColor: "#6b4423"
+	},
+	ceramic: {
+		roughness: .18,
+		metalness: .05,
+		opacity: 1,
+		fallbackColor: "#f1f5f9"
+	},
+	copper: {
+		roughness: .22,
+		metalness: .92,
+		opacity: 1,
+		fallbackColor: "#b87333"
+	},
+	brass: {
+		roughness: .2,
+		metalness: .9,
+		opacity: 1,
+		fallbackColor: "#c5a059"
+	},
+	plastic: {
+		roughness: .38,
+		metalness: .04,
+		opacity: 1,
+		fallbackColor: "#e2e8f0"
+	},
+	"paint-matte": {
+		roughness: .72,
+		metalness: .04,
+		opacity: 1,
+		fallbackColor: "#d6d3d1"
+	},
+	foliage: {
+		roughness: .86,
+		metalness: 0,
+		opacity: 1,
+		fallbackColor: "#4d7c0f"
+	}
+};
+function clampNum(v, min, max, fallback) {
+	return Math.max(min, Math.min(max, typeof v === "number" && Number.isFinite(v) ? v : fallback));
+}
+function sanitizeHexColor(raw, fallback) {
+	if (typeof raw === "string") {
+		const trimmed = raw.trim();
+		if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed;
+		if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) return "#" + trimmed[1] + trimmed[1] + trimmed[2] + trimmed[2] + trimmed[3] + trimmed[3];
+	}
+	return fallback;
+}
+function layerForCustomBimCategory(category) {
+	switch (category) {
+		case "structure": return "S-BEAM";
+		case "mep": return "M-HVAC";
+		case "site": return "L-PLNT";
+		case "architecture": return "A-WALL";
+		default: return "A-FURN";
+	}
+}
+function sanitizePart(raw, idx) {
+	const shape = VALID_SHAPES.has(raw.shape) ? raw.shape : "box";
+	const material = VALID_MATERIALS.has(raw.material) ? raw.material : "paint-matte";
+	const pbr = MATERIAL_PBR_DEFAULTS[material];
+	const width = clampNum(raw.width, .5, 600, 12);
+	const height = clampNum(raw.height, .5, 480, 12);
+	const depth = clampNum(raw.depth, .5, 600, 12);
+	let polygon;
+	if (shape === "extruded-polygon" && Array.isArray(raw.polygon) && raw.polygon.length >= 3) polygon = raw.polygon.slice(0, 32).map((pt) => ({
+		x: clampNum(pt?.x, -360, 360, 0),
+		z: clampNum(pt?.z, -360, 360, 0)
+	}));
+	return {
+		name: typeof raw.name === "string" && raw.name.trim() || `Part ${idx + 1}`,
+		shape: shape === "extruded-polygon" && !polygon ? "box" : shape,
+		x: clampNum(raw.x, -400, 400, 0),
+		y: clampNum(raw.y, -120, 480, height / 2),
+		z: clampNum(raw.z, -400, 400, 0),
+		width,
+		height,
+		depth,
+		rotX: clampNum(raw.rotX, -360, 360, 0),
+		rotY: clampNum(raw.rotY, -360, 360, 0),
+		rotZ: clampNum(raw.rotZ, -360, 360, 0),
+		color: sanitizeHexColor(raw.color, pbr.fallbackColor),
+		material,
+		roughness: clampNum(raw.roughness, .04, 1, pbr.roughness),
+		metalness: clampNum(raw.metalness, 0, 1, pbr.metalness),
+		opacity: clampNum(raw.opacity, .1, 1, pbr.opacity),
+		...polygon ? { polygon } : {}
+	};
+}
+/**
+* Normalizes part coordinates so the assembly is centered horizontally on (0, 0)
+* and sits flush on the ground plane (minY === 0) with nothing floating.
+*/
+function normalizeCustomBimParts(parts) {
+	if (parts.length === 0) return {
+		parts: [{
+			name: "Body",
+			shape: "box",
+			x: 0,
+			y: 18,
+			z: 0,
+			width: 36,
+			height: 36,
+			depth: 36,
+			color: "#6366f1",
+			material: "paint-matte",
+			roughness: .65,
+			metalness: .08,
+			opacity: 1
+		}],
+		width: 36,
+		depth: 36,
+		height: 36
+	};
+	let minX = Infinity;
+	let maxX = -Infinity;
+	let minY = Infinity;
+	let maxY = -Infinity;
+	let minZ = Infinity;
+	let maxZ = -Infinity;
+	for (const p of parts) {
+		let pMinX = p.x - p.width / 2;
+		let pMaxX = p.x + p.width / 2;
+		let pMinZ = p.z - p.depth / 2;
+		let pMaxZ = p.z + p.depth / 2;
+		if (p.shape === "extruded-polygon" && p.polygon && p.polygon.length >= 3) {
+			pMinX = Math.min(...p.polygon.map((q) => p.x + q.x));
+			pMaxX = Math.max(...p.polygon.map((q) => p.x + q.x));
+			pMinZ = Math.min(...p.polygon.map((q) => p.z + q.z));
+			pMaxZ = Math.max(...p.polygon.map((q) => p.z + q.z));
+		}
+		const pMinY = p.y - p.height / 2;
+		const pMaxY = p.y + p.height / 2;
+		if (pMinX < minX) minX = pMinX;
+		if (pMaxX > maxX) maxX = pMaxX;
+		if (pMinY < minY) minY = pMinY;
+		if (pMaxY > maxY) maxY = pMaxY;
+		if (pMinZ < minZ) minZ = pMinZ;
+		if (pMaxZ > maxZ) maxZ = pMaxZ;
+	}
+	const cx = (minX + maxX) / 2;
+	const cz = (minZ + maxZ) / 2;
+	const shiftY = -minY;
+	return {
+		parts: parts.map((p) => ({
+			...p,
+			x: Number((p.x - cx).toFixed(2)),
+			y: Number((p.y + shiftY).toFixed(2)),
+			z: Number((p.z - cz).toFixed(2))
+		})),
+		width: Math.max(6, Math.round(maxX - minX)),
+		depth: Math.max(6, Math.round(maxZ - minZ)),
+		height: Math.max(6, Math.round(maxY - minY))
+	};
+}
+/**
+* Picks a sensible placement point on the active level so newly generated custom 3D BIM
+* objects appear cleanly visible right beside or inside the structure without overlapping prior ones.
+*/
+function pickPlacementPoint(model, width, depth, placementHint, explicitPosition) {
+	if (explicitPosition) return {
+		position: explicitPosition,
+		elevationOffset: 0
+	};
+	const existingCustomCount = model.entities.filter((e) => e.type === "custom" && e.customCategory === "ai-3d-bim").length;
+	const staggerX = existingCustomCount % 3 * (Math.max(48, width) + 24);
+	const staggerY = Math.floor(existingCustomCount / 3) * (Math.max(48, depth) + 24);
+	const nonCam = model.entities.filter((e) => e.type !== "camera");
+	if (nonCam.length === 0) return {
+		position: {
+			x: 120 + staggerX,
+			y: 120 + staggerY
+		},
+		elevationOffset: 0
+	};
+	const ext = computeModelExtents(nonCam);
+	const cx = (ext.minX + ext.maxX) / 2;
+	const cy = (ext.minY + ext.maxY) / 2;
+	if (placementHint === "rooftop") {
+		const maxWallH = model.entities.filter((e) => e.type === "wall").reduce((acc, w) => Math.max(acc, w.type === "wall" ? w.height : 0), 108);
+		return {
+			position: {
+				x: Math.round(cx + staggerX * .5),
+				y: Math.round(cy + staggerY * .5)
+			},
+			elevationOffset: maxWallH
+		};
+	}
+	if (placementHint === "exterior") return {
+		position: {
+			x: Math.round(cx + staggerX),
+			y: Math.round(ext.maxY + depth / 2 + 48 + staggerY)
+		},
+		elevationOffset: 0
+	};
+	return {
+		position: {
+			x: Math.round(cx + (existingCustomCount > 0 ? staggerX * .45 : 0)),
+			y: Math.round(cy + (existingCustomCount > 0 ? staggerY * .45 : 0))
+		},
+		elevationOffset: 0
+	};
+}
+function buildCustomBimEntity(model, spec, options) {
+	const category = VALID_CATEGORIES.has(spec.category) ? spec.category : "architecture";
+	const { parts, width, depth, height } = normalizeCustomBimParts((Array.isArray(spec.parts) ? spec.parts.slice(0, 48) : []).map((p, i) => sanitizePart(p, i)));
+	const placement = pickPlacementPoint(model, width, depth, spec.placementHint, options?.position);
+	const levelId = options?.levelId || model.activeLevelId || "level-1";
+	const primaryColor = parts[0]?.color || "#6366f1";
+	const entity = {
+		id: `custom-bim-${Date.now()}-${Math.floor(Math.random() * 1e3)}`,
+		type: "custom",
+		customCategory: "ai-3d-bim",
+		name: (spec.name || "Custom 3D BIM").trim().slice(0, 80),
+		description: (spec.description || "").trim().slice(0, 320),
+		bimCategory: category,
+		layer: layerForCustomBimCategory(category),
+		levelId,
+		position: placement.position,
+		rotation: 0,
+		width,
+		depth,
+		height,
+		baseWidth: width,
+		baseDepth: depth,
+		baseHeight: height,
+		elevationOffset: options?.elevationOffset ?? placement.elevationOffset,
+		boxColor: primaryColor,
+		parts
+	};
+	return {
+		nextModel: {
+			...model,
+			entities: [...model.entities, entity]
+		},
+		entity,
+		stats: {
+			name: entity.name || "Custom 3D BIM",
+			category,
+			partCount: parts.length,
+			widthIn: width,
+			depthIn: depth,
+			heightIn: height
 		}
 	};
 }
 // src/components/AiFloorPlanDrawer.tsx
+var MAX_PROMPT_CHARS = 12e3;
 var PRESET_PROMPTS = [
+	{
+		label: "Workshop + Office (CMU)",
+		style: "Industrial",
+		sqFt: 1200,
+		prompt: "Design a workshop with an office. The office should have windows facing the lot, and the workshop should have 1 large 16' garage door or 2 separate 9'-wide garage doors. The walls should have plenty of cabinets for storage, and there should be a generic 6\" wall separating the two rooms. The walls should be CMU brick with metal studs, and the roof should be corrugated metal sheets."
+	},
 	{
 		label: "3-Bed Modern Ranch",
 		style: "Modern",
@@ -145763,19 +148856,45 @@ var PRESET_PROMPTS = [
 		prompt: "Cozy 2-bedroom mountain cabin with a great room and stone fireplace, open kitchen and dining area, full bath, and covered front entry."
 	},
 	{
-		label: "Studio ADU + Office",
-		style: "Minimalist",
-		sqFt: 720,
-		prompt: "Compact architectural backyard ADU with an open living/kitchen space, dedicated bedroom nook, bright home office, and full bathroom."
-	},
-	{
 		label: "4-Bed Home + Garage",
 		style: "Craftsman",
 		sqFt: 2400,
 		prompt: "4-bedroom family residence with attached 2-car garage on the west side, spacious living room, dining room, kitchen, primary suite with bath, three bedrooms, and shared hallway bath."
 	}
 ];
+var CUSTOM_BIM_PRESETS = [
+	{
+		label: "Timber Shade Pergola",
+		tag: "Architecture · Exterior",
+		category: "architecture",
+		placement: "exterior",
+		prompt: "Modern architectural cedar timber pergola (14' wide × 10' deep × 9' tall) with four dark bronze steel anchor post bases, sturdy 6x6 cedar posts, double perimeter carrier beams, evenly spaced slatted shade rafters, and decorative diagonal knee braces."
+	},
+	{
+		label: "Rooftop HVAC Unit",
+		tag: "MEP · Rooftop",
+		category: "mep",
+		placement: "rooftop",
+		prompt: "Commercial packaged rooftop HVAC unit (8' long × 5' deep × 4.5' tall) sitting on a steel roof curb, with galvanized sheet metal enclosure, dark louvered intake vents, two top cylindrical condenser fan shrouds with dark fan blades, and side electrical disconnect box."
+	},
+	{
+		label: "Waterfall Reception Desk",
+		tag: "Furniture · Interior",
+		category: "furniture",
+		placement: "center",
+		prompt: "Architectural commercial reception desk (9' wide × 3' deep × 3.5' tall) with warm walnut fluted vertical wood slats on the front facade, white stone waterfall countertop, recessed matte black toe kick, brushed brass inlay strip, and frosted glass transaction counter."
+	},
+	{
+		label: "Steel & Glass Canopy",
+		tag: "Architecture · Entry",
+		category: "architecture",
+		placement: "exterior",
+		prompt: "Cantilevered commercial entry canopy (12' wide × 5' deep × 9' tall) supported by dark charcoal structural steel columns and tapered outrigger beams, stainless steel overhead tension tie rods, and tinted laminated architectural glass roof panels."
+	}
+];
 var ARCH_STYLES = [
+	"Industrial",
+	"Commercial",
 	"Modern",
 	"Craftsman",
 	"Cabin",
@@ -145783,7 +148902,62 @@ var ARCH_STYLES = [
 	"Minimalist",
 	"Mid-Century"
 ];
+var BIM_CATEGORY_OPTIONS = [
+	{
+		value: "auto",
+		label: "Auto (AI chooses)"
+	},
+	{
+		value: "architecture",
+		label: "Architecture"
+	},
+	{
+		value: "structure",
+		label: "Structure"
+	},
+	{
+		value: "mep",
+		label: "MEP / Mechanical"
+	},
+	{
+		value: "furniture",
+		label: "Furniture / Millwork"
+	},
+	{
+		value: "site",
+		label: "Site / Landscape"
+	},
+	{
+		value: "equipment",
+		label: "Equipment"
+	}
+];
+var BIM_PLACEMENT_OPTIONS = [
+	{
+		value: "auto",
+		label: "Auto (AI chooses)"
+	},
+	{
+		value: "center",
+		label: "Interior / Center"
+	},
+	{
+		value: "exterior",
+		label: "Exterior / Adjacent"
+	},
+	{
+		value: "rooftop",
+		label: "Rooftop Elevation"
+	}
+];
+function formatInchesShort(inches) {
+	const rounded = Math.round(inches);
+	if (rounded >= 24 && rounded % 12 === 0) return `${rounded / 12}′`;
+	if (rounded >= 24) return `${Math.floor(rounded / 12)}′-${rounded % 12}″`;
+	return `${rounded}″`;
+}
 var AiFloorPlanDrawer = ({ open, onClose, model, onApplyModel, onSwitchView, darkMode }) => {
+	const [activeTab, setActiveTab] = (0, import_react.useState)("floorplan");
 	const [prompt, setPrompt] = (0, import_react.useState)("Design a 3-bedroom, 2-bath modern home with an open living room, kitchen, dining area, and bright windows.");
 	const [style, setStyle] = (0, import_react.useState)("Modern");
 	const [targetSqFt, setTargetSqFt] = (0, import_react.useState)(1600);
@@ -145791,8 +148965,18 @@ var AiFloorPlanDrawer = ({ open, onClose, model, onApplyModel, onSwitchView, dar
 	const [loading, setLoading] = (0, import_react.useState)(false);
 	const [error, setError] = (0, import_react.useState)(null);
 	const [lastResult, setLastResult] = (0, import_react.useState)(null);
+	const [bimPrompt, setBimPrompt] = (0, import_react.useState)(CUSTOM_BIM_PRESETS[0].prompt);
+	const [bimCategory, setBimCategory] = (0, import_react.useState)("auto");
+	const [bimPlacement, setBimPlacement] = (0, import_react.useState)("auto");
+	const [autoSwitch3D, setAutoSwitch3D] = (0, import_react.useState)(true);
+	const [bimLoading, setBimLoading] = (0, import_react.useState)(false);
+	const [bimError, setBimError] = (0, import_react.useState)(null);
+	const [lastBimResult, setLastBimResult] = (0, import_react.useState)(null);
 	const [pos, setPos] = (0, import_react.useState)(null);
 	const panelRef = (0, import_react.useRef)(null);
+	const modelRef = (0, import_react.useRef)(model);
+	modelRef.current = model;
+	const activeLevelName = model.levels?.find((l) => l.id === (model.activeLevelId || "level-1"))?.name || "Level 1";
 	(0, import_react.useEffect)(() => {
 		if (!open) return;
 		const onKey = (e) => {
@@ -145826,11 +149010,15 @@ var AiFloorPlanDrawer = ({ open, onClose, model, onApplyModel, onSwitchView, dar
 		window.addEventListener("pointerup", onUp);
 	};
 	if (!open) return null;
-	const handleGenerate = async (e) => {
+	const handleGenerateFloorPlan = async (e) => {
 		e?.preventDefault();
 		const trimmed = prompt.trim();
 		if (!trimmed) {
-			setError("Describe the rooms and layout you want to generate.");
+			setError("Describe the rooms, materials, openings, and layout you want to generate.");
+			return;
+		}
+		if (trimmed.length > MAX_PROMPT_CHARS) {
+			setError(`Brief exceeds ${MAX_PROMPT_CHARS.toLocaleString()} characters.`);
 			return;
 		}
 		setLoading(true);
@@ -145849,9 +149037,11 @@ var AiFloorPlanDrawer = ({ open, onClose, model, onApplyModel, onSwitchView, dar
 			const data = await res.json().catch(() => ({}));
 			if (!res.ok) throw new Error(data?.error || `Server error (${res.status})`);
 			const spec = data.plan;
-			const built = buildModelFromAiFloorPlan(model, spec, {
+			const latestModel = modelRef.current;
+			const targetLevelId = latestModel.activeLevelId || "level-1";
+			const built = buildModelFromAiFloorPlan(latestModel, spec, {
 				mode: applyMode,
-				levelId: model.activeLevelId || "level-1"
+				levelId: targetLevelId
 			});
 			onApplyModel(built.nextModel, `AI Floor Plan: ${spec.projectName || "Generated Plan"}`);
 			setLastResult({
@@ -145864,6 +149054,51 @@ var AiFloorPlanDrawer = ({ open, onClose, model, onApplyModel, onSwitchView, dar
 			setLoading(false);
 		}
 	};
+	const handleGenerateCustomBim = async (e) => {
+		e?.preventDefault();
+		const trimmed = bimPrompt.trim();
+		if (!trimmed) {
+			setBimError("Describe the custom 3D BIM object, dimensions, and materials you want to build.");
+			return;
+		}
+		if (trimmed.length > MAX_PROMPT_CHARS) {
+			setBimError(`Brief exceeds ${MAX_PROMPT_CHARS.toLocaleString()} characters.`);
+			return;
+		}
+		setBimLoading(true);
+		setBimError(null);
+		try {
+			const res = await fetch("/api/ai/custom-bim", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					prompt: trimmed,
+					categoryHint: bimCategory === "auto" ? void 0 : bimCategory,
+					units: model.settings.units
+				})
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok) throw new Error(data?.error || `Server error (${res.status})`);
+			const spec = data.bim;
+			if (bimCategory !== "auto") spec.category = bimCategory;
+			if (bimPlacement !== "auto") spec.placementHint = bimPlacement;
+			const latestModel = modelRef.current;
+			const targetLevelId = latestModel.activeLevelId || "level-1";
+			const levelName = latestModel.levels?.find((l) => l.id === targetLevelId)?.name || "Level 1";
+			const built = buildCustomBimEntity(latestModel, spec, { levelId: targetLevelId });
+			onApplyModel(built.nextModel, `AI Custom 3D BIM: ${built.entity.name || "Custom BIM"}`, [built.entity.id]);
+			setLastBimResult({
+				spec,
+				stats: built.stats,
+				levelName
+			});
+			if (autoSwitch3D) onSwitchView("3d");
+		} catch (err) {
+			setBimError(err instanceof Error ? err.message : "Unable to generate custom 3D BIM object. Please try again.");
+		} finally {
+			setBimLoading(false);
+		}
+	};
 	const positionStyle = pos ? {
 		left: pos.x,
 		top: pos.y
@@ -145871,250 +149106,595 @@ var AiFloorPlanDrawer = ({ open, onClose, model, onApplyModel, onSwitchView, dar
 		right: 16,
 		top: 58
 	};
+	const charCount = prompt.length;
+	const bimCharCount = bimPrompt.length;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", {
 		ref: panelRef,
 		role: "dialog",
-		"aria-label": "AI Floor Plan Architect",
+		"aria-label": "AI Helper",
 		"data-testid": "ai-floorplan-drawer",
 		style: positionStyle,
-		className: `fixed z-50 w-[390px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-80px)] flex flex-col rounded-xl border shadow-2xl overflow-hidden ${darkMode ? "bg-stone-900 border-stone-700 text-stone-100" : "bg-white border-stone-300 text-stone-900"}`,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: `flex items-center justify-between gap-2 px-3.5 py-2.5 border-b shrink-0 ${darkMode ? "bg-stone-950 border-stone-800" : "bg-stone-50 border-stone-200"}`,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex items-center gap-2 min-w-0",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "w-7 h-7 rounded-lg bg-amber-600 text-white flex items-center justify-center shrink-0 shadow-xs",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-4 h-4" })
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "min-w-0",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-						className: "text-xs font-bold tracking-tight truncate",
-						children: "AI Floor Plan Designer"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "text-[10px] text-stone-500 dark:text-stone-400 truncate",
-						children: "Describe rooms & layout to build a live 2D/3D BIM plan"
-					})]
-				})]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex items-center gap-1 shrink-0",
-				children: [
-					pos && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						onClick: () => setPos(null),
-						title: "Re-dock to top-right corner",
-						"aria-label": "Re-dock AI Floor Plan panel",
-						className: `p-1.5 rounded-md cursor-pointer ${darkMode ? "hover:bg-stone-800 text-stone-400 hover:text-stone-100" : "hover:bg-stone-200 text-stone-500 hover:text-stone-800"}`,
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "w-3.5 h-3.5" })
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						onPointerDown: startDrag,
-						"data-testid": "ai-floorplan-move-handle",
-						title: "Drag to move floating tab",
-						"aria-label": "Drag to move AI Floor Plan tab",
-						className: `p-1.5 rounded-md cursor-grab active:cursor-grabbing ${darkMode ? "hover:bg-stone-800 text-stone-300" : "hover:bg-stone-200 text-stone-600"}`,
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Move, { className: "w-3.5 h-3.5" })
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						onClick: onClose,
-						"aria-label": "Close AI Floor Plan Designer",
-						"data-testid": "ai-floorplan-close",
-						className: `p-1.5 rounded-md cursor-pointer ${darkMode ? "hover:bg-stone-800 text-stone-300" : "hover:bg-stone-200 text-stone-600"}`,
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-4 h-4" })
-					})
-				]
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-			onSubmit: handleGenerate,
-			className: "flex-1 overflow-y-auto p-3.5 space-y-3.5 text-xs",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "space-y-1.5",
+		className: `fixed z-50 w-[440px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-80px)] flex flex-col rounded-xl border shadow-2xl overflow-hidden ${darkMode ? "bg-stone-900 border-stone-700 text-stone-100" : "bg-white border-stone-300 text-stone-900"}`,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: `flex items-center justify-between gap-2 px-3.5 py-2.5 border-b shrink-0 ${darkMode ? "bg-stone-950 border-stone-800" : "bg-stone-50 border-stone-200"}`,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-2 min-w-0",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400",
-						children: "Quick Architectural Briefs"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "grid grid-cols-2 gap-1.5",
-						children: PRESET_PROMPTS.map((preset) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							onClick: () => {
-								setPrompt(preset.prompt);
-								setStyle(preset.style);
-								setTargetSqFt(preset.sqFt);
-								setError(null);
-							},
-							className: `px-2.5 py-1.5 rounded-lg border text-left transition-colors cursor-pointer ${darkMode ? "bg-stone-950 border-stone-800 hover:border-amber-500 text-stone-200" : "bg-stone-50 border-stone-200 hover:border-amber-500 text-stone-800"}`,
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "font-semibold text-[11px] truncate",
-								children: preset.label
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "text-[10px] text-stone-500",
-								children: [
-									preset.style,
-									" · ~",
-									preset.sqFt.toLocaleString(),
-									" sq ft"
-								]
-							})]
-						}, preset.label))
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "space-y-1",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-						htmlFor: "ai-floorplan-prompt",
-						className: "text-[11px] font-semibold block",
-						children: "Floor Plan Instructions"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-						id: "ai-floorplan-prompt",
-						"data-testid": "ai-floorplan-prompt",
-						rows: 4,
-						value: prompt,
-						onChange: (e) => setPrompt(e.target.value),
-						placeholder: "e.g., 3-bedroom single-story house with an open kitchen/living area, home office, 2 bathrooms, and attached garage...",
-						className: `w-full rounded-lg border p-2.5 text-xs leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100 placeholder:text-stone-500" : "bg-white border-stone-300 text-stone-900 placeholder:text-stone-400"}`
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "grid grid-cols-2 gap-2.5",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-						className: "space-y-1",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "text-[11px] font-semibold block",
-							children: "Architectural Style"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-							value: style,
-							onChange: (e) => setStyle(e.target.value),
-							"aria-label": "Architectural Style",
-							className: `w-full px-2.5 py-1.5 rounded-lg border text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-white border-stone-300 text-stone-900"}`,
-							children: ARCH_STYLES.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: s,
-								children: s
-							}, s))
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-						className: "space-y-1",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "text-[11px] font-semibold flex justify-between",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Target Area" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "font-mono text-amber-600 dark:text-amber-400",
-								children: [targetSqFt.toLocaleString(), " ft²"]
-							})]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "range",
-							min: 500,
-							max: 3600,
-							step: 100,
-							value: targetSqFt,
-							onChange: (e) => setTargetSqFt(Number(e.target.value)),
-							"aria-label": "Target Floor Area in Square Feet",
-							className: "w-full accent-amber-600 mt-1.5"
+						className: "w-7 h-7 rounded-lg bg-amber-600 text-white flex items-center justify-center shrink-0 shadow-xs",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-4 h-4" })
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "min-w-0",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							className: "text-xs font-bold tracking-tight truncate",
+							children: "AI Helper"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "text-[10px] text-stone-500 dark:text-stone-400 truncate",
+							children: "Generate floor plans or create custom 3D BIM components"
 						})]
 					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex items-center justify-between gap-2 pt-0.5",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "text-[11px] font-semibold",
-						children: "Placement"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: `inline-flex rounded-lg border p-0.5 ${darkMode ? "bg-stone-950 border-stone-800" : "bg-stone-100 border-stone-200"}`,
-						children: [["replace", "Replace Active Level"], ["append", "Add Alongside"]].map(([m, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							onClick: () => setApplyMode(m),
-							className: `px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${applyMode === m ? "bg-amber-600 text-white" : darkMode ? "text-stone-300 hover:text-white" : "text-stone-700 hover:text-stone-900"}`,
-							children: label
-						}, m))
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "submit",
-					disabled: loading,
-					"data-testid": "ai-floorplan-generate-btn",
-					className: "w-full py-2.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer disabled:cursor-wait",
-					children: loading ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "w-4 h-4 animate-spin" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Designing Floor Plan & 3D BIM…" })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WandSparkles, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Generate Floor Plan" })] })
-				}),
-				error && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					role: "alert",
-					className: `p-2.5 rounded-lg border flex items-start gap-2 text-[11px] ${darkMode ? "bg-rose-950 border-rose-800 text-rose-200" : "bg-rose-50 border-rose-200 text-rose-800"}`,
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleAlert, { className: "w-4 h-4 shrink-0 mt-0.5 text-rose-500" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: error })]
-				}),
-				lastResult && !loading && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					"data-testid": "ai-floorplan-result",
-					className: `p-3 rounded-lg border space-y-2.5 ${darkMode ? "bg-stone-950 border-emerald-800/70" : "bg-emerald-50/80 border-emerald-200"}`,
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-1 shrink-0",
 					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-start gap-2",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-4 h-4 text-emerald-600 shrink-0 mt-0.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "min-w-0",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "font-bold text-xs truncate",
-									children: lastResult.spec.projectName
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "text-[11px] text-stone-600 dark:text-stone-300 leading-snug mt-0.5",
-									children: lastResult.spec.summary
-								})]
-							})]
+						pos && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setPos(null),
+							title: "Re-dock to top-right corner",
+							"aria-label": "Re-dock AI Helper panel",
+							className: `p-1.5 rounded-md cursor-pointer ${darkMode ? "hover:bg-stone-800 text-stone-400 hover:text-stone-100" : "hover:bg-stone-200 text-stone-500 hover:text-stone-800"}`,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "w-3.5 h-3.5" })
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "grid grid-cols-3 gap-1.5 text-center font-mono text-[10px]",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: `p-1.5 rounded border ${darkMode ? "bg-stone-900 border-stone-800" : "bg-white border-emerald-200"}`,
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "font-bold text-xs",
-										children: lastResult.stats.rooms
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "text-stone-500",
-										children: "Rooms"
-									})]
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: `p-1.5 rounded border ${darkMode ? "bg-stone-900 border-stone-800" : "bg-white border-emerald-200"}`,
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "font-bold text-xs",
-										children: lastResult.stats.totalSqFt.toLocaleString()
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "text-stone-500",
-										children: "Sq Ft"
-									})]
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: `p-1.5 rounded border ${darkMode ? "bg-stone-900 border-stone-800" : "bg-white border-emerald-200"}`,
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "font-bold text-xs",
-										children: [
-											lastResult.stats.footprintWidthFt,
-											"×",
-											lastResult.stats.footprintDepthFt,
-											"′"
-										]
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "text-stone-500",
-										children: "Footprint"
-									})]
-								})
-							]
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onPointerDown: startDrag,
+							"data-testid": "ai-floorplan-move-handle",
+							title: "Drag to move floating panel",
+							"aria-label": "Drag to move AI Helper panel",
+							className: `p-1.5 rounded-md cursor-grab active:cursor-grabbing ${darkMode ? "hover:bg-stone-800 text-stone-300" : "hover:bg-stone-200 text-stone-600"}`,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Move, { className: "w-3.5 h-3.5" })
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center gap-1.5 pt-0.5",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: () => onSwitchView("3d"),
-								className: `flex-1 py-1.5 px-2 rounded-md border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${darkMode ? "bg-stone-900 border-stone-700 hover:bg-stone-800" : "bg-white border-stone-300 hover:bg-stone-100"}`,
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Box, { className: "w-3.5 h-3.5 text-amber-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Inspect 3D" })]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: () => onSwitchView("split"),
-								className: `flex-1 py-1.5 px-2 rounded-md border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${darkMode ? "bg-stone-900 border-stone-700 hover:bg-stone-800" : "bg-white border-stone-300 hover:bg-stone-100"}`,
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Columns2, { className: "w-3.5 h-3.5 text-amber-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Split 2D/3D" })]
-							})]
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: onClose,
+							"aria-label": "Close AI Helper",
+							"data-testid": "ai-floorplan-close",
+							className: `p-1.5 rounded-md cursor-pointer ${darkMode ? "hover:bg-stone-800 text-stone-300" : "hover:bg-stone-200 text-stone-600"}`,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-4 h-4" })
 						})
 					]
-				})
-			]
-		})]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: `grid grid-cols-2 gap-1 p-2 border-b shrink-0 ${darkMode ? "bg-stone-950/70 border-stone-800" : "bg-stone-100/80 border-stone-200"}`,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					"data-testid": "ai-helper-tab-floorplan",
+					onClick: () => setActiveTab("floorplan"),
+					className: `py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${activeTab === "floorplan" ? "bg-amber-600 text-white shadow-xs" : darkMode ? "text-stone-300 hover:bg-stone-800" : "text-stone-700 hover:bg-white"}`,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LayoutGrid, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Floor Plan" })]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					"data-testid": "ai-helper-tab-custom-bim",
+					onClick: () => setActiveTab("custom-bim"),
+					className: `py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${activeTab === "custom-bim" ? "bg-amber-600 text-white shadow-xs" : darkMode ? "text-stone-300 hover:bg-stone-800" : "text-stone-700 hover:bg-white"}`,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Box, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Custom 3D BIM" })]
+				})]
+			}),
+			activeTab === "floorplan" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				onSubmit: handleGenerateFloorPlan,
+				className: "flex-1 overflow-y-auto p-3.5 space-y-3.5 text-xs",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400",
+							children: "Quick Architectural Briefs"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "grid grid-cols-2 gap-1.5",
+							children: PRESET_PROMPTS.map((preset) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => {
+									setPrompt(preset.prompt);
+									setStyle(preset.style);
+									setTargetSqFt(preset.sqFt);
+									setError(null);
+								},
+								className: `px-2.5 py-1.5 rounded-lg border text-left transition-colors cursor-pointer ${darkMode ? "bg-stone-950 border-stone-800 hover:border-amber-500 text-stone-200" : "bg-stone-50 border-stone-200 hover:border-amber-500 text-stone-800"}`,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "font-semibold text-[11px] truncate",
+									children: preset.label
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "text-[10px] text-stone-500",
+									children: [
+										preset.style,
+										" · ~",
+										preset.sqFt.toLocaleString(),
+										" sq ft"
+									]
+								})]
+							}, preset.label))
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+									htmlFor: "ai-floorplan-prompt",
+									className: "text-[11px] font-semibold block",
+									children: "Architectural Brief & Specifications"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center gap-2 text-[10px] font-mono text-stone-500",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										"data-testid": "ai-prompt-char-count",
+										className: charCount > MAX_PROMPT_CHARS * .9 ? "text-amber-600 font-semibold" : "",
+										children: [
+											charCount.toLocaleString(),
+											" / ",
+											MAX_PROMPT_CHARS.toLocaleString()
+										]
+									}), prompt.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => setPrompt(""),
+										title: "Clear prompt",
+										className: "inline-flex items-center gap-0.5 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-pointer",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3 h-3" })
+									})]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+								id: "ai-floorplan-prompt",
+								"data-testid": "ai-floorplan-prompt",
+								rows: 6,
+								maxLength: MAX_PROMPT_CHARS,
+								value: prompt,
+								onChange: (e) => setPrompt(e.target.value),
+								placeholder: "Describe rooms, wall construction (e.g. CMU brick with metal studs, generic 6\" interior partition), roof material (corrugated metal sheets), garage/entry door sizes (16' or two 9' doors), window orientations, and built-in cabinets...",
+								className: `w-full min-h-[124px] max-h-[340px] rounded-lg border p-2.5 text-xs leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100 placeholder:text-stone-500" : "bg-white border-stone-300 text-stone-900 placeholder:text-stone-400"}`
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-[10px] text-stone-500 dark:text-stone-400 leading-snug",
+								children: "Supports multi-paragraph specs: wall assemblies, partition thicknesses, roof materials, overhead doors, lot orientation & wall cabinets."
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "grid grid-cols-2 gap-2.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "space-y-1",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-[11px] font-semibold block",
+								children: "Architectural Style"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+								value: style,
+								onChange: (e) => setStyle(e.target.value),
+								"aria-label": "Architectural Style",
+								className: `w-full px-2.5 py-1.5 rounded-lg border text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-white border-stone-300 text-stone-900"}`,
+								children: ARCH_STYLES.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: s,
+									children: s
+								}, s))
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "space-y-1",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "text-[11px] font-semibold flex justify-between",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Target Area" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "font-mono text-amber-600 dark:text-amber-400",
+									children: [targetSqFt.toLocaleString(), " ft²"]
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "range",
+								min: 400,
+								max: 6e3,
+								step: 100,
+								value: targetSqFt,
+								onChange: (e) => setTargetSqFt(Number(e.target.value)),
+								"aria-label": "Target Floor Area in Square Feet",
+								className: "w-full accent-amber-600 mt-1.5"
+							})]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-between gap-2 pt-0.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "text-[11px] font-semibold",
+							children: "Placement"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: `inline-flex rounded-lg border p-0.5 ${darkMode ? "bg-stone-950 border-stone-800" : "bg-stone-100 border-stone-200"}`,
+							children: [["replace", `Replace ${activeLevelName}`], ["append", "Add Alongside"]].map(([m, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => setApplyMode(m),
+								className: `px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${applyMode === m ? "bg-amber-600 text-white" : darkMode ? "text-stone-300 hover:text-white" : "text-stone-700 hover:text-stone-900"}`,
+								children: label
+							}, m))
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "submit",
+						disabled: loading,
+						"data-testid": "ai-floorplan-generate-btn",
+						className: "w-full py-2.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer disabled:cursor-wait",
+						children: loading ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "w-4 h-4 animate-spin" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Designing Floor Plan, Assemblies & 3D BIM…" })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WandSparkles, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Generate Floor Plan" })] })
+					}),
+					error && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						role: "alert",
+						className: `p-2.5 rounded-lg border flex items-start gap-2 text-[11px] ${darkMode ? "bg-rose-950 border-rose-800 text-rose-200" : "bg-rose-50 border-rose-200 text-rose-800"}`,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleAlert, { className: "w-4 h-4 shrink-0 mt-0.5 text-rose-500" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: error })]
+					}),
+					lastResult && !loading && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						"data-testid": "ai-floorplan-result",
+						className: `p-3 rounded-lg border space-y-2.5 ${darkMode ? "bg-stone-950 border-emerald-800/70" : "bg-emerald-50/80 border-emerald-200"}`,
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-start gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-4 h-4 text-emerald-600 shrink-0 mt-0.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "min-w-0",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "font-bold text-xs truncate",
+										children: lastResult.spec.projectName
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-[11px] text-stone-600 dark:text-stone-300 leading-snug mt-0.5",
+										children: lastResult.spec.summary
+									})]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-3 gap-1.5 text-center font-mono text-[10px]",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: `p-1.5 rounded border ${darkMode ? "bg-stone-900 border-stone-800" : "bg-white border-emerald-200"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "font-bold text-xs",
+											children: lastResult.stats.rooms
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "text-stone-500",
+											children: "Rooms"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: `p-1.5 rounded border ${darkMode ? "bg-stone-900 border-stone-800" : "bg-white border-emerald-200"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "font-bold text-xs",
+											children: lastResult.stats.totalSqFt.toLocaleString()
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "text-stone-500",
+											children: "Sq Ft"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: `p-1.5 rounded border ${darkMode ? "bg-stone-900 border-stone-800" : "bg-white border-emerald-200"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "font-bold text-xs",
+											children: [
+												lastResult.stats.footprintWidthFt,
+												"×",
+												lastResult.stats.footprintDepthFt,
+												"′"
+											]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "text-stone-500",
+											children: "Footprint"
+										})]
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: `rounded-md border p-2 space-y-1 text-[10px] ${darkMode ? "bg-stone-900/90 border-stone-800 text-stone-300" : "bg-white/90 border-emerald-200/80 text-stone-700"}`,
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex justify-between gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-stone-500 shrink-0",
+											children: "Exterior Walls"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "font-semibold text-right truncate",
+											children: lastResult.stats.exteriorWallLabel
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex justify-between gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-stone-500 shrink-0",
+											children: "Interior Partition"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "font-semibold text-right truncate",
+											children: lastResult.stats.interiorWallLabel
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex justify-between gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-stone-500 shrink-0",
+											children: "Roof Assembly"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "font-semibold text-right truncate",
+											children: [
+												lastResult.stats.roofMaterialLabel,
+												" · ",
+												lastResult.stats.wallHeightFt,
+												"′ wall plate"
+											]
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex justify-between gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-stone-500 shrink-0",
+											children: "Openings & Storage"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "font-mono text-right",
+											children: [
+												lastResult.stats.doors,
+												" doors",
+												lastResult.stats.garageDoors > 0 ? ` (${lastResult.stats.garageDoors} overhead)` : "",
+												" · ",
+												lastResult.stats.windows,
+												" win",
+												lastResult.stats.storageUnits > 0 ? ` · ${lastResult.stats.storageUnits} cabinets` : "",
+												lastResult.stats.hasParkingLot ? " · lot" : ""
+											]
+										})]
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-3 gap-1.5 pt-0.5",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => onSwitchView("3d"),
+										className: `py-1.5 px-2 rounded-md border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${darkMode ? "bg-stone-900 border-stone-700 hover:bg-stone-800" : "bg-white border-stone-300 hover:bg-stone-100"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Box, { className: "w-3.5 h-3.5 text-amber-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "3D View" })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => onSwitchView("split"),
+										className: `py-1.5 px-2 rounded-md border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${darkMode ? "bg-stone-900 border-stone-700 hover:bg-stone-800" : "bg-white border-stone-300 hover:bg-stone-100"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Columns2, { className: "w-3.5 h-3.5 text-amber-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Split" })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => onSwitchView("wallsection"),
+										className: `py-1.5 px-2 rounded-md border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${darkMode ? "bg-stone-900 border-stone-700 hover:bg-stone-800" : "bg-white border-stone-300 hover:bg-stone-100"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Layers$1, { className: "w-3.5 h-3.5 text-amber-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Wall Sec" })]
+									})
+								]
+							})
+						]
+					})
+				]
+			}),
+			activeTab === "custom-bim" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				onSubmit: handleGenerateCustomBim,
+				className: "flex-1 overflow-y-auto p-3.5 space-y-3.5 text-xs",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400",
+							children: "Custom 3D BIM Starters"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "grid grid-cols-2 gap-1.5",
+							children: CUSTOM_BIM_PRESETS.map((preset) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => {
+									setBimPrompt(preset.prompt);
+									setBimCategory(preset.category);
+									setBimPlacement(preset.placement);
+									setBimError(null);
+								},
+								className: `px-2.5 py-1.5 rounded-lg border text-left transition-colors cursor-pointer ${darkMode ? "bg-stone-950 border-stone-800 hover:border-amber-500 text-stone-200" : "bg-stone-50 border-stone-200 hover:border-amber-500 text-stone-800"}`,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "font-semibold text-[11px] truncate",
+									children: preset.label
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "text-[10px] text-stone-500 truncate",
+									children: preset.tag
+								})]
+							}, preset.label))
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+									htmlFor: "ai-custom-bim-prompt",
+									className: "text-[11px] font-semibold block",
+									children: "Describe Your Custom 3D BIM Object"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center gap-2 text-[10px] font-mono text-stone-500",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+										bimCharCount.toLocaleString(),
+										" / ",
+										MAX_PROMPT_CHARS.toLocaleString()
+									] }), bimPrompt.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => setBimPrompt(""),
+										title: "Clear description",
+										className: "inline-flex items-center gap-0.5 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-pointer",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3 h-3" })
+									})]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+								id: "ai-custom-bim-prompt",
+								"data-testid": "ai-custom-bim-prompt",
+								rows: 5,
+								maxLength: MAX_PROMPT_CHARS,
+								value: bimPrompt,
+								onChange: (e) => setBimPrompt(e.target.value),
+								placeholder: "Describe any custom 3D BIM assembly — e.g. cantilevered steel entry canopy, stone outdoor fireplace, industrial gantry crane, commercial kitchen island, solar carport, custom spiral sculpture, or rooftop mechanical unit...",
+								className: `w-full min-h-[112px] max-h-[300px] rounded-lg border p-2.5 text-xs leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100 placeholder:text-stone-500" : "bg-white border-stone-300 text-stone-900 placeholder:text-stone-400"}`
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+								className: "text-[10px] text-stone-500 dark:text-stone-400 leading-snug",
+								children: [
+									"Generates a multi-part parametric 3D BIM component placed on ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
+										className: "font-semibold",
+										children: activeLevelName
+									}),
+									". Resize, rotate, move, or elevate it anytime in Properties."
+								]
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "grid grid-cols-2 gap-2.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "space-y-1",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-[11px] font-semibold block",
+								children: "BIM Category"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+								value: bimCategory,
+								onChange: (e) => setBimCategory(e.target.value),
+								"aria-label": "Custom 3D BIM Category",
+								className: `w-full px-2.5 py-1.5 rounded-lg border text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-white border-stone-300 text-stone-900"}`,
+								children: BIM_CATEGORY_OPTIONS.map((opt) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: opt.value,
+									children: opt.label
+								}, opt.value))
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "space-y-1",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-[11px] font-semibold block",
+								children: "Placement"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+								value: bimPlacement,
+								onChange: (e) => setBimPlacement(e.target.value),
+								"aria-label": "Custom 3D BIM Placement",
+								className: `w-full px-2.5 py-1.5 rounded-lg border text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-white border-stone-300 text-stone-900"}`,
+								children: BIM_PLACEMENT_OPTIONS.map((opt) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: opt.value,
+									children: opt.label
+								}, opt.value))
+							})]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex items-center gap-2 cursor-pointer select-none pt-0.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: autoSwitch3D,
+							onChange: (e) => setAutoSwitch3D(e.target.checked),
+							className: "rounded accent-amber-600 cursor-pointer"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "text-[11px] font-medium text-stone-600 dark:text-stone-300",
+							children: "Switch to 3D View automatically when generated"
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "submit",
+						disabled: bimLoading,
+						"data-testid": "ai-custom-bim-generate-btn",
+						className: "w-full py-2.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer disabled:cursor-wait",
+						children: bimLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "w-4 h-4 animate-spin" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Sculpting Custom 3D BIM Assembly…" })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Box, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Generate Custom 3D BIM" })] })
+					}),
+					bimError && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						role: "alert",
+						className: `p-2.5 rounded-lg border flex items-start gap-2 text-[11px] ${darkMode ? "bg-rose-950 border-rose-800 text-rose-200" : "bg-rose-50 border-rose-200 text-rose-800"}`,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleAlert, { className: "w-4 h-4 shrink-0 mt-0.5 text-rose-500" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: bimError })]
+					}),
+					lastBimResult && !bimLoading && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						"data-testid": "ai-custom-bim-result",
+						className: `p-3 rounded-lg border space-y-2.5 ${darkMode ? "bg-stone-950 border-emerald-800/70" : "bg-emerald-50/80 border-emerald-200"}`,
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-start gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-4 h-4 text-emerald-600 shrink-0 mt-0.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "min-w-0",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "font-bold text-xs truncate",
+										children: lastBimResult.stats.name
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-[11px] text-stone-600 dark:text-stone-300 leading-snug mt-0.5",
+										children: lastBimResult.spec.description
+									})]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-3 gap-1.5 text-center font-mono text-[10px]",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: `p-1.5 rounded border ${darkMode ? "bg-stone-900 border-stone-800" : "bg-white border-emerald-200"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "font-bold text-xs",
+											children: lastBimResult.stats.partCount
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "text-stone-500",
+											children: "3D Parts"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: `p-1.5 rounded border ${darkMode ? "bg-stone-900 border-stone-800" : "bg-white border-emerald-200"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "font-bold text-xs truncate",
+											children: [
+												formatInchesShort(lastBimResult.stats.widthIn),
+												"×",
+												formatInchesShort(lastBimResult.stats.depthIn)
+											]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "text-stone-500",
+											children: "W × D"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: `p-1.5 rounded border ${darkMode ? "bg-stone-900 border-stone-800" : "bg-white border-emerald-200"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "font-bold text-xs",
+											children: formatInchesShort(lastBimResult.stats.heightIn)
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "text-stone-500",
+											children: "Height"
+										})]
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: `rounded-md border px-2.5 py-1.5 flex items-center justify-between text-[10px] ${darkMode ? "bg-stone-900/90 border-stone-800 text-stone-300" : "bg-white/90 border-emerald-200/80 text-stone-700"}`,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "capitalize font-semibold",
+									children: [lastBimResult.stats.category, " BIM"]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "text-stone-500",
+									children: ["Placed on ", lastBimResult.levelName]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-3 gap-1.5 pt-0.5",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => onSwitchView("3d"),
+										className: `py-1.5 px-2 rounded-md border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${darkMode ? "bg-stone-900 border-stone-700 hover:bg-stone-800" : "bg-white border-stone-300 hover:bg-stone-100"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Box, { className: "w-3.5 h-3.5 text-amber-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "3D View" })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => onSwitchView("split"),
+										className: `py-1.5 px-2 rounded-md border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${darkMode ? "bg-stone-900 border-stone-700 hover:bg-stone-800" : "bg-white border-stone-300 hover:bg-stone-100"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Columns2, { className: "w-3.5 h-3.5 text-amber-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Split" })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => onSwitchView("2d"),
+										className: `py-1.5 px-2 rounded-md border text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${darkMode ? "bg-stone-900 border-stone-700 hover:bg-stone-800" : "bg-white border-stone-300 hover:bg-stone-100"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Map$1, { className: "w-3.5 h-3.5 text-amber-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "2D Plan" })]
+									})
+								]
+							})
+						]
+					})
+				]
+			})
+		]
 	});
 };
 // src/App.tsx
@@ -147919,19 +151499,16 @@ function App() {
 	]);
 	const handleAddUpperFloorSlab = (0, import_react.useCallback)((targetLevelId = activeLevelId === "level-1" ? "level-2" : activeLevelId) => {
 		const selectedWallIds = selectedIds.filter((id) => model.entities.some((e) => e.id === id && e.type === "wall"));
-		const res = addFloorSlabFromAccessibleWalls(model, targetLevelId, {
-			wallIds: selectedWallIds.length >= 3 ? selectedWallIds : void 0,
-			connectWallsToTarget: true
-		});
-		if (!res.createdFloor) {
+		const res = addFloorSlabFromAccessibleWalls(model, targetLevelId, { wallIds: selectedWallIds.length >= 3 ? selectedWallIds : void 0 });
+		if (!res.slab) {
 			logMessage("Could not generate floor slab: need at least 3 walls forming a footprint.", "error");
 			return;
 		}
 		const lvlName = (model.levels ?? []).find((l) => l.id === targetLevelId)?.name ?? targetLevelId;
 		updateEntities(res.entities, `Add ${lvlName} Slab from Floor 1 Walls`);
-		setSelectedIds([res.createdFloor.id]);
-		const areaStr = formatArea(polygonArea(res.createdFloor.polygon), model.settings.units);
-		logMessage(`Added ${lvlName} Slab (${areaStr}) from accessible Floor 1 walls and connected ${res.updatedWallCount} wall(s) to ${lvlName}.`, "result");
+		setSelectedIds([res.slab.id]);
+		const areaStr = formatArea(polygonArea(res.slab.polygon), model.settings.units);
+		logMessage(`Added ${lvlName} Slab (${areaStr}) from accessible Floor 1 walls and connected ${res.connectedWallsCount} wall(s) to ${lvlName}.`, "result");
 		addToast(`Added ${lvlName} Slab (${areaStr}).`, "success");
 	}, [
 		activeLevelId,
@@ -147944,7 +151521,7 @@ function App() {
 	const handleConnectRoofToParapet = (0, import_react.useCallback)((parapetHeightInches = 36) => {
 		const selectedWallIds = selectedIds.filter((id) => model.entities.some((e) => e.id === id && e.type === "wall"));
 		const res = connectRoofToTopOfParapet(model, {
-			parapetHeightInches,
+			parapetHeight: parapetHeightInches,
 			wallIds: selectedWallIds.length > 0 ? selectedWallIds : void 0
 		});
 		if (res.updatedWallCount === 0) {
@@ -149403,6 +152980,27 @@ function App() {
 							const next = syncHostedBimEntities(model.entities.map((e) => e.id === updated.id ? updated : e));
 							updateEntities(next, label);
 						},
+						onAttachWallsToRoof: (roofId, attach) => {
+							const targetRoof = model.entities.find((e) => e.type === "roof" && e.id === roofId);
+							if (!targetRoof) return;
+							const wallsUnder = findWallsUnderRoof(targetRoof, model.entities, model.levels || []);
+							const wallIdSet = new Set(wallsUnder.map((w) => w.id));
+							const nextEntities = model.entities.map((e) => {
+								if (e.type !== "wall") return e;
+								if (attach && wallIdSet.has(e.id)) return {
+									...e,
+									attachedRoofId: roofId
+								};
+								if (!attach && e.attachedRoofId === roofId) return {
+									...e,
+									attachedRoofId: void 0
+								};
+								return e;
+							});
+							const label = attach ? `Attach ${wallsUnder.length} Wall(s) to Roof` : "Detach Walls from Roof";
+							updateEntities(nextEntities, label);
+							logMessage(label, "result");
+						},
 						onDeleteSelected: handleDeleteSelectionOrStartErase,
 						onSetActiveLayer: (layerId) => commitModel({
 							...model,
@@ -149664,46 +153262,83 @@ function App() {
 							}),
 							(viewMode === "3d" || viewMode === "split") && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: `${viewMode === "split" ? "w-1/2" : "w-full"} h-full relative`,
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Canvas3D, {
-									ref: canvas3dRef,
-									model,
-									selectedIds,
-									onSelectIds: setSelectedIds,
-									darkMode,
-									tempHiddenIds,
-									tempIsolatedIds,
-									onResetTempHideIsolate: handleResetTempHideIsolate,
-									paintMode: activeTool === "paint",
-									onPaintWall: handlePaintWall3D,
-									discipline,
-									viewRebar,
-									analytical,
-									onToggleViewRebar: () => setViewRebar((v) => !v),
-									onToggleAnalytical: () => setAnalytical((a) => !a),
-									cameraView: viewMode === "3d" ? activeCamera : null,
-									onSaveCameraView: (c) => {
-										updateCamera(c, `Save ${c.name} View`);
-										logMessage(`Saved ${c.name}: the new position and direction are stored in the camera.`, "result");
-									},
-									onCameraChange: updateCamera,
-									onCloseCameraView: () => setActiveCameraId(null),
-									onLog: logMessage,
-									ground: ground3d,
-									onGroundChange: setGround3d,
-									sectionBox: sectionBox3d,
-									onToggleSectionBox: () => setSectionBox3d((v) => !v),
-									viewCube: viewCubeOn,
-									viewRequest: cubeRequest
-								}), viewMode === "3d" && activeTool === "paint" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ToolOptionsBar, {
-									activeTool,
-									roof: roofTool,
-									onRoofChange: setRoofTool,
-									onFinishRoof: createRoofFromSketchOrWalls,
-									facade: facadeTool,
-									onFacadeChange: setFacadeTool,
-									units: model.settings.units,
-									darkMode
-								})]
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Canvas3D, {
+										ref: canvas3dRef,
+										model,
+										selectedIds,
+										onSelectIds: setSelectedIds,
+										darkMode,
+										tempHiddenIds,
+										tempIsolatedIds,
+										onResetTempHideIsolate: handleResetTempHideIsolate,
+										paintMode: activeTool === "paint",
+										onPaintWall: handlePaintWall3D,
+										discipline,
+										viewRebar,
+										analytical,
+										onToggleViewRebar: () => setViewRebar((v) => !v),
+										onToggleAnalytical: () => setAnalytical((a) => !a),
+										cameraView: viewMode === "3d" ? activeCamera : null,
+										onSaveCameraView: (c) => {
+											updateCamera(c, `Save ${c.name} View`);
+											logMessage(`Saved ${c.name}: the new position and direction are stored in the camera.`, "result");
+										},
+										onCameraChange: updateCamera,
+										onCloseCameraView: () => setActiveCameraId(null),
+										onLog: logMessage,
+										ground: ground3d,
+										onGroundChange: setGround3d,
+										sectionBox: sectionBox3d,
+										onToggleSectionBox: () => setSectionBox3d((v) => !v),
+										viewCube: viewCubeOn,
+										viewRequest: cubeRequest
+									}),
+									viewMode === "3d" && activeTool === "paint" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ToolOptionsBar, {
+										activeTool,
+										roof: roofTool,
+										onRoofChange: setRoofTool,
+										onFinishRoof: createRoofFromSketchOrWalls,
+										facade: facadeTool,
+										onFacadeChange: setFacadeTool,
+										units: model.settings.units,
+										darkMode
+									}),
+									(() => {
+										const selRoof = selectedIds.length === 1 ? model.entities.find((e) => e.type === "roof" && e.id === selectedIds[0]) : void 0;
+										if (!selRoof || activeCamera) return null;
+										return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoofModifyBar, {
+											roof: selRoof,
+											allEntities: model.entities,
+											levels: model.levels || [],
+											units: model.settings.units,
+											darkMode,
+											onUpdateRoof: (nextRoof, label) => {
+												const next = model.entities.map((e) => e.id === nextRoof.id ? nextRoof : e);
+												updateEntities(next, label);
+											},
+											onAttachWallsToRoof: (roofId, attach) => {
+												const wallsUnder = findWallsUnderRoof(selRoof, model.entities, model.levels || []);
+												const wallIdSet = new Set(wallsUnder.map((w) => w.id));
+												const nextEntities = model.entities.map((e) => {
+													if (e.type !== "wall") return e;
+													if (attach && wallIdSet.has(e.id)) return {
+														...e,
+														attachedRoofId: roofId
+													};
+													if (!attach && e.attachedRoofId === roofId) return {
+														...e,
+														attachedRoofId: void 0
+													};
+													return e;
+												});
+												const label = attach ? `Attach ${wallsUnder.length} Wall(s) to Roof` : "Detach Walls from Roof";
+												updateEntities(nextEntities, label);
+												logMessage(label, "result");
+											}
+										});
+									})()
+								]
 							}),
 							viewMode === "elevation" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "w-full h-full relative flex",
@@ -149734,14 +153369,14 @@ function App() {
 								selectedIds,
 								onSelectIds: setSelectedIds,
 								darkMode,
-								onAddRoofOrUpperFloorSlab: (lvlId) => handleAddUpperFloorSlab(lvlId),
+								onAddUpperFloorSlab: (lvlId) => handleAddUpperFloorSlab(lvlId),
 								onConnectRoofToParapet: (parapetIn) => handleConnectRoofToParapet(parapetIn),
-								onOpenWallSection: () => handleOpenWallSection()
+								onOpenWallSection: (wId) => handleOpenWallSection(wId)
 							}),
 							viewMode === "wallsection" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WallSectionView, {
 								model,
-								selectedIds,
-								onSelectIds: setSelectedIds,
+								selectedWallId: selectedIds.find((id) => model.entities.some((e) => e.id === id && e.type === "wall")),
+								onSelectWallId: (wallId) => setSelectedIds([wallId]),
 								darkMode,
 								onAddUpperFloorSlab: (lvlId) => handleAddUpperFloorSlab(lvlId),
 								onConnectRoofToParapet: (parapetIn) => handleConnectRoofToParapet(parapetIn),
@@ -150139,16 +153774,30 @@ function App() {
 				open: aiDrawerOpen,
 				onClose: () => setAiDrawerOpen(false),
 				model,
-				onApplyModel: (nextModel, label) => {
+				onApplyModel: (nextModel, label, selectIds) => {
 					commitModel(nextModel, label);
-					setSelectedIds([]);
+					setSelectedIds(selectIds && selectIds.length > 0 ? selectIds : []);
 					setDrawingPoints([]);
 					setTempHiddenIds([]);
 					setTempIsolatedIds([]);
+					const ext = computeModelExtents(nextModel.entities.filter((e) => e.type !== "camera"));
+					const rect = svgRef.current?.getBoundingClientRect();
+					const viewW = rect?.width || 960;
+					const viewH = rect?.height || 640;
+					const drawerInset = aiDrawerOpen ? Math.min(440, viewW * .38) : 0;
+					const usableW = Math.max(320, viewW - drawerInset);
+					const modelW = Math.max(120, ext.maxX - ext.minX);
+					const modelH = Math.max(120, ext.maxY - ext.minY);
+					const nextZoom = Math.max(.25, Math.min(4, Math.min(usableW / (modelW * 1.32), viewH / (modelH * 1.32))));
+					const cx = (ext.minX + ext.maxX) / 2;
+					const cy = (ext.minY + ext.maxY) / 2;
 					setViewTransform({
-						panX: 160,
-						panY: 110,
-						zoom: 1.15
+						zoom: nextZoom,
+						panX: usableW / 2 - cx * nextZoom,
+						panY: viewH / 2 - cy * nextZoom
+					});
+					requestAnimationFrame(() => {
+						canvas3dRef.current?.setCameraPreset("fit");
 					});
 					logMessage(label, "result");
 					addToast(label, "success");
@@ -150156,6 +153805,9 @@ function App() {
 				onSwitchView: (mode) => {
 					setActiveCameraId(null);
 					setViewMode(mode);
+					if (mode === "3d" || mode === "split") requestAnimationFrame(() => {
+						canvas3dRef.current?.setCameraPreset("fit");
+					});
 				},
 				darkMode
 			})
