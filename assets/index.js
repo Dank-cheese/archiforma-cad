@@ -12222,7 +12222,7 @@ function trimAt$1(target, pickPoint, edges, modeOrOptions = "quick", allModelEnt
 			prevT = t;
 		}
 		intervals.push([prevT, 1]);
-		const clickT = projectPointOnSegment(pickPoint, S, E).t;
+		const clickT = projectPointOnSegment$1(pickPoint, S, E).t;
 		let clickedIdx = -1;
 		let minD = Infinity;
 		for (let i = 0; i < intervals.length; i++) {
@@ -12454,7 +12454,7 @@ function trimAt$1(target, pickPoint, edges, modeOrOptions = "quick", allModelEnt
 		let bestSegIdx = 0;
 		let bestDist = Infinity;
 		for (let i = 0; i < pts.length - 1; i++) {
-			const proj = projectPointOnSegment(pickPoint, pts[i], pts[i + 1]);
+			const proj = projectPointOnSegment$1(pickPoint, pts[i], pts[i + 1]);
 			if (proj.distance < bestDist) {
 				bestDist = proj.distance;
 				bestSegIdx = i;
@@ -12765,13 +12765,13 @@ function findTrimExtendCandidate(pt, entities, maxDist = 20) {
 	let bestEnt = null;
 	let bestDist = maxDist;
 	for (const ent of entities) if (ent.type === "line") {
-		const proj = projectPointOnSegment(pt, ent.start, ent.end);
+		const proj = projectPointOnSegment$1(pt, ent.start, ent.end);
 		if (proj.distance < bestDist) {
 			bestDist = proj.distance;
 			bestEnt = ent;
 		}
 	} else if (ent.type === "wall") {
-		const proj = projectPointOnSegment(pt, ent.start, ent.end);
+		const proj = projectPointOnSegment$1(pt, ent.start, ent.end);
 		const effectiveDist = Math.max(0, proj.distance - (ent.thickness ?? 4.5) / 2);
 		if (effectiveDist < bestDist) {
 			bestDist = effectiveDist;
@@ -12794,14 +12794,14 @@ function findTrimExtendCandidate(pt, entities, maxDist = 20) {
 	} else if (ent.type === "polyline") {
 		const pts = ent.points;
 		for (let i = 0; i < pts.length - 1; i++) {
-			const proj = projectPointOnSegment(pt, pts[i], pts[i + 1]);
+			const proj = projectPointOnSegment$1(pt, pts[i], pts[i + 1]);
 			if (proj.distance < bestDist) {
 				bestDist = proj.distance;
 				bestEnt = ent;
 			}
 		}
 		if (ent.closed && pts.length >= 3) {
-			const proj = projectPointOnSegment(pt, pts[pts.length - 1], pts[0]);
+			const proj = projectPointOnSegment$1(pt, pts[pts.length - 1], pts[0]);
 			if (proj.distance < bestDist) {
 				bestDist = proj.distance;
 				bestEnt = ent;
@@ -12825,7 +12825,7 @@ function findTrimExtendCandidate(pt, entities, maxDist = 20) {
 			[p4, p1]
 		];
 		for (const [a, b] of segs) {
-			const proj = projectPointOnSegment(pt, a, b);
+			const proj = projectPointOnSegment$1(pt, a, b);
 			if (proj.distance < bestDist) {
 				bestDist = proj.distance;
 				bestEnt = ent;
@@ -49889,7 +49889,7 @@ function computeHatchPatternLines(hatch) {
 			for (let e = 0; e < poly.length; e++) {
 				const a = poly[e];
 				const b = poly[(e + 1) % poly.length];
-				const inter = segmentIntersection(p1, p2, a, b);
+				const inter = segmentIntersection$1(p1, p2, a, b);
 				if (inter) hits.push(inter);
 			}
 			hits.sort((u, v) => dist$1(p1, u) - dist$1(p1, v));
@@ -55061,7 +55061,7 @@ function applyOrtho(from, to) {
 		y: to.y
 	};
 }
-function projectPointOnSegment(p, a, b) {
+function projectPointOnSegment$1(p, a, b) {
 	const ab = sub$1(b, a);
 	const lenSq = dot$2(ab, ab);
 	if (lenSq < 1e-9) return {
@@ -55091,7 +55091,7 @@ function projectPointOnLine(p, a, b) {
 		t
 	};
 }
-function segmentIntersection(a1, a2, b1, b2) {
+function segmentIntersection$1(a1, a2, b1, b2) {
 	const r = sub$1(a2, a1);
 	const s = sub$1(b2, b1);
 	const rxs = cross$1(r, s);
@@ -55490,7 +55490,7 @@ function findBestOsnap(cursorWorld, entities, layers, toleranceWorld, referenceP
 				y: midY
 			}, 2, e.id);
 			if (checkPerp && referencePoint && inSegBBox) {
-				const proj = projectPointOnSegment(referencePoint, seg.a, seg.b);
+				const proj = projectPointOnSegment$1(referencePoint, seg.a, seg.b);
 				if (proj.t > .02 && proj.t < .98) addCandidate("Perpendicular", proj.point, 2, e.id);
 			}
 			if (checkExtension && cursorWorld.x >= minX - 400 && cursorWorld.x <= maxX + 400 && cursorWorld.y >= minY - 400 && cursorWorld.y <= maxY + 400) {
@@ -55507,7 +55507,7 @@ function findBestOsnap(cursorWorld, entities, layers, toleranceWorld, referenceP
 					}
 				}
 			}
-			if (checkNearest && inSegBBox) addCandidate("Nearest", projectPointOnSegment(cursorWorld, seg.a, seg.b).point, 4, e.id);
+			if (checkNearest && inSegBBox) addCandidate("Nearest", projectPointOnSegment$1(cursorWorld, seg.a, seg.b).point, 4, e.id);
 		}
 		if (e.type === "circle" || e.type === "arc") {
 			const rBound = e.radius + toleranceWorld;
@@ -55577,7 +55577,7 @@ function findBestOsnap(cursorWorld, entities, layers, toleranceWorld, referenceP
 		const s1 = nearbySegments[i];
 		const s2 = nearbySegments[j];
 		if (dist$1(s1.a, s2.a) < 1e-4 || dist$1(s1.a, s2.b) < 1e-4 || dist$1(s1.b, s2.a) < 1e-4 || dist$1(s1.b, s2.b) < 1e-4) continue;
-		const pt = segmentIntersection(s1.a, s1.b, s2.a, s2.b);
+		const pt = segmentIntersection$1(s1.a, s1.b, s2.a, s2.b);
 		if (pt) addCandidate("Intersection", pt, 1, s1.entityId);
 	}
 	if (candidates.length === 0) return null;
@@ -56329,7 +56329,7 @@ function findEnclosedRoomAtPoint(clickPoint, walls) {
 		const len1 = dist$1(w1.start, w1.end);
 		const len2 = dist$1(w2.start, w2.end);
 		if (len1 < 1 || len2 < 1) continue;
-		const inter = segmentIntersection(w1.start, w1.end, w2.start, w2.end);
+		const inter = segmentIntersection$1(w1.start, w1.end, w2.start, w2.end);
 		if (inter) {
 			const t1 = dist$1(w1.start, inter) / len1;
 			const t2 = dist$1(w2.start, inter) / len2;
@@ -56337,11 +56337,11 @@ function findEnclosedRoomAtPoint(clickPoint, walls) {
 			splitParams.get(w2.id).push(Math.max(0, Math.min(1, t2)));
 		}
 		for (const ep of [w1.start, w1.end]) {
-			const proj = projectPointOnSegment(ep, w2.start, w2.end);
+			const proj = projectPointOnSegment$1(ep, w2.start, w2.end);
 			if (proj.distance <= SNAP_TOL) splitParams.get(w2.id).push(proj.t);
 		}
 		for (const ep of [w2.start, w2.end]) {
-			const proj = projectPointOnSegment(ep, w1.start, w1.end);
+			const proj = projectPointOnSegment$1(ep, w1.start, w1.end);
 			if (proj.distance <= SNAP_TOL) splitParams.get(w1.id).push(proj.t);
 		}
 	}
@@ -56475,9 +56475,9 @@ function computeWallFaces(wall) {
 */
 function findClosestWallFace(cursor, wall, threshold = 36) {
 	const faces = computeWallFaces(wall);
-	const cProj = projectPointOnSegment(cursor, faces.centerline.start, faces.centerline.end);
-	const eProj = projectPointOnSegment(cursor, faces.exterior.start, faces.exterior.end);
-	const iProj = projectPointOnSegment(cursor, faces.interior.start, faces.interior.end);
+	const cProj = projectPointOnSegment$1(cursor, faces.centerline.start, faces.centerline.end);
+	const eProj = projectPointOnSegment$1(cursor, faces.exterior.start, faces.exterior.end);
+	const iProj = projectPointOnSegment$1(cursor, faces.interior.start, faces.interior.end);
 	const cDist = dist$1(cursor, cProj.point);
 	const eDist = dist$1(cursor, eProj.point);
 	const iDist = dist$1(cursor, iProj.point);
@@ -56516,7 +56516,7 @@ function detectWallFaceUnderCursor(cursor, walls, threshold = 36, overrideFace =
 		const seg = computeWallFaces(best.wall)[overrideFace];
 		return {
 			face: overrideFace,
-			pointOnFace: projectPointOnSegment(cursor, seg.start, seg.end).point,
+			pointOnFace: projectPointOnSegment$1(cursor, seg.start, seg.end).point,
 			wall: best.wall
 		};
 	}
@@ -56626,7 +56626,7 @@ function syncAssociatedDimensions(entities) {
 				if (typeof offsetParam1 === "number") newP1 = lerpPoint(seg.start, seg.end, offsetParam1);
 				else if (ref1 === "start") newP1 = seg.start;
 				else if (ref1 === "end") newP1 = seg.end;
-				else newP1 = projectPointOnSegment(ent.p1, seg.start, seg.end).point;
+				else newP1 = projectPointOnSegment$1(ent.p1, seg.start, seg.end).point;
 			} else if (e1 && e1.type === "line") {
 				if (ref1 === "start") newP1 = e1.start;
 				else if (ref1 === "end") newP1 = e1.end;
@@ -56640,7 +56640,7 @@ function syncAssociatedDimensions(entities) {
 				if (typeof offsetParam2 === "number") newP2 = lerpPoint(seg.start, seg.end, offsetParam2);
 				else if (ref2 === "start") newP2 = seg.start;
 				else if (ref2 === "end") newP2 = seg.end;
-				else newP2 = projectPointOnSegment(ent.p2, seg.start, seg.end).point;
+				else newP2 = projectPointOnSegment$1(ent.p2, seg.start, seg.end).point;
 			} else if (e2 && e2.type === "line") {
 				if (ref2 === "start") newP2 = e2.start;
 				else if (ref2 === "end") newP2 = e2.end;
@@ -58056,8 +58056,8 @@ function breakEntity(entity, p1, p2) {
 	if (entity.type === "line" || entity.type === "wall") {
 		const S = entity.start;
 		const E = entity.end;
-		const t1 = projectPointOnSegment(p1, S, E).t;
-		const t2 = projectPointOnSegment(p2, S, E).t;
+		const t1 = projectPointOnSegment$1(p1, S, E).t;
+		const t2 = projectPointOnSegment$1(p2, S, E).t;
 		if (Math.abs(t1 - t2) < .005) {
 			const ptBreak = lerpPoint(S, E, t1);
 			return [{
@@ -58930,7 +58930,7 @@ function isEntityInSelectionBox(entity, allEntities, boxStart, boxEnd) {
 	];
 	for (const s of segs) {
 		if (s.a.x >= minX && s.a.x <= maxX && s.a.y >= minY && s.a.y <= maxY || s.b.x >= minX && s.b.x <= maxX && s.b.y >= minY && s.b.y <= maxY) return true;
-		for (const [b1, b2] of boxEdges) if (segmentIntersection(s.a, s.b, b1, b2)) return true;
+		for (const [b1, b2] of boxEdges) if (segmentIntersection$1(s.a, s.b, b1, b2)) return true;
 	}
 	const areaPoly = entity.type === "room" || entity.type === "floor" || entity.type === "roof" || entity.type === "hatch" ? entity.polygon : entity.type === "beamsystem" ? entity.boundary : null;
 	if (areaPoly && areaPoly.length >= 3) {
@@ -59281,18 +59281,11 @@ function createStarterWallTypes() {
 			defaultHeight: 108,
 			layers: [
 				{
-					id: "lyr-ext-gyp",
-					name: "Gypsum 5/8\"",
+					id: "lyr-ext-siding",
+					name: "Siding 3/4\"",
 					function: "finish1",
-					thickness: .625,
-					color: "#e7e5e4"
-				},
-				{
-					id: "lyr-ext-stud",
-					name: "Stud 5-1/2\"",
-					function: "structure",
-					thickness: 5.5,
-					color: "#f59e0b"
+					thickness: .75,
+					color: "#78716c"
 				},
 				{
 					id: "lyr-ext-sheath",
@@ -59302,11 +59295,18 @@ function createStarterWallTypes() {
 					color: "#a8a29e"
 				},
 				{
-					id: "lyr-ext-siding",
-					name: "Siding 3/4\"",
+					id: "lyr-ext-stud",
+					name: "Stud 5-1/2\"",
+					function: "structure",
+					thickness: 5.5,
+					color: "#f59e0b"
+				},
+				{
+					id: "lyr-ext-gyp",
+					name: "Gypsum 5/8\"",
 					function: "finish2",
-					thickness: .75,
-					color: "#78716c"
+					thickness: .625,
+					color: "#e7e5e4"
 				}
 			]
 		},
@@ -59448,18 +59448,11 @@ function createStarterWallTypes() {
 			interiorFinish: "knotty-pine",
 			layers: [
 				{
-					id: "lyr-cbb-pine",
-					name: "Knotty pine T&G 3/4\"",
+					id: "lyr-cbb-cedar",
+					name: "Cedar board & batten 1\"",
 					function: "finish1",
-					thickness: .75,
-					color: "#e3c48f"
-				},
-				{
-					id: "lyr-cbb-stud",
-					name: "Stud 2x6 + insulation",
-					function: "structure",
-					thickness: 5.5,
-					color: "#f2d6a2"
+					thickness: 1,
+					color: "#a4623d"
 				},
 				{
 					id: "lyr-cbb-sheath",
@@ -59469,11 +59462,18 @@ function createStarterWallTypes() {
 					color: "#c9a46b"
 				},
 				{
-					id: "lyr-cbb-cedar",
-					name: "Cedar board & batten 1\"",
+					id: "lyr-cbb-stud",
+					name: "Stud 2x6 + insulation",
+					function: "structure",
+					thickness: 5.5,
+					color: "#f2d6a2"
+				},
+				{
+					id: "lyr-cbb-pine",
+					name: "Knotty pine T&G 3/4\"",
 					function: "finish2",
-					thickness: 1,
-					color: "#a4623d"
+					thickness: .75,
+					color: "#e3c48f"
 				}
 			]
 		},
@@ -59849,8 +59849,14 @@ function computeWallLayerBands(wall, wallType, openings = [], sameLevelWalls = [
 	const { leftOffset } = getWallOffsetVectors(wall);
 	const totalThickness = getWallTypeTotalThickness(wallType) || wall.thickness;
 	const scaleRatio = wall.thickness / Math.max(.125, totalThickness);
+	const hosted = openings.filter((o) => isHostedOpening(o) && o.wallId === wall.id);
+	const wallLevel = wall.levelId || "level-1";
+	const sameLevel = sameLevelWalls.filter((w) => (w.levelId || "level-1") === wallLevel);
+	const levelWalls = sameLevel.length ? sameLevel : [wall];
+	const orientedLayersFor = (w, wt) => exteriorSideOf(w, levelWalls) === "right" ? [...wt.layers].reverse() : wt.layers;
+	const orderedLayers = orientedLayersFor(wall, wallType);
 	let cur = leftOffset;
-	const layers = wallType.layers.map((lyr) => {
+	const layers = orderedLayers.map((lyr) => {
 		const thick = lyr.thickness * scaleRatio;
 		const r = {
 			...lyr,
@@ -59860,8 +59866,6 @@ function computeWallLayerBands(wall, wallType, openings = [], sameLevelWalls = [
 		cur -= thick;
 		return r;
 	});
-	const hosted = openings.filter((o) => isHostedOpening(o) && o.wallId === wall.id);
-	const levelWalls = sameLevelWalls.length ? sameLevelWalls : [wall];
 	const crossings = crossingCuts(wall, levelWalls).map((x) => ({
 		s0: x.s0,
 		s1: x.s1,
@@ -59881,13 +59885,14 @@ function computeWallLayerBands(wall, wallType, openings = [], sameLevelWalls = [
 		};
 		const k = w.thickness / Math.max(.125, getWallTypeTotalThickness(wt) || w.thickness);
 		const isF = (l) => l.function === "finish1" || l.function === "finish2";
+		const oLayers = orientedLayersFor(w, wt);
 		let left = 0;
-		for (const l of wt.layers) {
+		for (const l of oLayers) {
 			if (!isF(l)) break;
 			left += l.thickness * k;
 		}
 		let right = 0;
-		for (const l of [...wt.layers].reverse()) {
+		for (const l of [...oLayers].reverse()) {
 			if (!isF(l)) break;
 			right += l.thickness * k;
 		}
@@ -59949,7 +59954,7 @@ function computeWallLayerBands(wall, wallType, openings = [], sameLevelWalls = [
 		endS,
 		finishGaps
 	}).map((b, i) => ({
-		layer: wallType.layers[i],
+		layer: orderedLayers[i],
 		polygons: b.polygons,
 		dividerLine: b.dividers.length ? b.dividers.map(([start, end]) => ({
 			start,
@@ -59968,7 +59973,7 @@ function findGridIntersections(grids) {
 	for (let i = 0; i < grids.length; i++) for (let j = i + 1; j < grids.length; j++) {
 		const g1 = grids[i];
 		const g2 = grids[j];
-		const pt = segmentIntersection(g1.start, g1.end, g2.start, g2.end);
+		const pt = segmentIntersection$1(g1.start, g1.end, g2.start, g2.end);
 		if (pt) results.push({
 			point: pt,
 			label: `${g1.label}-${g2.label}`,
@@ -62970,6 +62975,119 @@ function computeElevation(model, dir, opts) {
 				rot: 0,
 				color: "#1e3a8a"
 			});
+		}
+		const refPlanes = (model.referencePlanes || []).filter((rp) => rp.visible !== false);
+		for (const rp of refPlanes) {
+			const col = rp.color || "#10b981";
+			if (rp.kind === "horizontal" && typeof rp.elevation === "number") {
+				const y = -rp.elevation;
+				prims.push({
+					k: "poly",
+					pts: [{
+						x: x0,
+						y
+					}, {
+						x: x1,
+						y
+					}],
+					closed: false,
+					stroke: col,
+					w: .22,
+					dash: [2.5, 1.5]
+				});
+				const dR = paper(1.1);
+				prims.push({
+					k: "poly",
+					pts: [
+						{
+							x: x0 - dR,
+							y
+						},
+						{
+							x: x0,
+							y: y - dR
+						},
+						{
+							x: x0 + dR,
+							y
+						},
+						{
+							x: x0,
+							y: y + dR
+						}
+					],
+					closed: true,
+					fill: col,
+					stroke: col,
+					w: .12
+				});
+				prims.push({
+					k: "text",
+					p: {
+						x: x0 - paper(2.2),
+						y: y - paper(1.2)
+					},
+					text: `RP · ${rp.name}`,
+					size: 1.9,
+					align: "right",
+					rot: 0,
+					color: col,
+					bold: true
+				});
+				prims.push({
+					k: "text",
+					p: {
+						x: x0 - paper(2.2),
+						y: y + paper(1.4)
+					},
+					text: `${rp.elevation >= 0 ? "+" : ""}${formatLength(rp.elevation, model.settings.units)}`,
+					size: 1.7,
+					align: "right",
+					rot: 0,
+					color: col
+				});
+			} else if (rp.kind === "vertical" && rp.start && rp.end) {
+				const dx = rp.end.x - rp.start.x;
+				const dy = rp.end.y - rp.start.y;
+				const len = Math.hypot(dx, dy);
+				if (len > 1) {
+					if (Math.abs(dx / len * vb.look.x + dy / len * vb.look.y) > .85) {
+						const u = project({
+							x: (rp.start.x + rp.end.x) / 2,
+							y: (rp.start.y + rp.end.y) / 2
+						}, 0).x;
+						const yTop = minY - paper(6);
+						const yBot = -ground + paper(4);
+						prims.push({
+							k: "poly",
+							pts: [{
+								x: u,
+								y: yTop
+							}, {
+								x: u,
+								y: yBot
+							}],
+							closed: false,
+							stroke: col,
+							w: .18,
+							dash: [2.5, 1.5]
+						});
+						prims.push({
+							k: "text",
+							p: {
+								x: u,
+								y: yTop - paper(1.8)
+							},
+							text: `RP · ${rp.name}`,
+							size: 1.8,
+							align: "center",
+							rot: 0,
+							color: col,
+							bold: true
+						});
+					}
+				}
+			}
 		}
 		for (const { g } of roofGeoms) {
 			if (g.style === "flat") continue;
@@ -67003,6 +67121,39 @@ var COMMAND_REGISTRY = [
 		}
 	},
 	{
+		id: "refplane",
+		name: "Reference Plane",
+		primaryAlias: "RP",
+		aliases: ["RP", "REFPLANE"],
+		category: "Build (BIM)",
+		description: "Draws a dashed green vertical Reference Plane across all levels in 2D plan and 3D for alignment and snapping.",
+		howToUse: [
+			"Type RP or REFPLANE and press Enter.",
+			"Click the start point and end point on the 2D plan to place a named reference plane.",
+			"Type PLANES (or click RP next to LL in the top bar) to add horizontal elevation planes or edit/toggle all planes."
+		],
+		run: (ctx) => ctx.activateTool("refplane")
+	},
+	{
+		id: "planes",
+		name: "Reference Planes Manager",
+		primaryAlias: "PLANES",
+		aliases: [
+			"PLANES",
+			"PLANE",
+			"WORKPLANE",
+			"DATUM"
+		],
+		category: "Build (BIM)",
+		description: "Opens the Reference Planes manager right alongside Levels (LL) to add horizontal elevation planes or vertical plan reference planes.",
+		howToUse: ["Type PLANES or click RP next to LL in the top bar.", "Add horizontal elevation planes (Sill, Head, Ceiling, Parapet, custom Z) or axis-aligned / drawn vertical planes."],
+		run: (ctx) => {
+			if (ctx.openPlanesManager) ctx.openPlanesManager();
+			else if (ctx.openLevelManager) ctx.openLevelManager();
+			else ctx.logMessage("Opened Reference Planes Manager.", "info");
+		}
+	},
+	{
 		id: "select",
 		name: "Select",
 		primaryAlias: "SEL",
@@ -67981,6 +68132,7 @@ function getToolStepHint(tool, step, selectedCount) {
 		case "stair": return step === 0 ? "STAIR (ST): Click start point of straight stair run (base level)" : "STAIR (ST): Move cursor to set run direction and click end point (risers/treads auto-calculated)";
 		case "column": return "COLUMN (CL): Click to place column (snaps automatically to structural grid intersections; press R to rotate)";
 		case "grid": return step === 0 ? "GRID (GR): Click start point of structural grid line" : "GRID (GR): Click end point of grid line (bubble label A, B, C / 1, 2, 3 assigned automatically)";
+		case "refplane": return step === 0 ? "REFERENCE PLANE (RP): Click start point of dashed green alignment plane" : "REFERENCE PLANE (RP): Click end point of alignment plane (visible across all levels in 2D, 3D & Elevations)";
 		case "pipe": return step === 0 ? "PIPE (PI): Click start point of plumbing pipe run (choose system & diameter in options bar)" : "PIPE (PI): Click next pipe point, or press Enter to finish run";
 		case "plumbingfixture": return "PLUMBING EQUIPMENT (PFX): Click to place equipment (press R to rotate 90°, choose item in options bar)";
 		case "conduit": return step === 0 ? "CONDUIT (EW): Click start point of electrical conduit/wire run" : "CONDUIT (EW): Click next route point, or press Enter to finish run";
@@ -69947,6 +70099,19 @@ var PencilRuler = createLucideIcon("pencil-ruler", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Pencil = createLucideIcon("pencil", [["path", {
+	d: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+	key: "1a8usu"
+}], ["path", {
+	d: "m15 5 4 4",
+	key: "1mk7zo"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Play = createLucideIcon("play", [["path", {
 	d: "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z",
 	key: "10ikf1"
@@ -71090,7 +71255,7 @@ var Zap = createLucideIcon("zap", [["path", {
 	key: "1xq2db"
 }]]);
 // src/components/TopBar.tsx
-var TopBar = ({ projectName, onChangeProjectName, canUndo, canRedo, onUndo, onRedo, onSaveLocal, onNewBlankProject, onLoadSampleProject, onExportJson, onImportJson, onImportDxf, onExportDxf, onExportIfc, onExportPdf, onExport2dPng, onExport3dPng, viewMode, onChangeViewMode, discipline = "combined", onChangeDiscipline, levels = [], activeLevelId = "level-1", onSelectLevel, onChangeActiveLevel, onOpenLevelManager, onOpenLevelModal, onOpenVisibilityModal, units, onToggleUnits, darkMode, onToggleDarkMode, onOpenHelp, onOpenShortcuts, onStartTour, uiMode = "beginner", onToggleUiMode, savedNotice, onOpenUiPreferences, ribbonCollapsed = false, onToggleRibbonCollapsed, propertiesCollapsed = false, onTogglePropertiesCollapsed, viewCubeOn = true, onToggleViewCube, aiDrawerOpen = false, onToggleAiDrawer }) => {
+var TopBar = ({ projectName, onChangeProjectName, canUndo, canRedo, onUndo, onRedo, onSaveLocal, onNewBlankProject, onLoadSampleProject, onExportJson, onImportJson, onImportDxf, onExportDxf, onExportIfc, onExportPdf, onExport2dPng, onExport3dPng, viewMode, onChangeViewMode, discipline = "combined", onChangeDiscipline, levels = [], activeLevelId = "level-1", onSelectLevel, onChangeActiveLevel, onOpenLevelManager, onOpenLevelModal, onOpenPlanesModal, refPlanesCount = 0, workPlaneOptions = [], activeWorkPlaneId = "wp-level", onChangeWorkPlane, showWorkPlaneGrid = false, onToggleWorkPlaneGrid, onOpenVisibilityModal, units, onToggleUnits, darkMode, onToggleDarkMode, onOpenHelp, onOpenShortcuts, onStartTour, uiMode = "beginner", onToggleUiMode, savedNotice, onOpenUiPreferences, ribbonCollapsed = false, onToggleRibbonCollapsed, propertiesCollapsed = false, onTogglePropertiesCollapsed, viewCubeOn = true, onToggleViewCube, aiDrawerOpen = false, onToggleAiDrawer }) => {
 	const [afMenuOpen, setAfMenuOpen] = (0, import_react.useState)(false);
 	const [afSection, setAfSection] = (0, import_react.useState)("main");
 	const afBtnRef = (0, import_react.useRef)(null);
@@ -71676,6 +71841,66 @@ var TopBar = ({ projectName, onChangeProjectName, canUndo, canRedo, onUndo, onRe
 								title: "Manage Levels & Elevations (LL)",
 								className: `px-1.5 py-0.5 rounded text-[10px] font-mono font-bold transition-colors cursor-pointer ${darkMode ? "bg-stone-800 hover:bg-stone-700 text-amber-400" : "bg-white hover:bg-stone-200 text-amber-700 border border-stone-200"}`,
 								children: "LL"
+							}),
+							workPlaneOptions.length > 0 && onChangeWorkPlane && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `h-4 w-px mx-0.5 ${darkMode ? "bg-stone-700" : "bg-stone-300"}` }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SquareDashed, { className: `w-3.5 h-3.5 shrink-0 ${activeWorkPlaneId && activeWorkPlaneId !== "wp-level" ? "text-emerald-500" : "text-emerald-600/80 dark:text-emerald-400/80"}` }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+									"aria-label": "Active BIM Work Plane",
+									"data-testid": "topbar-workplane-select",
+									value: activeWorkPlaneId || "wp-level",
+									onChange: (e) => onChangeWorkPlane(e.target.value),
+									title: "Active Work Plane for creating BIM (XY Level, Front/Back XZ, Left/Right YZ, or Custom Reference Plane)",
+									className: `text-xs font-semibold py-0.5 pr-1 max-w-[138px] truncate bg-transparent focus:outline-none cursor-pointer ${activeWorkPlaneId && activeWorkPlaneId !== "wp-level" ? "text-emerald-600 dark:text-emerald-400" : darkMode ? "text-stone-200" : "text-stone-700"}`,
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+											label: "Level Plane",
+											children: workPlaneOptions.filter((o) => o.group === "level").map((opt) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+												value: opt.id,
+												className: darkMode ? "bg-stone-900 text-stone-100" : "bg-white text-stone-900",
+												children: ["Plane: ", opt.shortLabel]
+											}, opt.id))
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+											label: "Standard BIM Planes",
+											children: workPlaneOptions.filter((o) => o.group === "standard").map((opt) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+												value: opt.id,
+												className: darkMode ? "bg-stone-900 text-stone-100" : "bg-white text-stone-900",
+												children: ["Plane: ", opt.shortLabel]
+											}, opt.id))
+										}),
+										workPlaneOptions.some((o) => o.group === "custom") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+											label: "Custom Reference Planes",
+											children: workPlaneOptions.filter((o) => o.group === "custom").map((opt) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+												value: opt.id,
+												className: darkMode ? "bg-stone-900 text-stone-100" : "bg-white text-stone-900",
+												children: [opt.shortLabel, opt.kind === "horizontal" && opt.elevation !== void 0 ? ` (${formatLength(opt.elevation, units)})` : " (Vert)"]
+											}, opt.id))
+										})
+									]
+								})
+							] }),
+							onToggleWorkPlaneGrid && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								"data-testid": "topbar-workplane-grid-btn",
+								onClick: onToggleWorkPlaneGrid,
+								"aria-pressed": showWorkPlaneGrid,
+								"aria-label": "Toggle 3D Work Plane Grid",
+								title: showWorkPlaneGrid ? "Hide 3D Work Plane Grid" : "Show 3D Work Plane Grid on active plane",
+								className: `p-1 rounded transition-colors cursor-pointer ${showWorkPlaneGrid ? "bg-emerald-600 text-white" : darkMode ? "bg-stone-800 hover:bg-stone-700 text-stone-300" : "bg-white hover:bg-stone-200 text-stone-600 border border-stone-200"}`,
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Grid3x3, { className: "w-3 h-3" })
+							}),
+							onOpenPlanesModal && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								"data-testid": "topbar-planes-btn",
+								onClick: onOpenPlanesModal,
+								"aria-label": "Manage Reference Planes (RP)",
+								title: "Add & Manage Reference / Work Planes (RP)",
+								className: `px-1.5 py-0.5 rounded text-[10px] font-mono font-bold transition-colors cursor-pointer flex items-center gap-0.5 ${darkMode ? "bg-stone-800 hover:bg-stone-700 text-emerald-400" : "bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200"}`,
+								children: ["RP", refPlanesCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "px-1 rounded-full bg-emerald-600 text-white text-[9px] leading-tight",
+									children: refPlanesCount
+								})]
 							})
 						]
 					}),
@@ -72195,6 +72420,13 @@ var RIBBON_TOOL_TABS = {
 					icon: Hash
 				},
 				{
+					id: "refplane",
+					label: "Ref Plane",
+					alias: "RP",
+					tooltip: "Reference Plane (RP) — Draw dashed green alignment & datum reference plane in 2D/3D",
+					icon: SquareDashed
+				},
+				{
 					id: "camera",
 					label: "Camera",
 					alias: "CAM",
@@ -72597,7 +72829,7 @@ var BlockSvgThumbnail = ({ block, size = "sm" }) => {
 		})
 	});
 };
-var RibbonUI = ({ activeTab, onChangeTab, collapsed, onToggleCollapsed, compact = false, onToggleCompact, activeTool, onSelectTool, onDeleteAction, blocks, activeInsertBlockId, onSelectInsertBlock, insertRotation, onChangeInsertRotation, insertScale, onChangeInsertScale, onOpenBlockEditor, viewMode, onChangeViewMode, elevationDir, onOpenElevation, onOpenRoofPlan, onOpenStructuralView, sections, activeScheduleTab, onOpenScheduleTab, onExportPdf, onOpenLevelModal, onOpenVisibilityModal, viewCubeOn = true, onToggleViewCube, units, darkMode, uiMode = "beginner", mobileOpen = false, onMobileClose }) => {
+var RibbonUI = ({ activeTab, onChangeTab, collapsed, onToggleCollapsed, compact = false, onToggleCompact, activeTool, onSelectTool, onDeleteAction, blocks, activeInsertBlockId, onSelectInsertBlock, insertRotation, onChangeInsertRotation, insertScale, onChangeInsertScale, onOpenBlockEditor, viewMode, onChangeViewMode, elevationDir, onOpenElevation, onOpenRoofPlan, onOpenStructuralView, sections, activeScheduleTab, onOpenScheduleTab, onExportPdf, onOpenLevelModal, onOpenPlanesModal, onOpenVisibilityModal, viewCubeOn = true, onToggleViewCube, units, darkMode, uiMode = "beginner", mobileOpen = false, onMobileClose }) => {
 	const [libQuery, setLibQuery] = (0, import_react.useState)("");
 	const [libCat, setLibCat] = (0, import_react.useState)("All");
 	const [galleryOpen, setGalleryOpen] = (0, import_react.useState)(false);
@@ -73023,7 +73255,11 @@ var RibbonUI = ({ activeTab, onChangeTab, collapsed, onToggleCollapsed, compact 
 							onOpenLevelModal && renderActionBtn("manage-levels", "Levels", "LL", Layers$1, false, () => {
 								onOpenLevelModal();
 								onMobileClose?.();
-							}, "Manage Building Levels & Elevations (LL)")
+							}, "Manage Building Levels & Elevations (LL)"),
+							onOpenPlanesModal && renderActionBtn("manage-planes", "Planes", "RP", SquareDashed, false, () => {
+								onOpenPlanesModal();
+								onMobileClose?.();
+							}, "Add & Manage Reference / Work Planes (RP)")
 						]
 					}), !compact && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "text-[10px] font-medium text-center text-stone-500 dark:text-stone-400 pt-0.5 leading-none",
@@ -77409,7 +77645,7 @@ var LengthInput = ({ label, inches, units, onChange, darkMode }) => {
 		})]
 	});
 };
-var RightPanel = ({ selectedEntities, allEntities, layers, activeLayer, levels = [], activeLevelId = "level-1", viewMode = "2d", onSelectLevelPlan, onOpenRoofPlan, onOpenLevelModal, onConnectFloor1Walls, onAddUpperFloorSlab, onConnectRoofToParapet, onOpenWallSection, wallTypes = [], activeWallTypeId = "wt-ext-2x6", onChangeActiveWallType, onOpenWallTypeEditor, floorTypes = [], onUpdateFloorType, columnTypes = [], onUpdateColumnType, doorTypes = [], onUpdateDoorType, windowTypes = [], onUpdateWindowType, units, settings, onUpdateEntity, onAttachWallsToRoof, onDeleteSelected, onSetActiveLayer, onUpdateLayer, onUpdateLayersBatch, onAddLayer, onUpdateSettings, layersExpanded, onToggleLayersExpanded, onOpenBlockEditor, onExplodeSelected, onOpenUniversalEditType, onOpenCamera, viewsSlot, structureJoins, onStructuralAction, darkMode, mobileOpen = false, onMobileClose, desktopCollapsed = false, onToggleDesktopCollapse, side = "left", activeSidebarTab, onChangeSidebarTab }) => {
+var RightPanel = ({ selectedEntities, allEntities, layers, activeLayer, levels = [], activeLevelId = "level-1", viewMode = "2d", onSelectLevelPlan, onOpenRoofPlan, onOpenLevelModal, onOpenPlanesModal, refPlanesCount = 0, onConnectFloor1Walls, onAddUpperFloorSlab, onConnectRoofToParapet, onOpenWallSection, wallTypes = [], activeWallTypeId = "wt-ext-2x6", onChangeActiveWallType, onOpenWallTypeEditor, floorTypes = [], onUpdateFloorType, columnTypes = [], onUpdateColumnType, doorTypes = [], onUpdateDoorType, windowTypes = [], onUpdateWindowType, units, settings, onUpdateEntity, onAttachWallsToRoof, onDeleteSelected, onSetActiveLayer, onUpdateLayer, onUpdateLayersBatch, onAddLayer, onUpdateSettings, layersExpanded, onToggleLayersExpanded, onOpenBlockEditor, onExplodeSelected, onOpenUniversalEditType, onOpenCamera, viewsSlot, structureJoins, onStructuralAction, darkMode, mobileOpen = false, onMobileClose, desktopCollapsed = false, onToggleDesktopCollapse, side = "left", activeSidebarTab, onChangeSidebarTab }) => {
 	const [internalTab, setInternalTab] = (0, import_react.useState)("properties");
 	const currentTab = activeSidebarTab ?? internalTab;
 	const setCurrentTab = (tab) => {
@@ -79369,11 +79605,19 @@ var RightPanel = ({ selectedEntities, allEntities, layers, activeLayer, levels =
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 									className: "text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Building2, { className: "w-3 h-3" }), "Floor & Roof Plans"]
-								}), onOpenLevelModal && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									onClick: onOpenLevelModal,
-									className: "text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer",
-									children: "Levels…"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center gap-2",
+									children: [onOpenLevelModal && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: onOpenLevelModal,
+										className: "text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer",
+										children: "Levels…"
+									}), onOpenPlanesModal && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: onOpenPlanesModal,
+										className: "text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer",
+										children: ["Planes", refPlanesCount > 0 ? ` (${refPlanesCount})` : "…"]
+									})]
 								})]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -82563,12 +82807,491 @@ var BlockEditorModal = ({ isOpen, onClose, blocks, initialBlockId, units, onSave
 		})
 	});
 };
+// src/engine/refPlanes.ts
+var DEFAULT_REF_PLANE_COLOR = "#10b981";
+var REF_PLANE_COLORS = [
+	{
+		label: "Emerald (Revit)",
+		value: "#10b981"
+	},
+	{
+		label: "Cyan",
+		value: "#06b6d4"
+	},
+	{
+		label: "Violet",
+		value: "#8b5cf6"
+	},
+	{
+		label: "Amber",
+		value: "#f59e0b"
+	},
+	{
+		label: "Rose",
+		value: "#f43f5e"
+	}
+];
+var HORIZONTAL_PLANE_PRESETS = [
+	{
+		id: "sill",
+		label: "Window Sill",
+		offsetFromLevel: 36,
+		color: "#10b981"
+	},
+	{
+		id: "counter",
+		label: "Counter / Mid",
+		offsetFromLevel: 48,
+		color: "#06b6d4"
+	},
+	{
+		id: "head",
+		label: "Door / Window Head",
+		offsetFromLevel: 84,
+		color: "#10b981"
+	},
+	{
+		id: "ceiling",
+		label: "Ceiling Datum",
+		offsetFromLevel: 96,
+		color: "#8b5cf6"
+	},
+	{
+		id: "parapet",
+		label: "Parapet Top",
+		offsetFromLevel: 144,
+		color: "#f59e0b"
+	}
+];
+/**
+* Computes plan (X, Y) and vertical (Z) extents for placing datum/reference planes cleanly around the building.
+*/
+function computeModelDatumBounds(model, marginXY = 48) {
+	let minX = Infinity;
+	let maxX = -Infinity;
+	let minY = Infinity;
+	let maxY = -Infinity;
+	const eatPt = (p) => {
+		if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+		if (p.x < minX) minX = p.x;
+		if (p.x > maxX) maxX = p.x;
+		if (p.y < minY) minY = p.y;
+		if (p.y > maxY) maxY = p.y;
+	};
+	for (const e of model.entities) if (e.type === "wall" || e.type === "line" || e.type === "grid" || e.type === "beam") {
+		eatPt(e.start);
+		eatPt(e.end);
+	} else if (e.type === "floor" || e.type === "roof" || e.type === "room") for (const p of e.polygon || []) eatPt(p);
+	else if (e.type === "column" || e.type === "footing") eatPt(e.position);
+	else if (e.type === "rectangle") {
+		eatPt(e.p1);
+		eatPt(e.p2);
+	}
+	if (!Number.isFinite(minX) || !Number.isFinite(maxX) || maxX - minX < 24) {
+		minX = 0;
+		maxX = 336;
+	}
+	if (!Number.isFinite(minY) || !Number.isFinite(maxY) || maxY - minY < 24) {
+		minY = 0;
+		maxY = 216;
+	}
+	const levels = model.levels || [];
+	let minZ = levels.length ? Math.min(...levels.map((l) => l.elevation)) : 0;
+	let maxZ = levels.length ? Math.max(...levels.map((l) => l.elevation)) + 108 : 216;
+	for (const rp of model.referencePlanes || []) if (rp.kind === "horizontal" && typeof rp.elevation === "number") {
+		if (rp.elevation < minZ) minZ = rp.elevation;
+		if (rp.elevation > maxZ) maxZ = rp.elevation;
+	}
+	return {
+		minX: minX - marginXY,
+		maxX: maxX + marginXY,
+		minY: minY - marginXY,
+		maxY: maxY + marginXY,
+		minZ: Math.min(0, minZ) - 12,
+		maxZ: maxZ + 36
+	};
+}
+function createHorizontalRefPlane(opts) {
+	return {
+		id: `rp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+		name: opts.name.trim() || "Ref Plane",
+		kind: "horizontal",
+		elevation: opts.elevation,
+		levelId: opts.levelId,
+		color: opts.color || "#10b981",
+		visible: true,
+		showIn3D: true
+	};
+}
+function createVerticalRefPlane(opts) {
+	return {
+		id: `rp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+		name: opts.name.trim() || "Ref Plane",
+		kind: "vertical",
+		start: { ...opts.start },
+		end: { ...opts.end },
+		color: opts.color || "#10b981",
+		visible: true,
+		showIn3D: true
+	};
+}
+/**
+* Creates an axis-aligned vertical reference plane along X = coord (N–S) or Y = coord (E–W)
+* spanning the current model bounds.
+*/
+function createAxisRefPlane(opts) {
+	const b = computeModelDatumBounds(opts.model, 54);
+	const start = opts.axis === "x" ? {
+		x: opts.coord,
+		y: b.minY
+	} : {
+		x: b.minX,
+		y: opts.coord
+	};
+	const end = opts.axis === "x" ? {
+		x: opts.coord,
+		y: b.maxY
+	} : {
+		x: b.maxX,
+		y: opts.coord
+	};
+	return createVerticalRefPlane({
+		name: opts.name,
+		start,
+		end,
+		color: opts.color
+	});
+}
+function segmentIntersection(a1, a2, b1, b2) {
+	const dax = a2.x - a1.x;
+	const day = a2.y - a1.y;
+	const dbx = b2.x - b1.x;
+	const dby = b2.y - b1.y;
+	const denom = dax * dby - day * dbx;
+	if (Math.abs(denom) < 1e-6) return null;
+	const t = ((b1.x - a1.x) * dby - (b1.y - a1.y) * dbx) / denom;
+	const u = ((b1.x - a1.x) * day - (b1.y - a1.y) * dax) / denom;
+	if (t < -.001 || t > 1.001 || u < -.001 || u > 1.001) return null;
+	return {
+		x: a1.x + t * dax,
+		y: a1.y + t * day
+	};
+}
+function projectPointOnSegment(p, a, b) {
+	const dx = b.x - a.x;
+	const dy = b.y - a.y;
+	const lenSq = dx * dx + dy * dy;
+	if (lenSq < 1e-9) return {
+		point: a,
+		dist: Math.hypot(p.x - a.x, p.y - a.y),
+		t: 0
+	};
+	const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
+	const pt = {
+		x: a.x + t * dx,
+		y: a.y + t * dy
+	};
+	return {
+		point: pt,
+		dist: Math.hypot(p.x - pt.x, p.y - pt.y),
+		t
+	};
+}
+/**
+* Snaps a 2D plan cursor point to visible vertical reference planes:
+* 1. Plane-to-plane intersections (highest priority)
+* 2. Endpoints & midpoints
+* 3. Perpendicular foot from refPoint (when drawing)
+* 4. Nearest point along the reference plane line
+*/
+function snapPointToRefPlanes(cursor, planes, tol, refPoint) {
+	if (!planes || planes.length === 0) return null;
+	const vertical = planes.filter((p) => p.kind === "vertical" && p.visible !== false && !!p.start && !!p.end);
+	if (vertical.length === 0) return null;
+	let bestResult = null;
+	let bestScore = Infinity;
+	const consider = (point, type, entityId, priorityBias) => {
+		const d = Math.hypot(cursor.x - point.x, cursor.y - point.y);
+		if (d > tol) return;
+		const score = d + priorityBias;
+		if (score < bestScore) {
+			bestScore = score;
+			bestResult = {
+				point,
+				type,
+				entityId
+			};
+		}
+	};
+	for (let i = 0; i < vertical.length; i++) for (let j = i + 1; j < vertical.length; j++) {
+		const ix = segmentIntersection(vertical[i].start, vertical[i].end, vertical[j].start, vertical[j].end);
+		if (ix) consider(ix, "Intersection", vertical[i].id, -tol * .35);
+	}
+	for (const rp of vertical) {
+		consider(rp.start, "Endpoint", rp.id, -tol * .25);
+		consider(rp.end, "Endpoint", rp.id, -tol * .25);
+		consider({
+			x: (rp.start.x + rp.end.x) / 2,
+			y: (rp.start.y + rp.end.y) / 2
+		}, "Midpoint", rp.id, -tol * .2);
+		if (refPoint) consider(projectPointOnSegment(refPoint, rp.start, rp.end).point, "Perpendicular", rp.id, -tol * .15);
+		const nearest = projectPointOnSegment(cursor, rp.start, rp.end);
+		if (nearest.dist <= tol) consider(nearest.point, "Nearest", rp.id, 0);
+	}
+	return bestResult;
+}
+/**
+* Formats the next default name for a new Reference Plane (e.g. "Ref Plane 1", "Ref Plane 2").
+*/
+function nextRefPlaneName(existing, prefix = "Ref Plane") {
+	const list = existing || [];
+	let n = list.length + 1;
+	const used = new Set(list.map((p) => p.name.toLowerCase()));
+	while (used.has(`${prefix} ${n}`.toLowerCase())) n++;
+	return `${prefix} ${n}`;
+}
+/**
+* Lists all selectable Work Planes for creating BIM:
+* - Active Level (XY horizontal)
+* - Built-in Vertical Planes (Front/Back XZ, Left/Right YZ)
+* - User-created Reference Planes (Horizontal Z & Vertical Plan)
+*/
+function listAvailableWorkPlanes(model) {
+	const levels = model.levels || [];
+	const activeLvl = levels.find((l) => l.id === (model.activeLevelId || "level-1")) || levels[0] || {
+		id: "level-1",
+		name: "Level 1",
+		elevation: 0
+	};
+	const out = [
+		{
+			id: "wp-level",
+			name: `${activeLvl.name} (XY Horizontal)`,
+			shortLabel: `${activeLvl.name} (XY)`,
+			kind: "horizontal",
+			group: "level",
+			color: "#0ea5e9",
+			elevation: activeLvl.elevation
+		},
+		{
+			id: "wp-front",
+			name: "Front Plane (South · XZ)",
+			shortLabel: "Front (XZ)",
+			kind: "vertical",
+			group: "standard",
+			color: "#10b981"
+		},
+		{
+			id: "wp-back",
+			name: "Back Plane (North · XZ)",
+			shortLabel: "Back (XZ)",
+			kind: "vertical",
+			group: "standard",
+			color: "#10b981"
+		},
+		{
+			id: "wp-left",
+			name: "Left Plane (West · YZ)",
+			shortLabel: "Left (YZ)",
+			kind: "vertical",
+			group: "standard",
+			color: "#06b6d4"
+		},
+		{
+			id: "wp-right",
+			name: "Right Plane (East · YZ)",
+			shortLabel: "Right (YZ)",
+			kind: "vertical",
+			group: "standard",
+			color: "#06b6d4"
+		}
+	];
+	for (const rp of model.referencePlanes || []) out.push({
+		id: rp.id,
+		name: rp.kind === "horizontal" ? `${rp.name} (Horiz Z)` : `${rp.name} (Vert Plan)`,
+		shortLabel: rp.name,
+		kind: rp.kind,
+		group: "custom",
+		color: rp.color || "#10b981",
+		elevation: rp.kind === "horizontal" ? rp.elevation ?? 0 : void 0
+	});
+	return out;
+}
+/**
+* Resolves a workPlaneId (or model.activeWorkPlaneId) into concrete 3D/2D plane geometry.
+*/
+function resolveActiveWorkPlane(model, overridePlaneId) {
+	const planeId = overridePlaneId !== void 0 ? overridePlaneId : model.activeWorkPlaneId;
+	const levels = model.levels || [];
+	const activeLvl = levels.find((l) => l.id === (model.activeLevelId || "level-1")) || levels[0] || {
+		id: "level-1",
+		name: "Level 1",
+		elevation: 0
+	};
+	if (!planeId || planeId === "wp-level") return {
+		id: "wp-level",
+		name: `${activeLvl.name} (XY)`,
+		kind: "horizontal",
+		elevation: activeLvl.elevation,
+		color: "#0ea5e9",
+		isDefaultLevel: true
+	};
+	const matchingLvl = levels.find((l) => l.id === planeId);
+	if (matchingLvl) return {
+		id: matchingLvl.id,
+		name: `${matchingLvl.name} (XY)`,
+		kind: "horizontal",
+		elevation: matchingLvl.elevation,
+		color: "#0ea5e9",
+		isDefaultLevel: matchingLvl.id === activeLvl.id
+	};
+	const bounds = computeModelDatumBounds(model, 0);
+	const pad = 24;
+	const makeVertical = (id, name, start, end, color, explicitNormal) => {
+		const dx = end.x - start.x;
+		const dy = end.y - start.y;
+		const len = Math.hypot(dx, dy) || 1;
+		const normal = explicitNormal || {
+			x: -dy / len,
+			y: dx / len
+		};
+		const angleDeg = Math.atan2(dy, dx) * 180 / Math.PI;
+		return {
+			id,
+			name,
+			kind: "vertical",
+			start,
+			end,
+			midpoint: {
+				x: (start.x + end.x) / 2,
+				y: (start.y + end.y) / 2
+			},
+			normal,
+			angleDeg,
+			color,
+			isDefaultLevel: false
+		};
+	};
+	if (planeId === "wp-front") return makeVertical("wp-front", "Front Plane (South · XZ)", {
+		x: bounds.minX - pad,
+		y: bounds.maxY
+	}, {
+		x: bounds.maxX + pad,
+		y: bounds.maxY
+	}, "#10b981", {
+		x: 0,
+		y: 1
+	});
+	if (planeId === "wp-back") return makeVertical("wp-back", "Back Plane (North · XZ)", {
+		x: bounds.maxX + pad,
+		y: bounds.minY
+	}, {
+		x: bounds.minX - pad,
+		y: bounds.minY
+	}, "#10b981", {
+		x: 0,
+		y: -1
+	});
+	if (planeId === "wp-left") return makeVertical("wp-left", "Left Plane (West · YZ)", {
+		x: bounds.minX,
+		y: bounds.minY - pad
+	}, {
+		x: bounds.minX,
+		y: bounds.maxY + pad
+	}, "#06b6d4", {
+		x: -1,
+		y: 0
+	});
+	if (planeId === "wp-right") return makeVertical("wp-right", "Right Plane (East · YZ)", {
+		x: bounds.maxX,
+		y: bounds.maxY + pad
+	}, {
+		x: bounds.maxX,
+		y: bounds.minY - pad
+	}, "#06b6d4", {
+		x: 1,
+		y: 0
+	});
+	const rp = (model.referencePlanes || []).find((p) => p.id === planeId);
+	if (rp) {
+		if (rp.kind === "horizontal") return {
+			id: rp.id,
+			name: rp.name,
+			kind: "horizontal",
+			elevation: rp.elevation ?? activeLvl.elevation,
+			color: rp.color || "#10b981",
+			isDefaultLevel: false
+		};
+		if (rp.start && rp.end) return makeVertical(rp.id, rp.name, rp.start, rp.end, rp.color || "#10b981");
+	}
+	return {
+		id: "wp-level",
+		name: `${activeLvl.name} (XY)`,
+		kind: "horizontal",
+		elevation: activeLvl.elevation,
+		color: "#0ea5e9",
+		isDefaultLevel: true
+	};
+}
+/**
+* Returns the Z offset (in inches) of the active horizontal Work Plane relative to the active level.
+* Returns 0 when using the default active level plane or a vertical work plane.
+*/
+function computeWorkPlaneElevationOffset(model, overridePlaneId) {
+	const plane = resolveActiveWorkPlane(model, overridePlaneId);
+	if (plane.kind !== "horizontal" || plane.isDefaultLevel) return 0;
+	const levels = model.levels || [];
+	const activeLvl = levels.find((l) => l.id === (model.activeLevelId || "level-1")) || levels[0] || {
+		id: "level-1",
+		name: "Level 1",
+		elevation: 0
+	};
+	return Math.round((plane.elevation - activeLvl.elevation) * 100) / 100;
+}
+/**
+* Computes BIM placement (position, rotation, elevationOffset) hosted directly on a Work Plane.
+*/
+function computePlacementOnWorkPlane(model, plane, _width, depth) {
+	const levels = model.levels || [];
+	const activeLvl = levels.find((l) => l.id === (model.activeLevelId || "level-1")) || levels[0] || {
+		id: "level-1",
+		name: "Level 1",
+		elevation: 0
+	};
+	if (plane.kind === "horizontal") return {
+		rotation: 0,
+		elevationOffset: Math.round((plane.elevation - activeLvl.elevation) * 100) / 100
+	};
+	const offset = Math.max(2, depth / 2 + 2);
+	return {
+		position: {
+			x: Math.round(plane.midpoint.x + plane.normal.x * offset),
+			y: Math.round(plane.midpoint.y + plane.normal.y * offset)
+		},
+		rotation: Math.round(plane.angleDeg * 10) / 10,
+		elevationOffset: 0
+	};
+}
 // src/components/BimModals.tsx
-var LevelManagerModal = ({ isOpen, onClose, levels, activeLevelId, units, onSelectLevel, onUpdateLevels }) => {
+var LevelManagerModal = ({ isOpen, onClose, levels, activeLevelId, units, onSelectLevel, onUpdateLevels, initialTab = "levels", referencePlanes = [], onUpdateReferencePlanes, onStartDrawRefPlane, modelBoundsSource, activeWorkPlaneId = "wp-level", onSelectWorkPlane, showWorkPlaneGrid = false, onToggleWorkPlaneGrid }) => {
+	const [activeTab, setActiveTab] = (0, import_react.useState)(initialTab);
 	const [newName, setNewName] = (0, import_react.useState)("");
 	const [newElevationText, setNewElevationText] = (0, import_react.useState)("");
+	const [planeKind, setPlaneKind] = (0, import_react.useState)("horizontal");
+	const [planeName, setPlaneName] = (0, import_react.useState)("");
+	const [planeValueText, setPlaneValueText] = (0, import_react.useState)("");
+	const [planeAxis, setPlaneAxis] = (0, import_react.useState)("x");
+	const [planeColor, setPlaneColor] = (0, import_react.useState)(DEFAULT_REF_PLANE_COLOR);
+	(0, import_react.useEffect)(() => {
+		if (isOpen) setActiveTab(initialTab);
+	}, [isOpen, initialTab]);
 	if (!isOpen) return null;
 	const sortedLevels = [...levels].sort((a, b) => a.elevation - b.elevation);
+	const activeLevel = levels.find((l) => l.id === activeLevelId) || sortedLevels[0] || {
+		id: "level-1",
+		name: "Level 1",
+		elevation: 0
+	};
 	const handleElevationEdit = (id, raw) => {
 		const parsed = parseLengthInput(raw, units);
 		if (parsed !== null && Number.isFinite(parsed)) onUpdateLevels(levels.map((l) => l.id === id ? {
@@ -82602,10 +83325,82 @@ var LevelManagerModal = ({ isOpen, onClose, levels, activeLevelId, units, onSele
 		const remaining = levels.filter((l) => l.id !== id);
 		onUpdateLevels(remaining, activeLevelId === id ? remaining[0].id : activeLevelId);
 	};
+	const updatePlanes = (next) => {
+		onUpdateReferencePlanes?.(next);
+	};
+	const handleAddPlane = (e) => {
+		e.preventDefault();
+		if (!onUpdateReferencePlanes) return;
+		if (planeKind === "horizontal") {
+			const defaultElev = activeLevel.elevation + 84;
+			const parsedElev = planeValueText.trim() ? parseLengthInput(planeValueText, units) ?? defaultElev : defaultElev;
+			const created = createHorizontalRefPlane({
+				name: planeName.trim() || nextRefPlaneName(referencePlanes, "Elev Plane"),
+				elevation: parsedElev,
+				levelId: activeLevel.id,
+				color: planeColor
+			});
+			updatePlanes([...referencePlanes, created]);
+		} else {
+			const parsedCoord = planeValueText.trim() ? parseLengthInput(planeValueText, units) ?? 120 : 120;
+			const name = planeName.trim() || nextRefPlaneName(referencePlanes, planeAxis === "x" ? "Plane X" : "Plane Y");
+			const created = createAxisRefPlane({
+				axis: planeAxis,
+				coord: parsedCoord,
+				name,
+				model: modelBoundsSource || {
+					entities: [],
+					levels,
+					referencePlanes
+				},
+				color: planeColor
+			});
+			updatePlanes([...referencePlanes, created]);
+		}
+		setPlaneName("");
+		setPlaneValueText("");
+	};
+	const handleQuickPreset = (presetLabel, offsetFromLevel, color) => {
+		if (!onUpdateReferencePlanes) return;
+		const elev = activeLevel.elevation + offsetFromLevel;
+		const created = createHorizontalRefPlane({
+			name: `${activeLevel.name} · ${presetLabel}`,
+			elevation: elev,
+			levelId: activeLevel.id,
+			color: color || "#10b981"
+		});
+		updatePlanes([...referencePlanes, created]);
+	};
+	const handlePlaneNameEdit = (id, name) => {
+		if (!name.trim()) return;
+		updatePlanes(referencePlanes.map((p) => p.id === id ? {
+			...p,
+			name: name.trim()
+		} : p));
+	};
+	const handlePlaneElevEdit = (id, raw) => {
+		const parsed = parseLengthInput(raw, units);
+		if (parsed !== null && Number.isFinite(parsed)) updatePlanes(referencePlanes.map((p) => p.id === id ? {
+			...p,
+			elevation: parsed
+		} : p));
+	};
+	const handleCyclePlaneColor = (id) => {
+		updatePlanes(referencePlanes.map((p) => {
+			if (p.id !== id) return p;
+			const nextCol = REF_PLANE_COLORS[(REF_PLANE_COLORS.findIndex((c) => c.value === (p.color || "#10b981")) + 1) % REF_PLANE_COLORS.length].value;
+			return {
+				...p,
+				color: nextCol
+			};
+		}));
+	};
+	const allPlanesVisible = referencePlanes.length > 0 && referencePlanes.every((p) => p.visible !== false);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "w-full max-w-lg rounded-lg border shadow-2xl overflow-hidden",
+			"data-testid": "level-planes-modal",
+			className: "w-full max-w-xl rounded-lg border shadow-2xl overflow-hidden",
 			style: {
 				backgroundColor: "var(--bg-panel)",
 				borderColor: "var(--border-main)",
@@ -82620,102 +83415,444 @@ var LevelManagerModal = ({ isOpen, onClose, levels, activeLevelId, units, onSele
 					},
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "flex items-center gap-2",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Layers$1, { className: "w-4 h-4 text-amber-600 dark:text-amber-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						children: [activeTab === "levels" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Layers$1, { className: "w-4 h-4 text-amber-600 dark:text-amber-400" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SquareDashed, { className: "w-4 h-4 text-emerald-600 dark:text-emerald-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 							className: "text-sm font-semibold",
-							children: "Building Levels & Elevations (LL)"
+							children: activeTab === "levels" ? "Building Levels & Elevations (LL)" : "Reference & Work Planes (RP)"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "text-[11px]",
 							style: { color: "var(--text-muted)" },
-							children: "Each level has its own 2D plan; 3D view stacks all levels by elevation"
+							children: activeTab === "levels" ? "Each level has its own 2D plan; 3D view stacks all levels by elevation" : "Add horizontal elevation datums or vertical alignment planes across 2D, 3D & Elevations"
 						})] })]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: onClose,
-						className: "p-1 rounded hover:bg-stone-500/15",
+						className: "p-1 rounded hover:bg-stone-500/15 cursor-pointer",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-4 h-4" })
 					})]
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "p-4 space-y-4 max-h-[75vh] overflow-y-auto",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "space-y-1.5",
-						children: sortedLevels.slice().reverse().map((lvl) => {
-							const isActive = lvl.id === activeLevelId;
-							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: `flex items-center gap-2 p-2 rounded border transition-colors ${isActive ? "border-amber-500/70 bg-amber-500/10" : "border-stone-500/20 hover:bg-stone-500/5"}`,
+				onUpdateReferencePlanes && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-1 px-4 pt-2.5 border-b",
+					style: { borderColor: "var(--border-main)" },
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						"data-testid": "modal-tab-levels",
+						onClick: () => setActiveTab("levels"),
+						className: `flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer -mb-px ${activeTab === "levels" ? "border-amber-600 text-amber-600 dark:text-amber-400" : "border-transparent opacity-70 hover:opacity-100"}`,
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Layers$1, { className: "w-3.5 h-3.5" }),
+							"Levels (",
+							levels.length,
+							")"
+						]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						"data-testid": "modal-tab-planes",
+						onClick: () => setActiveTab("planes"),
+						className: `flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer -mb-px ${activeTab === "planes" ? "border-emerald-600 text-emerald-600 dark:text-emerald-400" : "border-transparent opacity-70 hover:opacity-100"}`,
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SquareDashed, { className: "w-3.5 h-3.5" }),
+							"Reference Planes (",
+							referencePlanes.length,
+							")"
+						]
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "p-4 space-y-4 max-h-[70vh] overflow-y-auto",
+					children: activeTab === "levels" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "space-y-1.5",
+							children: sortedLevels.slice().reverse().map((lvl) => {
+								const isActive = lvl.id === activeLevelId;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: `flex items-center gap-2 p-2 rounded border transition-colors ${isActive ? "border-amber-500/70 bg-amber-500/10" : "border-stone-500/20 hover:bg-stone-500/5"}`,
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => onSelectLevel(lvl.id),
+											className: `px-2 py-1 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer ${isActive ? "bg-amber-600 text-white" : "border border-stone-500/30 hover:bg-stone-500/15"}`,
+											title: "Make this the active 2D plan level",
+											children: isActive ? "ACTIVE" : "Switch"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											type: "text",
+											defaultValue: lvl.name,
+											onBlur: (e) => handleNameEdit(lvl.id, e.target.value),
+											onKeyDown: (e) => {
+												if (e.key === "Enter") handleNameEdit(lvl.id, e.target.value);
+											},
+											className: "flex-1 min-w-0 px-2 py-1 rounded border text-xs font-medium bg-transparent",
+											style: { borderColor: "var(--border-main)" }
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center gap-1",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "text-[10px] uppercase tracking-wider",
+												style: { color: "var(--text-muted)" },
+												children: "Elev:"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+												type: "text",
+												defaultValue: formatLength(lvl.elevation, units),
+												onBlur: (e) => handleElevationEdit(lvl.id, e.target.value),
+												onKeyDown: (e) => {
+													if (e.key === "Enter") handleElevationEdit(lvl.id, e.target.value);
+												},
+												className: "w-24 px-2 py-1 rounded border text-xs font-mono text-right bg-transparent",
+												style: { borderColor: "var(--border-main)" }
+											}, `${lvl.id}-${lvl.elevation}-${units}`)]
+										}),
+										levels.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => handleDeleteLevel(lvl.id),
+											className: "p-1.5 rounded text-red-500 hover:bg-red-500/10 cursor-pointer",
+											title: "Delete level",
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3.5 h-3.5" })
+										})
+									]
+								}, lvl.id);
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+							onSubmit: handleAddLevel,
+							className: "pt-3 border-t flex items-center gap-2",
+							style: { borderColor: "var(--border-main)" },
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "text",
+									placeholder: "New level name (e.g. Level 3)",
+									value: newName,
+									onChange: (e) => setNewName(e.target.value),
+									className: "flex-1 px-2.5 py-1.5 rounded border text-xs bg-transparent",
+									style: { borderColor: "var(--border-main)" }
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "text",
+									placeholder: `Elev (e.g. 27'-0")`,
+									value: newElevationText,
+									onChange: (e) => setNewElevationText(e.target.value),
+									className: "w-28 px-2.5 py-1.5 rounded border text-xs font-mono bg-transparent",
+									style: { borderColor: "var(--border-main)" }
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "submit",
+									className: "flex items-center gap-1 px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium cursor-pointer",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-3.5 h-3.5" }), "Add Story"]
+								})
+							]
+						}),
+						onUpdateReferencePlanes && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "pt-2 border-t flex items-center justify-between gap-2 text-xs",
+							style: { borderColor: "var(--border-main)" },
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								style: { color: "var(--text-muted)" },
+								children: "Need a datum or alignment plane (head height, parapet, axis)?"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => setActiveTab("planes"),
+								className: "flex items-center gap-1 px-2.5 py-1 rounded border border-emerald-600/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 text-xs font-semibold shrink-0 cursor-pointer",
 								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SquareDashed, { className: "w-3.5 h-3.5" }),
+									"Add Plane (",
+									referencePlanes.length,
+									")"
+								]
+							})]
+						})
+					] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						onSelectWorkPlane && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "p-2.5 rounded-lg border space-y-2",
+							style: {
+								borderColor: "var(--border-main)",
+								backgroundColor: "var(--bg-elevated)"
+							},
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-[10px] font-bold uppercase tracking-wider",
+									style: { color: "var(--text-muted)" },
+									children: "Active BIM Work Plane (sketch & host new BIM)"
+								}), onToggleWorkPlaneGrid && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: onToggleWorkPlaneGrid,
+									className: `px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${showWorkPlaneGrid ? "bg-emerald-600 text-white border-emerald-600" : "border-stone-500/30 hover:bg-stone-500/10"}`,
+									children: showWorkPlaneGrid ? "3D Plane Grid: ON" : "3D Plane Grid: OFF"
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "flex flex-wrap gap-1.5",
+								children: [
+									{
+										id: "wp-level",
+										label: `${activeLevel.name} (XY)`
+									},
+									{
+										id: "wp-front",
+										label: "Front (XZ)"
+									},
+									{
+										id: "wp-back",
+										label: "Back (XZ)"
+									},
+									{
+										id: "wp-left",
+										label: "Left (YZ)"
+									},
+									{
+										id: "wp-right",
+										label: "Right (YZ)"
+									}
+								].map((wp) => {
+									const isAct = (activeWorkPlaneId || "wp-level") === wp.id;
+									return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 										type: "button",
-										onClick: () => onSelectLevel(lvl.id),
-										className: `px-2 py-1 rounded text-[11px] font-mono font-semibold transition-colors ${isActive ? "bg-amber-600 text-white" : "border border-stone-500/30 hover:bg-stone-500/15"}`,
-										title: "Make this the active 2D plan level",
-										children: isActive ? "ACTIVE" : "Switch"
+										"data-testid": `workplane-btn-${wp.id}`,
+										onClick: () => onSelectWorkPlane(wp.id),
+										className: `px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors cursor-pointer ${isAct ? "bg-emerald-600 text-white border-emerald-600" : "border-stone-500/30 hover:border-emerald-500/60 hover:bg-emerald-500/10"}`,
+										children: wp.label
+									}, wp.id);
+								})
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "space-y-1.5",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "text-[10px] font-bold uppercase tracking-wider",
+									style: { color: "var(--text-muted)" },
+									children: [
+										"Quick Elevation Planes (relative to ",
+										activeLevel.name,
+										")"
+									]
+								}), onStartDrawRefPlane && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									"data-testid": "draw-refplane-2d-btn",
+									onClick: () => {
+										onClose();
+										onStartDrawRefPlane();
+									},
+									className: "flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, { className: "w-3 h-3" }), "Draw on 2D Plan (RP)"]
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "flex flex-wrap gap-1.5",
+								children: HORIZONTAL_PLANE_PRESETS.map((preset) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									"data-testid": `preset-plane-${preset.id}`,
+									onClick: () => handleQuickPreset(preset.label, preset.offsetFromLevel, preset.color),
+									className: "px-2 py-1 rounded border text-[11px] font-medium hover:bg-emerald-500/10 hover:border-emerald-500/50 transition-colors cursor-pointer",
+									style: { borderColor: "var(--border-main)" },
+									title: `Add horizontal plane at ${formatLength(activeLevel.elevation + preset.offsetFromLevel, units)}`,
+									children: [
+										"+ ",
+										preset.label,
+										" (",
+										formatLength(activeLevel.elevation + preset.offsetFromLevel, units),
+										")"
+									]
+								}, preset.id))
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "space-y-1.5",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "text-[10px] font-bold uppercase tracking-wider",
+									style: { color: "var(--text-muted)" },
+									children: [
+										"Active Reference Planes (",
+										referencePlanes.length,
+										")"
+									]
+								}), referencePlanes.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => updatePlanes(referencePlanes.map((p) => ({
+										...p,
+										visible: !allPlanesVisible
+									}))),
+									className: "text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer",
+									children: allPlanesVisible ? "Hide All" : "Show All"
+								})]
+							}), referencePlanes.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "p-4 rounded border border-dashed text-center text-xs",
+								style: {
+									borderColor: "var(--border-main)",
+									color: "var(--text-muted)"
+								},
+								children: [
+									"No reference planes yet. Pick a preset above, add a horizontal or axis plane below, or draw one directly on the 2D plan (",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "font-mono font-semibold",
+										children: "RP"
+									}),
+									")."
+								]
+							}) : referencePlanes.map((rp) => {
+								const col = rp.color || "#10b981";
+								const isVis = rp.visible !== false;
+								const is3D = rp.showIn3D !== false;
+								const isWorkActive = activeWorkPlaneId === rp.id;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									"data-testid": `refplane-row-${rp.id}`,
+									className: `flex items-center gap-2 p-2 rounded border transition-colors ${isWorkActive ? "border-emerald-500/80 bg-emerald-500/10" : isVis ? "border-stone-500/25" : "border-stone-500/15 opacity-60"}`,
+									children: [
+										onSelectWorkPlane && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => onSelectWorkPlane(isWorkActive ? "wp-level" : rp.id),
+											className: `px-2 py-1 rounded text-[10px] font-mono font-semibold shrink-0 transition-colors cursor-pointer ${isWorkActive ? "bg-emerald-600 text-white" : "border border-stone-500/30 hover:bg-emerald-500/15"}`,
+											title: isWorkActive ? "Active BIM Work Plane (click to reset to Active Level)" : "Set as Active BIM Work Plane for creating elements",
+											children: isWorkActive ? "ACTIVE" : "Use"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => handleCyclePlaneColor(rp.id),
+											className: "w-3.5 h-3.5 rounded-full shrink-0 border border-black/20 cursor-pointer",
+											style: { backgroundColor: col },
+											title: "Click to cycle plane color"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: `px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase shrink-0 ${rp.kind === "horizontal" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-cyan-500/15 text-cyan-700 dark:text-cyan-300"}`,
+											children: rp.kind === "horizontal" ? "HORIZ" : "VERT"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											type: "text",
+											defaultValue: rp.name,
+											onBlur: (e) => handlePlaneNameEdit(rp.id, e.target.value),
+											onKeyDown: (e) => {
+												if (e.key === "Enter") handlePlaneNameEdit(rp.id, e.target.value);
+											},
+											className: "flex-1 min-w-0 px-2 py-1 rounded border text-xs font-medium bg-transparent",
+											style: { borderColor: "var(--border-main)" }
+										}),
+										rp.kind === "horizontal" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center gap-1 shrink-0",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "text-[10px] uppercase",
+												style: { color: "var(--text-muted)" },
+												children: "Z:"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+												type: "text",
+												defaultValue: formatLength(rp.elevation ?? 0, units),
+												onBlur: (e) => handlePlaneElevEdit(rp.id, e.target.value),
+												onKeyDown: (e) => {
+													if (e.key === "Enter") handlePlaneElevEdit(rp.id, e.target.value);
+												},
+												className: "w-20 px-1.5 py-1 rounded border text-xs font-mono text-right bg-transparent",
+												style: { borderColor: "var(--border-main)" }
+											}, `${rp.id}-${rp.elevation}-${units}`)]
+										}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-[11px] font-mono shrink-0 px-1.5",
+											style: { color: "var(--text-muted)" },
+											children: rp.start && rp.end ? Math.abs(rp.start.x - rp.end.x) < .5 ? `X=${formatLength(rp.start.x, units)}` : Math.abs(rp.start.y - rp.end.y) < .5 ? `Y=${formatLength(rp.start.y, units)}` : `L=${formatLength(Math.hypot(rp.end.x - rp.start.x, rp.end.y - rp.start.y), units)}` : "Plan"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => updatePlanes(referencePlanes.map((p) => p.id === rp.id ? {
+												...p,
+												visible: !isVis
+											} : p)),
+											className: "p-1 rounded hover:bg-stone-500/15 cursor-pointer",
+											title: isVis ? "Hide reference plane" : "Show reference plane",
+											children: isVis ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, { className: "w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EyeOff, { className: "w-3.5 h-3.5 opacity-60" })
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => updatePlanes(referencePlanes.map((p) => p.id === rp.id ? {
+												...p,
+												showIn3D: !is3D
+											} : p)),
+											className: `p-1 rounded hover:bg-stone-500/15 cursor-pointer ${is3D ? "text-emerald-600 dark:text-emerald-400" : "opacity-40"}`,
+											title: is3D ? "Visible in 3D view (click to hide in 3D)" : "Hidden in 3D view (click to show in 3D)",
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Box, { className: "w-3.5 h-3.5" })
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => updatePlanes(referencePlanes.filter((p) => p.id !== rp.id)),
+											className: "p-1 rounded text-red-500 hover:bg-red-500/10 cursor-pointer",
+											title: "Delete reference plane",
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3.5 h-3.5" })
+										})
+									]
+								}, rp.id);
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+							onSubmit: handleAddPlane,
+							className: "pt-3 border-t space-y-2",
+							style: { borderColor: "var(--border-main)" },
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center gap-1",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => setPlaneKind("horizontal"),
+										className: `px-2 py-1 rounded text-[11px] font-semibold border transition-colors cursor-pointer ${planeKind === "horizontal" ? "bg-emerald-600 text-white border-emerald-600" : "border-stone-500/30 hover:bg-stone-500/10"}`,
+										children: "Horizontal (Z Elev)"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => setPlaneKind("vertical"),
+										className: `px-2 py-1 rounded text-[11px] font-semibold border transition-colors cursor-pointer ${planeKind === "vertical" ? "bg-emerald-600 text-white border-emerald-600" : "border-stone-500/30 hover:bg-stone-500/10"}`,
+										children: "Vertical (Plan Axis)"
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "flex items-center gap-1.5",
+									children: REF_PLANE_COLORS.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => setPlaneColor(c.value),
+										className: `w-4 h-4 rounded-full cursor-pointer transition-transform ${planeColor === c.value ? "ring-2 ring-offset-1 ring-stone-400 scale-110" : "opacity-70 hover:opacity-100"}`,
+										style: { backgroundColor: c.value },
+										title: c.label
+									}, c.value))
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center gap-2",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "text",
+										"data-testid": "new-refplane-name",
+										placeholder: planeKind === "horizontal" ? "Plane name (e.g. Parapet Datum)" : "Plane name (e.g. Garage Centerline)",
+										value: planeName,
+										onChange: (e) => setPlaneName(e.target.value),
+										className: "flex-1 px-2.5 py-1.5 rounded border text-xs bg-transparent",
+										style: { borderColor: "var(--border-main)" }
+									}),
+									planeKind === "vertical" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+										"aria-label": "Reference Plane Axis",
+										value: planeAxis,
+										onChange: (e) => setPlaneAxis(e.target.value),
+										className: "px-2 py-1.5 rounded border text-xs font-mono bg-transparent cursor-pointer",
+										style: { borderColor: "var(--border-main)" },
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+											value: "x",
+											className: "text-stone-900",
+											children: "X (N–S)"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+											value: "y",
+											className: "text-stone-900",
+											children: "Y (E–W)"
+										})]
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 										type: "text",
-										defaultValue: lvl.name,
-										onBlur: (e) => handleNameEdit(lvl.id, e.target.value),
-										onKeyDown: (e) => {
-											if (e.key === "Enter") handleNameEdit(lvl.id, e.target.value);
-										},
-										className: "flex-1 min-w-0 px-2 py-1 rounded border text-xs font-medium bg-transparent",
+										"data-testid": "new-refplane-value",
+										placeholder: planeKind === "horizontal" ? `Z (e.g. 7'-0")` : `${planeAxis.toUpperCase()} (e.g. 14'-0")`,
+										value: planeValueText,
+										onChange: (e) => setPlaneValueText(e.target.value),
+										className: "w-28 px-2.5 py-1.5 rounded border text-xs font-mono bg-transparent",
 										style: { borderColor: "var(--border-main)" }
 									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "flex items-center gap-1",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "text-[10px] uppercase tracking-wider",
-											style: { color: "var(--text-muted)" },
-											children: "Elev:"
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-											type: "text",
-											defaultValue: formatLength(lvl.elevation, units),
-											onBlur: (e) => handleElevationEdit(lvl.id, e.target.value),
-											onKeyDown: (e) => {
-												if (e.key === "Enter") handleElevationEdit(lvl.id, e.target.value);
-											},
-											className: "w-24 px-2 py-1 rounded border text-xs font-mono text-right bg-transparent",
-											style: { borderColor: "var(--border-main)" }
-										}, `${lvl.id}-${lvl.elevation}-${units}`)]
-									}),
-									levels.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: () => handleDeleteLevel(lvl.id),
-										className: "p-1.5 rounded text-red-500 hover:bg-red-500/10",
-										title: "Delete level",
-										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3.5 h-3.5" })
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "submit",
+										"data-testid": "add-refplane-submit",
+										className: "flex items-center gap-1 px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium cursor-pointer shrink-0",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-3.5 h-3.5" }), "Add Plane"]
 									})
 								]
-							}, lvl.id);
+							})]
 						})
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-						onSubmit: handleAddLevel,
-						className: "pt-3 border-t flex items-center gap-2",
-						style: { borderColor: "var(--border-main)" },
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								type: "text",
-								placeholder: "New level name (e.g. Level 3)",
-								value: newName,
-								onChange: (e) => setNewName(e.target.value),
-								className: "flex-1 px-2.5 py-1.5 rounded border text-xs bg-transparent",
-								style: { borderColor: "var(--border-main)" }
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								type: "text",
-								placeholder: `Elev (e.g. 27'-0")`,
-								value: newElevationText,
-								onChange: (e) => setNewElevationText(e.target.value),
-								className: "w-28 px-2.5 py-1.5 rounded border text-xs font-mono bg-transparent",
-								style: { borderColor: "var(--border-main)" }
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "submit",
-								className: "flex items-center gap-1 px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-3.5 h-3.5" }), "Add Story"]
-							})
-						]
-					})]
+					] })
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "px-4 py-2.5 border-t flex items-center justify-between text-[11px]",
@@ -82724,10 +83861,10 @@ var LevelManagerModal = ({ isOpen, onClose, levels, activeLevelId, units, onSele
 						backgroundColor: "var(--bg-elevated)",
 						color: "var(--text-muted)"
 					},
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Tip: Switch to 3D or Split view to see all levels stacked." }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeTab === "levels" ? "Tip: Switch to 3D or Split view to see all levels stacked." : "Tip: Vertical planes snap in 2D Plan; Horizontal & Vertical planes show in 3D & Elevations." }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: onClose,
-						className: "px-3 py-1 rounded bg-stone-800 text-white dark:bg-stone-200 dark:text-stone-900 font-medium",
+						className: "px-3 py-1 rounded bg-stone-800 text-white dark:bg-stone-200 dark:text-stone-900 font-medium cursor-pointer",
 						children: "Done"
 					})]
 				})
@@ -86860,6 +87997,7 @@ function computeDetailedWallSection(model, opts = {}) {
 	const showDimensions = opts.showDimensions !== false;
 	const showInsulation = opts.showInsulation !== false;
 	const showOpeningCut = opts.showOpeningCut !== false;
+	const includeWorldText = opts.includeWorldText !== false;
 	const units = model.settings?.units ?? "imperial";
 	const allWalls = model.entities.filter((e) => e.type === "wall");
 	const wall = (opts.wallId ? allWalls.find((w) => w.id === opts.wallId) : void 0) || allWalls.find((w) => w.topLevelId === "level-roof" || (w.parapetHeight ?? 0) > 0) || allWalls[0] || {
@@ -87053,6 +88191,7 @@ function computeDetailedWallSection(model, opts = {}) {
 		title: "CONCRETE SPREAD FOOTING & STEM WALL",
 		subtitle: `${formatLength(footingW, units)} × ${formatLength(footingH, units)} FTG W/ (3) #5 CONT. REBAR`,
 		z: (footingBotZ + footingTopZ) / 2,
+		targetX: footingX0,
 		side: "left"
 	});
 	callouts.push({
@@ -87060,6 +88199,7 @@ function computeDetailedWallSection(model, opts = {}) {
 		title: "1ST FLOOR SLAB ON GRADE",
 		subtitle: "6\" REINFORCED CONC. SLAB OVER 10-MIL VAPOR BARRIER & 4\" GRAVEL",
 		z: baseZ - 3,
+		targetX: totalT + 14,
 		side: "right"
 	});
 	const wallTopZ = topOfParapetElevation;
@@ -87116,6 +88256,7 @@ function computeDetailedWallSection(model, opts = {}) {
 		title: `WALL ASSEMBLY: ${wallType.name.toUpperCase()}`,
 		subtitle: layerSummaryText,
 		z: baseZ + (secondFloorElevation - baseZ) * .78,
+		targetX: 0,
 		side: "left"
 	});
 	if (hasOpeningSeg) {
@@ -87175,6 +88316,7 @@ function computeDetailedWallSection(model, opts = {}) {
 			title: "OPENING HEADER & GLAZING DETAIL",
 			subtitle: "(2) 2×8 INSULATED HEADER, DOUBLE-PANE LOW-E GLASS & SILL FLASHING",
 			z: (winSillZ + winHeadZ) / 2,
+			targetX: 0,
 			side: "left"
 		});
 	}
@@ -87224,6 +88366,7 @@ function computeDetailedWallSection(model, opts = {}) {
 			title: hasSecondFloorSlab ? "2ND FLOOR SLAB CONNECTED TO FLOOR 1 WALL" : "2ND FLOOR FRAMING & RIM JOIST BEARING",
 			subtitle: `EL. ${formatLength(secondFloorElevation, units)} — 3/4" SUBFLOOR + 10" STRUCTURAL SLAB / JOIST`,
 			z: secondFloorElevation - 4,
+			targetX: totalT + 14,
 			side: "right"
 		});
 	}
@@ -87302,6 +88445,7 @@ function computeDetailedWallSection(model, opts = {}) {
 			title: "TOP OF PARAPET & METAL COPING CAP",
 			subtitle: `EL. ${formatLength(topOfParapetElevation, units)} (${formatLength(parapetHeight, units)} PARAPET ABOVE ROOF)`,
 			z: topOfParapetElevation + 1,
+			targetX: -1.8,
 			side: "left"
 		});
 		callouts.push({
@@ -87309,6 +88453,7 @@ function computeDetailedWallSection(model, opts = {}) {
 			title: "ROOF CONNECTED TO PARAPET WALL",
 			subtitle: "MEMBRANE FLASHING TURNED UP PARAPET W/ CANT STRIP & TAPERED INSULATION",
 			z: zRoofTop + 3,
+			targetX: totalT + 14,
 			side: "right"
 		});
 	} else {
@@ -87375,106 +88520,132 @@ function computeDetailedWallSection(model, opts = {}) {
 			title: "SLOPED ROOF EAVE, RAFTER & SOFFIT DETAIL",
 			subtitle: `${formatLength(overhang, units)} OVERHANG W/ DOUBLE TOP PLATE, BIRDSMOUTH CUT & FASCIA`,
 			z: roofElevation + 6,
+			targetX: xEave,
 			side: "left"
 		});
 	}
+	const datumLeftX = -48;
+	const datumRightX = 68;
 	const datumLevels = [
 		{
+			id: "datum-l1",
 			name: l1.name || "1st Floor",
-			z: baseZ
+			z: baseZ,
+			elevationText: `EL. ${baseZ >= 0 ? "+" : ""}${formatLength(baseZ, units)}`,
+			datumLeftX,
+			datumRightX
 		},
 		...secondFloorElevation > baseZ + 24 && secondFloorElevation < roofElevation - 12 ? [{
+			id: "datum-l2",
 			name: l2.name || "2nd Floor",
-			z: secondFloorElevation
+			z: secondFloorElevation,
+			elevationText: `EL. ${secondFloorElevation >= 0 ? "+" : ""}${formatLength(secondFloorElevation, units)}`,
+			datumLeftX,
+			datumRightX
 		}] : [],
 		{
+			id: "datum-roof",
 			name: lRoof.name || "Roof Level",
-			z: roofElevation
+			z: roofElevation,
+			elevationText: `EL. ${roofElevation >= 0 ? "+" : ""}${formatLength(roofElevation, units)}`,
+			datumLeftX,
+			datumRightX
 		},
 		...hasParapet ? [{
+			id: "datum-parapet",
 			name: "Top of Parapet",
-			z: topOfParapetElevation
+			z: topOfParapetElevation,
+			elevationText: `EL. ${topOfParapetElevation >= 0 ? "+" : ""}${formatLength(topOfParapetElevation, units)}`,
+			datumLeftX,
+			datumRightX
 		}] : []
 	];
-	const datumLeftX = -62;
-	const datumRightX = 76;
 	for (const dl of datumLevels) {
 		prims.push({
 			k: "poly",
-			pts: [pt(datumLeftX, dl.z), pt(datumRightX, dl.z)],
+			pts: [pt(dl.datumLeftX, dl.z), pt(dl.datumRightX, dl.z)],
 			closed: false,
 			stroke: BLUE_DATUM,
 			w: .2,
 			dash: [4, 2]
 		});
-		prims.push({
-			k: "circle",
-			c: pt(80, dl.z),
-			r: 2.8,
-			stroke: BLUE_DATUM,
-			fill: "#ffffff",
-			w: .22
-		});
-		prims.push({
-			k: "text",
-			p: pt(84.5, dl.z + 1.5),
-			text: dl.name.toUpperCase(),
-			size: 2.5,
-			align: "left",
-			rot: 0,
-			color: BLUE_DATUM,
-			bold: true
-		});
-		prims.push({
-			k: "text",
-			p: pt(84.5, dl.z - 2.8),
-			text: `EL. ${dl.z >= 0 ? "+" : ""}${formatLength(dl.z, units)}`,
-			size: 2.2,
-			align: "left",
-			rot: 0,
-			color: BLUE_DATUM
-		});
-	}
-	if (showDimensions) {
-		const dimX = -36;
-		for (let i = 0; i + 1 < datumLevels.length; i++) {
-			const z0 = datumLevels[i].z;
-			const z1 = datumLevels[i + 1].z;
+		if (includeWorldText) {
 			prims.push({
-				k: "poly",
-				pts: [pt(dimX, z0), pt(dimX, z1)],
-				closed: false,
-				stroke: INK_SOFT,
-				w: .2
-			});
-			prims.push({
-				k: "poly",
-				pts: [pt(-37.5, z0 - 1.5), pt(-34.5, z0 + 1.5)],
-				closed: false,
-				stroke: INK,
-				w: .25
-			});
-			prims.push({
-				k: "poly",
-				pts: [pt(-37.5, z1 - 1.5), pt(-34.5, z1 + 1.5)],
-				closed: false,
-				stroke: INK,
-				w: .25
+				k: "circle",
+				c: pt(dl.datumRightX + 4, dl.z),
+				r: 2.8,
+				stroke: BLUE_DATUM,
+				fill: "#ffffff",
+				w: .22
 			});
 			prims.push({
 				k: "text",
-				p: pt(-39, (z0 + z1) / 2),
-				text: formatLength(z1 - z0, units),
-				size: 2.3,
-				align: "right",
+				p: pt(dl.datumRightX + 8.5, dl.z + 1.5),
+				text: dl.name.toUpperCase(),
+				size: 2.5,
+				align: "left",
 				rot: 0,
-				color: INK,
+				color: BLUE_DATUM,
 				bold: true
+			});
+			prims.push({
+				k: "text",
+				p: pt(dl.datumRightX + 8.5, dl.z - 2.8),
+				text: dl.elevationText,
+				size: 2.2,
+				align: "left",
+				rot: 0,
+				color: BLUE_DATUM
 			});
 		}
 	}
-	if (showCallouts) for (const co of callouts) {
-		const targetX = co.side === "left" ? 0 : totalT + 10;
+	const dimX = -32;
+	const dimensionSpans = [];
+	if (showDimensions) for (let i = 0; i + 1 < datumLevels.length; i++) {
+		const z0 = datumLevels[i].z;
+		const z1 = datumLevels[i + 1].z;
+		const label = formatLength(z1 - z0, units);
+		dimensionSpans.push({
+			id: `dim-${i}`,
+			z0,
+			z1,
+			label,
+			dimX
+		});
+		prims.push({
+			k: "poly",
+			pts: [pt(dimX, z0), pt(dimX, z1)],
+			closed: false,
+			stroke: INK_SOFT,
+			w: .2
+		});
+		prims.push({
+			k: "poly",
+			pts: [pt(-33.5, z0 - 1.5), pt(-30.5, z0 + 1.5)],
+			closed: false,
+			stroke: INK,
+			w: .25
+		});
+		prims.push({
+			k: "poly",
+			pts: [pt(-33.5, z1 - 1.5), pt(-30.5, z1 + 1.5)],
+			closed: false,
+			stroke: INK,
+			w: .25
+		});
+		if (includeWorldText) prims.push({
+			k: "text",
+			p: pt(-35, (z0 + z1) / 2),
+			text: label,
+			size: 2.3,
+			align: "right",
+			rot: 0,
+			color: INK,
+			bold: true
+		});
+	}
+	if (showCallouts && includeWorldText) for (const co of callouts) {
+		const targetX = co.targetX;
 		const kneeX = co.side === "left" ? -52 : 64;
 		const landX = co.side === "left" ? -58 : 70;
 		prims.push({
@@ -87515,28 +88686,37 @@ function computeDetailedWallSection(model, opts = {}) {
 			color: INK_MUTED
 		});
 	}
-	const titleZ = footingBotZ - 16;
-	prims.push({
-		k: "text",
-		p: pt(totalT / 2, titleZ),
-		text: `DETAILED WALL SECTION — ${wallType.name.toUpperCase()} (${wall.id.toUpperCase()})`,
-		size: 3.2,
-		align: "center",
-		rot: 0,
-		color: INK,
-		bold: true
-	});
-	let minX = -130;
-	let maxX = 155;
-	let minY = -(topOfParapetElevation + 24);
-	let maxY = -(footingBotZ - 26);
+	const titleText = `DETAILED WALL SECTION — ${wallType.name.toUpperCase()} (${wall.id.toUpperCase()})`;
+	if (includeWorldText) {
+		const titleZ = footingBotZ - 16;
+		prims.push({
+			k: "text",
+			p: pt(totalT / 2, titleZ),
+			text: titleText,
+			size: 3.2,
+			align: "center",
+			rot: 0,
+			color: INK,
+			bold: true
+		});
+	}
+	const geometryBounds = {
+		minX: Math.min(datumLeftX, footingX0 - 4),
+		maxX: Math.max(datumRightX, 66),
+		minY: -(topOfParapetElevation + (hasParapet ? 12 : 34)),
+		maxY: -(footingBotZ - 12)
+	};
+	let minX = includeWorldText ? -130 : geometryBounds.minX;
+	let maxX = includeWorldText ? 155 : geometryBounds.maxX;
+	let minY = includeWorldText ? -(topOfParapetElevation + 24) : geometryBounds.minY;
+	let maxY = includeWorldText ? -(footingBotZ - 26) : geometryBounds.maxY;
 	for (const p of prims) {
 		const pts = p.k === "poly" ? p.pts : p.k === "circle" ? [p.c] : [p.p];
 		for (const q of pts) {
-			minX = Math.min(minX, q.x - 10);
-			maxX = Math.max(maxX, q.x + 10);
-			minY = Math.min(minY, q.y - 8);
-			maxY = Math.max(maxY, q.y + 8);
+			minX = Math.min(minX, q.x - 6);
+			maxX = Math.max(maxX, q.x + 6);
+			minY = Math.min(minY, q.y - 6);
+			maxY = Math.max(maxY, q.y + 6);
 		}
 	}
 	return {
@@ -87547,6 +88727,7 @@ function computeDetailedWallSection(model, opts = {}) {
 			maxX,
 			maxY
 		},
+		geometryBounds,
 		wall,
 		wallType,
 		layers,
@@ -87557,7 +88738,10 @@ function computeDetailedWallSection(model, opts = {}) {
 		topOfParapetElevation,
 		hasSecondFloorSlab,
 		hasParapet,
-		callouts
+		callouts,
+		datumLevels,
+		dimensionSpans,
+		titleText
 	};
 }
 // src/engine/touchGestures.ts
@@ -106916,6 +108100,33 @@ var LineSegments = class extends Line {
 			geometry.setAttribute("lineDistance", new Float32BufferAttribute(lineDistances, 1));
 		} else warn("LineSegments.computeLineDistances(): Computation only possible with non-indexed BufferGeometry.");
 		return this;
+	}
+};
+/**
+* A continuous line. This is nearly the same as {@link Line} the only difference
+* is that the last vertex is connected with the first vertex in order to close
+* the line to form a loop.
+*
+* @augments Line
+*/
+var LineLoop = class extends Line {
+	/**
+	* Constructs a new line loop.
+	*
+	* @param {BufferGeometry} [geometry] - The line geometry.
+	* @param {Material|Array<Material>} [material] - The line material.
+	*/
+	constructor(geometry, material) {
+		super(geometry, material);
+		/**
+		* This flag can be used for type testing.
+		*
+		* @type {boolean}
+		* @readonly
+		* @default true
+		*/
+		this.isLineLoop = true;
+		this.type = "LineLoop";
 	}
 };
 /**
@@ -135078,6 +136289,252 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 					};
 				});
 			}
+			const makePlaneLabelSprite = (text, hexColor) => {
+				if (typeof document === "undefined") return null;
+				const canvas = document.createElement("canvas");
+				canvas.width = 512;
+				canvas.height = 96;
+				const ctx = canvas.getContext("2d");
+				if (!ctx) return null;
+				ctx.clearRect(0, 0, canvas.width, canvas.height);
+				ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+				ctx.beginPath();
+				ctx.roundRect(8, 12, canvas.width - 16, canvas.height - 24, 16);
+				ctx.fill();
+				ctx.strokeStyle = hexColor;
+				ctx.lineWidth = 4;
+				ctx.stroke();
+				ctx.fillStyle = "#f8fafc";
+				ctx.font = "bold 32px \"JetBrains Mono\", monospace";
+				ctx.textAlign = "center";
+				ctx.textBaseline = "middle";
+				ctx.fillText(text.slice(0, 30), canvas.width / 2, canvas.height / 2 + 1);
+				const tex = new CanvasTexture(canvas);
+				tex.needsUpdate = true;
+				const sprite = new Sprite(new SpriteMaterial({
+					map: tex,
+					transparent: true,
+					depthTest: false
+				}));
+				sprite.scale.set(68, 12.5, 1);
+				sprite.renderOrder = 25;
+				return sprite;
+			};
+			const activeRefPlanes = (currentModel.referencePlanes || []).filter((rp) => rp.visible !== false && rp.showIn3D !== false);
+			const datumBounds = activeRefPlanes.length > 0 || currentModel.showWorkPlaneGrid ? computeModelDatumBounds(currentModel, 48) : null;
+			if (activeRefPlanes.length > 0 && datumBounds) {
+				const bounds = datumBounds;
+				for (const rp of activeRefPlanes) {
+					const colHex = rp.color || "#10b981";
+					const col = new Color(colHex);
+					const sig = `${rp.kind}|${rp.name}|${rp.elevation ?? ""}|${rp.start?.x ?? ""},${rp.start?.y ?? ""}|${rp.end?.x ?? ""},${rp.end?.y ?? ""}|${colHex}|${bounds.minX.toFixed(0)},${bounds.maxX.toFixed(0)},${bounds.minY.toFixed(0)},${bounds.maxY.toFixed(0)},${bounds.minZ.toFixed(0)},${bounds.maxZ.toFixed(0)}|${currentModel.settings.units}`;
+					upsertCached(`refplane:${rp.id}`, sig, () => {
+						const grp = new Group();
+						grp.userData.isRefPlane = true;
+						if (rp.kind === "horizontal") {
+							const elev = rp.elevation ?? 0;
+							const w = Math.max(48, bounds.maxX - bounds.minX);
+							const d = Math.max(48, bounds.maxY - bounds.minY);
+							const cx = (bounds.minX + bounds.maxX) / 2;
+							const cz = (bounds.minY + bounds.maxY) / 2;
+							const planeGeo = new PlaneGeometry(w, d);
+							planeGeo.rotateX(-Math.PI / 2);
+							const planeMesh = new Mesh(planeGeo, new MeshBasicMaterial({
+								color: col,
+								transparent: true,
+								opacity: .11,
+								side: 2,
+								depthWrite: false
+							}));
+							planeMesh.position.set(cx, elev, cz);
+							planeMesh.renderOrder = 5;
+							grp.add(planeMesh);
+							const borderPts = [
+								new Vector3(bounds.minX, elev + .2, bounds.minY),
+								new Vector3(bounds.maxX, elev + .2, bounds.minY),
+								new Vector3(bounds.maxX, elev + .2, bounds.maxY),
+								new Vector3(bounds.minX, elev + .2, bounds.maxY)
+							];
+							const borderGeo = new BufferGeometry().setFromPoints(borderPts);
+							const borderMat = new LineBasicMaterial({
+								color: col,
+								transparent: true,
+								opacity: .85
+							});
+							grp.add(new LineLoop(borderGeo, borderMat));
+							const sprite = makePlaneLabelSprite(`${rp.name} (${formatElevation(elev, currentModel.settings.units)})`, colHex);
+							if (sprite) {
+								sprite.position.set(bounds.maxX - 24, elev + 7, bounds.minY + 8);
+								grp.add(sprite);
+							}
+							return {
+								obj: grp,
+								meshes: []
+							};
+						} else if (rp.start && rp.end) {
+							const dx = rp.end.x - rp.start.x;
+							const dz = rp.end.y - rp.start.y;
+							const len = Math.hypot(dx, dz);
+							if (len < 1) return null;
+							const h = Math.max(48, bounds.maxZ - bounds.minZ);
+							const cy = (bounds.minZ + bounds.maxZ) / 2;
+							const cx = (rp.start.x + rp.end.x) / 2;
+							const cz = (rp.start.y + rp.end.y) / 2;
+							const yaw = -Math.atan2(dz, dx);
+							const planeMesh = new Mesh(new PlaneGeometry(len, h), new MeshBasicMaterial({
+								color: col,
+								transparent: true,
+								opacity: .1,
+								side: 2,
+								depthWrite: false
+							}));
+							planeMesh.position.set(cx, cy, cz);
+							planeMesh.rotation.y = yaw;
+							planeMesh.renderOrder = 5;
+							grp.add(planeMesh);
+							const borderPts = [
+								new Vector3(rp.start.x, bounds.minZ, rp.start.y),
+								new Vector3(rp.end.x, bounds.minZ, rp.end.y),
+								new Vector3(rp.end.x, bounds.maxZ, rp.end.y),
+								new Vector3(rp.start.x, bounds.maxZ, rp.start.y)
+							];
+							const borderGeo = new BufferGeometry().setFromPoints(borderPts);
+							const borderMat = new LineBasicMaterial({
+								color: col,
+								transparent: true,
+								opacity: .85
+							});
+							grp.add(new LineLoop(borderGeo, borderMat));
+							const sprite = makePlaneLabelSprite(`RP · ${rp.name}`, colHex);
+							if (sprite) {
+								sprite.position.set(cx, bounds.maxZ + 8, cz);
+								grp.add(sprite);
+							}
+							return {
+								obj: grp,
+								meshes: []
+							};
+						}
+						return null;
+					});
+				}
+			}
+			if (currentModel.showWorkPlaneGrid && datumBounds) {
+				const wp = resolveActiveWorkPlane(currentModel);
+				const bounds = datumBounds;
+				const colHex = wp.color || "#10b981";
+				const col = new Color(colHex);
+				const wpGeomSig = wp.kind === "horizontal" ? `h:${wp.elevation.toFixed(1)}` : `v:${wp.start.x.toFixed(1)},${wp.start.y.toFixed(1)}-${wp.end.x.toFixed(1)},${wp.end.y.toFixed(1)}`;
+				upsertCached("workplane-active-grid", `${wp.id}|${wp.kind}|${wp.name}|${wpGeomSig}|${colHex}|${bounds.minX.toFixed(0)},${bounds.maxX.toFixed(0)},${bounds.minY.toFixed(0)},${bounds.maxY.toFixed(0)},${bounds.minZ.toFixed(0)},${bounds.maxZ.toFixed(0)}|${currentModel.settings.units}`, () => {
+					const grp = new Group();
+					grp.userData.isWorkPlaneGrid = true;
+					const stepMinor = 24;
+					const stepMajor = 96;
+					const minorPts = [];
+					const majorPts = [];
+					if (wp.kind === "horizontal") {
+						const elev = wp.elevation;
+						const w = Math.max(96, bounds.maxX - bounds.minX);
+						const d = Math.max(96, bounds.maxY - bounds.minY);
+						const cx = (bounds.minX + bounds.maxX) / 2;
+						const cz = (bounds.minY + bounds.maxY) / 2;
+						const planeGeo = new PlaneGeometry(w, d);
+						planeGeo.rotateX(-Math.PI / 2);
+						const planeMesh = new Mesh(planeGeo, new MeshBasicMaterial({
+							color: col,
+							transparent: true,
+							opacity: .14,
+							side: 2,
+							depthWrite: false
+						}));
+						planeMesh.position.set(cx, elev + .35, cz);
+						planeMesh.renderOrder = 6;
+						grp.add(planeMesh);
+						const xStart = Math.ceil(bounds.minX / stepMinor) * stepMinor;
+						for (let x = xStart; x <= bounds.maxX; x += stepMinor) (Math.abs(x % stepMajor) < .01 ? majorPts : minorPts).push(new Vector3(x, elev + .45, bounds.minY), new Vector3(x, elev + .45, bounds.maxY));
+						const yStart = Math.ceil(bounds.minY / stepMinor) * stepMinor;
+						for (let y = yStart; y <= bounds.maxY; y += stepMinor) (Math.abs(y % stepMajor) < .01 ? majorPts : minorPts).push(new Vector3(bounds.minX, elev + .45, y), new Vector3(bounds.maxX, elev + .45, y));
+						const borderPts = [
+							new Vector3(bounds.minX, elev + .55, bounds.minY),
+							new Vector3(bounds.maxX, elev + .55, bounds.minY),
+							new Vector3(bounds.maxX, elev + .55, bounds.maxY),
+							new Vector3(bounds.minX, elev + .55, bounds.maxY)
+						];
+						grp.add(new LineLoop(new BufferGeometry().setFromPoints(borderPts), new LineBasicMaterial({
+							color: col,
+							transparent: true,
+							opacity: .95
+						})));
+						const sprite = makePlaneLabelSprite(`WORK PLANE · ${wp.name} (${formatElevation(elev, currentModel.settings.units)})`, colHex);
+						if (sprite) {
+							sprite.position.set(bounds.minX + 34, elev + 9, bounds.minY + 12);
+							grp.add(sprite);
+						}
+					} else if (wp.start && wp.end) {
+						const dx = wp.end.x - wp.start.x;
+						const dz = wp.end.y - wp.start.y;
+						const len = Math.hypot(dx, dz);
+						if (len < 1) return null;
+						const ux = dx / len;
+						const uz = dz / len;
+						const minZ = Math.min(bounds.minZ, 0);
+						const maxZ = Math.max(bounds.maxZ, 144);
+						const h = Math.max(96, maxZ - minZ);
+						const cy = (minZ + maxZ) / 2;
+						const cx = (wp.start.x + wp.end.x) / 2;
+						const cz = (wp.start.y + wp.end.y) / 2;
+						const yaw = -Math.atan2(dz, dx);
+						const planeMesh = new Mesh(new PlaneGeometry(len, h), new MeshBasicMaterial({
+							color: col,
+							transparent: true,
+							opacity: .14,
+							side: 2,
+							depthWrite: false
+						}));
+						planeMesh.position.set(cx, cy, cz);
+						planeMesh.rotation.y = yaw;
+						planeMesh.renderOrder = 6;
+						grp.add(planeMesh);
+						for (let s = 0; s <= len; s += stepMinor) {
+							const px = wp.start.x + ux * s;
+							const pz = wp.start.y + uz * s;
+							(Math.abs(s % stepMajor) < .01 ? majorPts : minorPts).push(new Vector3(px, minZ, pz), new Vector3(px, maxZ, pz));
+						}
+						const zStart = Math.ceil(minZ / stepMinor) * stepMinor;
+						for (let z = zStart; z <= maxZ; z += stepMinor) (Math.abs(z % stepMajor) < .01 ? majorPts : minorPts).push(new Vector3(wp.start.x, z, wp.start.y), new Vector3(wp.end.x, z, wp.end.y));
+						const borderPts = [
+							new Vector3(wp.start.x, minZ, wp.start.y),
+							new Vector3(wp.end.x, minZ, wp.end.y),
+							new Vector3(wp.end.x, maxZ, wp.end.y),
+							new Vector3(wp.start.x, maxZ, wp.start.y)
+						];
+						grp.add(new LineLoop(new BufferGeometry().setFromPoints(borderPts), new LineBasicMaterial({
+							color: col,
+							transparent: true,
+							opacity: .95
+						})));
+						const sprite = makePlaneLabelSprite(`WORK PLANE · ${wp.name}`, colHex);
+						if (sprite) {
+							sprite.position.set(cx, maxZ + 10, cz);
+							grp.add(sprite);
+						}
+					}
+					if (minorPts.length > 0) grp.add(new LineSegments(new BufferGeometry().setFromPoints(minorPts), new LineBasicMaterial({
+						color: col,
+						transparent: true,
+						opacity: .28
+					})));
+					if (majorPts.length > 0) grp.add(new LineSegments(new BufferGeometry().setFromPoints(majorPts), new LineBasicMaterial({
+						color: col,
+						transparent: true,
+						opacity: .6
+					})));
+					return {
+						obj: grp,
+						meshes: []
+					};
+				});
+			}
 			for (const room of rooms) {
 				if (room.polygon.length < 3) continue;
 				const levelElev = getLevelElev(room.levelId);
@@ -137768,7 +139225,7 @@ var MemoizedCadPrimitiveItem = import_react.memo(({ ent, isSelected, strokeColor
 		default: return null;
 	}
 });
-var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, onAddDrawingPoint, onFinishDrawing, onUpdateModel, onCursorMove, onLog, svgRef, viewTransform, onChangeViewTransform, darkMode, modifySubStep = 0, pickedEntityId = null, cuttingEdgeIds = [], boundaryEdgeIds = [], onModifyEntityClick, onFenceComplete, trimMode = "quick", edgeMode = "noextend", trimEraseSubMode = false, activeInsertBlock = null, insertRotation = 0, insertScale = 1, onRotateInsertBlock, onOpenBlockEditor, activeWallType, activeFloorType, activeColumnType, tempHiddenIds = [], tempIsolatedIds = [], onResetTempHideIsolate, uiMode = "beginner", hintText = "", lastCommandAlias = "WA", onRepeatLastCommand, onCancelCommand, onUndo, onZoomExtents, onFocusProperties, onSelectTool, onDeleteSelection, roofTool, onRoofToolChange, onFinishRoof, facadeTool, onOpenElevation, discipline = "combined", analytical = false, viewRebar = false, onStructuralClick, onOpenSection, openingTool = DEFAULT_OPENING_TOOL, onOpeningToolChange, onRequestDelete, cameraFov = 60, onCameraFovChange, onPlaceCamera, onOpenCamera, underlayChoice = "below", onUnderlayChoiceChange, underlayMismatch = false, onUnderlayMismatchChange, viewCube = false, onPlanViewCube, onAddUpperFloorSlab, onConnectRoofToParapet, onOpenWallSection }) => {
+var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, onAddDrawingPoint, onFinishDrawing, onUpdateModel, onCursorMove, onLog, svgRef, viewTransform, onChangeViewTransform, darkMode, modifySubStep = 0, pickedEntityId = null, cuttingEdgeIds = [], boundaryEdgeIds = [], onModifyEntityClick, onFenceComplete, trimMode = "quick", edgeMode = "noextend", trimEraseSubMode = false, activeInsertBlock = null, insertRotation = 0, insertScale = 1, onRotateInsertBlock, onOpenBlockEditor, activeWallType, activeFloorType, activeColumnType, tempHiddenIds = [], tempIsolatedIds = [], onResetTempHideIsolate, uiMode = "beginner", hintText = "", lastCommandAlias = "WA", onRepeatLastCommand, onCancelCommand, onUndo, onZoomExtents, onFocusProperties, onSelectTool, onDeleteSelection, roofTool, onRoofToolChange, onFinishRoof, facadeTool, onOpenElevation, discipline = "combined", analytical = false, viewRebar = false, onStructuralClick, onOpenSection, openingTool = DEFAULT_OPENING_TOOL, onOpeningToolChange, onRequestDelete, cameraFov = 60, onCameraFovChange, onPlaceCamera, onOpenCamera, underlayChoice = "below", onUnderlayChoiceChange, underlayMismatch = false, onUnderlayMismatchChange, viewCube = false, onPlanViewCube, onAddUpperFloorSlab, onConnectRoofToParapet, onOpenWallSection, onAddReferencePlane, onOpenPlanesModal, onResetWorkPlane }) => {
 	const [underlayHeld, setUnderlayHeld] = (0, import_react.useState)(false);
 	const [camFovOverride, setCamFovOverride] = (0, import_react.useState)(null);
 	const [cameraPreviewHidden, setCameraPreviewHidden] = (0, import_react.useState)(false);
@@ -138144,7 +139601,10 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 			};
 		}
 		let osnap = null;
-		if (model.settings.osnapEnabled) osnap = findBestOsnap(rawWorld, entities, model.layers, tolWorld, refPoint, model.settings.enabledOsnaps);
+		if (model.settings.osnapEnabled) {
+			osnap = findBestOsnap(rawWorld, entities, model.layers, tolWorld, refPoint, model.settings.enabledOsnaps);
+			if (!osnap && model.referencePlanes && model.referencePlanes.length > 0) osnap = snapPointToRefPlanes(rawWorld, model.referencePlanes, tolWorld, refPoint);
+		}
 		if (osnap) return {
 			snapped: osnap.point,
 			osnap,
@@ -138247,7 +139707,7 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 		const walls = entities.filter((e) => e.type === "wall");
 		let best = null;
 		for (const w of walls) {
-			const proj = projectPointOnSegment(pt, w.start, w.end);
+			const proj = projectPointOnSegment$1(pt, w.start, w.end);
 			if (proj.distance <= Math.max(maxDistInches, w.thickness * 1.5)) {
 				const wallLen = Math.max(1, dist$1(w.start, w.end));
 				const clampedT = Math.max(24 / wallLen, Math.min(1 - 24 / wallLen, proj.t));
@@ -138779,6 +140239,26 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 			}
 			return;
 		}
+		if (activeTool === "refplane") {
+			if (drawingPoints.length === 0) {
+				onAddDrawingPoint(snapped);
+				onLog("REFERENCE PLANE (RP): Pick end point to place alignment reference plane.", "info");
+			} else {
+				const p0 = drawingPoints[0];
+				if (dist$1(p0, snapped) > 6) {
+					const name = nextRefPlaneName(model.referencePlanes, "Ref Plane");
+					const created = createVerticalRefPlane({
+						name,
+						start: p0,
+						end: snapped
+					});
+					onAddReferencePlane?.(created);
+					onFinishDrawing([], `Draw Reference Plane ${name}`);
+					onLog(`Placed Reference Plane "${name}" (${formatLength(dist$1(p0, snapped), model.settings.units)}). Draw another or press Esc.`, "result");
+				}
+			}
+			return;
+		}
 		if (activeTool === "rectangle") {
 			if (drawingPoints.length === 0) onAddDrawingPoint(snapped);
 			else {
@@ -138881,7 +140361,7 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 			const resolvePt = (pt) => {
 				if (detectedWallFace) {
 					const seg = computeWallFaces(detectedWallFace.wall)[detectedWallFace.face];
-					const proj = projectPointOnSegment(pt, seg.start, seg.end);
+					const proj = projectPointOnSegment$1(pt, seg.start, seg.end);
 					return {
 						point: proj.point,
 						assoc: {
@@ -139009,7 +140489,7 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 			let assoc2;
 			if (detectedWallFace) {
 				const seg = computeWallFaces(detectedWallFace.wall)[detectedWallFace.face];
-				const proj = projectPointOnSegment(snapped, seg.start, seg.end);
+				const proj = projectPointOnSegment$1(snapped, seg.start, seg.end);
 				pt = proj.point;
 				assoc2 = {
 					entityId: detectedWallFace.wall.id,
@@ -140249,6 +141729,55 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 				]
 			}, g.id);
 		}),
+		(model.referencePlanes ?? []).filter((rp) => rp.kind === "vertical" && rp.visible !== false && !!rp.start && !!rp.end).map((rp) => {
+			const col = rp.color || "#10b981";
+			const z = Math.max(.15, viewTransform.zoom);
+			const dx = rp.end.x - rp.start.x;
+			const dy = rp.end.y - rp.start.y;
+			const angDeg = Math.atan2(dy, dx) * 180 / Math.PI;
+			const normAng = angDeg > 90 ? angDeg - 180 : angDeg < -90 ? angDeg + 180 : angDeg;
+			const labelX = rp.start.x + dx * .14;
+			const labelY = rp.start.y + dy * .14;
+			const dR = 3.6 / z;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+				"data-refplane-id": rp.id,
+				onDoubleClick: (e) => {
+					e.stopPropagation();
+					onOpenPlanesModal?.();
+				},
+				className: "cursor-pointer",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
+						x1: rp.start.x,
+						y1: rp.start.y,
+						x2: rp.end.x,
+						y2: rp.end.y,
+						stroke: col,
+						strokeWidth: 1.3 / z,
+						strokeDasharray: `${9 / z},${4.5 / z}`,
+						opacity: .92
+					}),
+					[rp.start, rp.end].map((pt, idx) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polygon", {
+						points: `${pt.x},${pt.y - dR} ${pt.x + dR},${pt.y} ${pt.x},${pt.y + dR} ${pt.x - dR},${pt.y}`,
+						fill: col,
+						opacity: .85
+					}, idx)),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("g", {
+						transform: `translate(${labelX}, ${labelY}) rotate(${normAng})`,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("text", {
+							x: 0,
+							y: -4 / z,
+							fontSize: 9.5 / z,
+							fontFamily: "JetBrains Mono, monospace",
+							fontWeight: 700,
+							fill: col,
+							style: { userSelect: "none" },
+							children: ["RP · ", rp.name]
+						})
+					})
+				]
+			}, rp.id);
+		}),
 		(activeTool === "column" || activeTool === "grid") && gridIntersections.map((gi, idx) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("g", {
 			transform: `translate(${gi.point.x}, ${gi.point.y})`,
 			pointerEvents: "none",
@@ -141411,12 +142940,14 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 		roofs,
 		activeLevelId,
 		model.levels,
+		model.referencePlanes,
 		model.wallTypes,
 		model.blocks,
 		model.settings.units,
 		model.settings.dimStyle,
 		handleEntityClickStable,
-		handleEntityContextMenuStable
+		handleEntityContextMenuStable,
+		onOpenPlanesModal
 	]);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		ref: containerRef,
@@ -141474,9 +143005,9 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: `absolute ${activeTool === "stair" ? "top-14" : "top-2.5"} left-3 z-20 flex flex-col items-start gap-1.5 pointer-events-none`,
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "flex items-center gap-2 pointer-events-auto",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: `px-2 py-1 rounded border text-[11px] font-mono font-medium shadow-xs ${darkMode ? "bg-stone-900/90 border-stone-800 text-stone-300" : "bg-white/90 border-stone-300 text-stone-700"}`,
 							children: [
 								"Plan: ",
@@ -141488,7 +143019,33 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 								formatLength(activeLevelObj.elevation, model.settings.units),
 								")"
 							]
-						})
+						}), model.activeWorkPlaneId && model.activeWorkPlaneId !== "wp-level" && (() => {
+							const activeWp = resolveActiveWorkPlane(model);
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								"data-testid": "canvas2d-workplane-badge",
+								className: `flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-mono font-medium shadow-xs ${darkMode ? "bg-emerald-950/90 border-emerald-700/80 text-emerald-200" : "bg-emerald-50/95 border-emerald-400 text-emerald-900"}`,
+								title: "Active BIM Work Plane — newly created BIM elements inherit this plane's elevation/host",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => onOpenPlanesModal?.(),
+									className: "hover:underline cursor-pointer",
+									children: [
+										"Work Plane: ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "font-bold",
+											children: activeWp.name
+										}),
+										activeWp.kind === "horizontal" ? ` (Z ${formatLength(activeWp.elevation, model.settings.units)})` : " (Vert)"
+									]
+								}), onResetWorkPlane && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: onResetWorkPlane,
+									className: "ml-0.5 px-1 rounded hover:bg-emerald-500/20 font-bold cursor-pointer",
+									title: "Reset Work Plane to active Level (XY)",
+									children: "×"
+								})]
+							});
+						})()]
 					}),
 					onUnderlayChoiceChange && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						"data-testid": "underlay-control",
@@ -141888,12 +143445,12 @@ var Canvas2D = ({ model, activeTool, selectedIds, onSelectIds, drawingPoints, on
 										strokeWidth: activeTool === "wall" ? activeWallType ? getWallTypeTotalThickness(activeWallType) : 6 : activeTool === "curtainwall" ? 4 : activeTool === "duct" ? 10 : 2 / viewTransform.zoom,
 										opacity: .75
 									}),
-									(activeTool === "line" || activeTool === "polyline" || activeTool === "wall" || activeTool === "curtainwall" || activeTool === "railing" || activeTool === "pipe" || activeTool === "conduit" || activeTool === "duct" || activeTool === "floor" || activeTool === "roof" || activeTool === "stair" || activeTool === "grid" || activeTool === "dist" || activeTool === "move" || activeTool === "copy" || activeTool === "rotate") && refPoint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
+									(activeTool === "line" || activeTool === "polyline" || activeTool === "wall" || activeTool === "curtainwall" || activeTool === "railing" || activeTool === "pipe" || activeTool === "conduit" || activeTool === "duct" || activeTool === "floor" || activeTool === "roof" || activeTool === "stair" || activeTool === "grid" || activeTool === "refplane" || activeTool === "dist" || activeTool === "move" || activeTool === "copy" || activeTool === "rotate") && refPoint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
 										x1: refPoint.x,
 										y1: refPoint.y,
 										x2: cursorWorld.x,
 										y2: cursorWorld.y,
-										stroke: activeTool === "pipe" ? "#0284c7" : activeTool === "duct" ? "#2563eb" : activeTool === "conduit" ? "#f59e0b" : "#d97706",
+										stroke: activeTool === "refplane" ? "#10b981" : activeTool === "pipe" ? "#0284c7" : activeTool === "duct" ? "#2563eb" : activeTool === "conduit" ? "#f59e0b" : "#d97706",
 										strokeWidth: activeTool === "wall" ? activeWallType ? getWallTypeTotalThickness(activeWallType) : 6 : activeTool === "stair" ? 36 : 1.8 / viewTransform.zoom,
 										strokeDasharray: `${5 / viewTransform.zoom},${3 / viewTransform.zoom}`,
 										opacity: activeTool === "stair" ? .35 : 1
@@ -146217,13 +147774,64 @@ var StructuralView = ({ model, kind, levelId, onChangeLevel, sectionId, onChange
 	});
 };
 // src/components/WallSectionView.tsx
+function wrapSvgText(text, maxChars, maxLines = 2) {
+	const words = text.trim().split(/\s+/);
+	const lines = [];
+	let cur = "";
+	for (const w of words) {
+		const candidate = cur ? `${cur} ${w}` : w;
+		if (candidate.length <= maxChars) cur = candidate;
+		else {
+			if (cur) lines.push(cur);
+			if (lines.length >= maxLines) {
+				const last = lines[maxLines - 1];
+				lines[maxLines - 1] = last.length > maxChars - 1 ? `${last.slice(0, maxChars - 1)}…` : `${last}…`;
+				return lines;
+			}
+			cur = w.length > maxChars ? `${w.slice(0, maxChars - 1)}…` : w;
+		}
+	}
+	if (cur && lines.length < maxLines) lines.push(cur);
+	return lines.length > 0 ? lines : [""];
+}
+function layoutVerticalSlots(items, minY, maxY, gap = 8) {
+	const sorted = [...items].sort((a, b) => a.preferredY - b.preferredY);
+	const placed = [];
+	for (const item of sorted) {
+		const half = item.height / 2;
+		let y = Math.max(minY + half, Math.min(maxY - half, item.preferredY));
+		if (placed.length > 0) {
+			const prev = placed[placed.length - 1];
+			const minAllowed = prev.y + prev.height / 2 + gap + half;
+			if (y < minAllowed) y = minAllowed;
+		}
+		placed.push({
+			...item,
+			y
+		});
+	}
+	for (let i = placed.length - 1; i >= 0; i--) {
+		const half = placed[i].height / 2;
+		const limit = i === placed.length - 1 ? maxY - half : placed[i + 1].y - placed[i + 1].height / 2 - gap - half;
+		if (placed[i].y > limit) placed[i].y = Math.max(minY + half, limit);
+	}
+	const out = /* @__PURE__ */ new Map();
+	for (const p of placed) out.set(p.id, Math.round(p.y));
+	return out;
+}
 var WallSectionView = ({ model, selectedWallId, onSelectWallId, onAddUpperFloorSlab, onConnectRoofToParapet, onOpenWallTypeEditor, onBackToPlan, darkMode }) => {
 	const wrapRef = (0, import_react.useRef)(null);
-	const [view, setView] = (0, import_react.useState)({
-		zoom: 2.1,
-		panX: 460,
-		panY: 560
+	const svgRef = (0, import_react.useRef)(null);
+	const [svgSize, setSvgSize] = (0, import_react.useState)({
+		width: 780,
+		height: 540
 	});
+	const [view, setView] = (0, import_react.useState)({
+		zoom: 1.65,
+		panX: 380,
+		panY: 460
+	});
+	const [hoveredId, setHoveredId] = (0, import_react.useState)(null);
 	const panRef = (0, import_react.useRef)(null);
 	const [topCondition, setTopCondition] = (0, import_react.useState)("auto");
 	const [showCallouts, setShowCallouts] = (0, import_react.useState)(true);
@@ -146242,7 +147850,8 @@ var WallSectionView = ({ model, selectedWallId, onSelectWallId, onAddUpperFloorS
 		showDimensions,
 		showInsulation,
 		showOpeningCut,
-		topCondition
+		topCondition,
+		includeWorldText: false
 	}), [
 		model,
 		selectedWallId,
@@ -146253,26 +147862,183 @@ var WallSectionView = ({ model, selectedWallId, onSelectWallId, onAddUpperFloorS
 		showOpeningCut,
 		topCondition
 	]);
-	const fit = () => {
-		const el = wrapRef.current;
+	(0, import_react.useEffect)(() => {
+		const el = svgRef.current;
 		if (!el) return;
-		const b = detail.bounds;
-		const w = Math.max(400, (el.clientWidth || 1e3) - 280);
-		const h = Math.max(320, (el.clientHeight || 650) - 90);
+		const sync = () => {
+			const r = el.getBoundingClientRect();
+			if (r.width > 80 && r.height > 80) setSvgSize((prev) => Math.abs(prev.width - Math.round(r.width)) > 1 || Math.abs(prev.height - Math.round(r.height)) > 1 ? {
+				width: Math.round(r.width),
+				height: Math.round(r.height)
+			} : prev);
+		};
+		sync();
+		if (typeof ResizeObserver !== "undefined") {
+			const ro = new ResizeObserver(sync);
+			ro.observe(el);
+			return () => ro.disconnect();
+		}
+		window.addEventListener("resize", sync);
+		return () => window.removeEventListener("resize", sync);
+	}, []);
+	const leftRailW = showCallouts ? Math.min(206, Math.max(140, Math.floor(svgSize.width * .26))) : showDimensions ? 72 : 16;
+	const rightRailW = Math.min(214, Math.max(148, Math.floor(svgSize.width * .27)));
+	const fit = () => {
+		const rect = svgRef.current?.getBoundingClientRect();
+		const w = Math.max(360, rect?.width || svgSize.width || 780);
+		const h = Math.max(300, rect?.height || svgSize.height || 540);
+		const b = detail.geometryBounds;
+		const centerLeft = leftRailW + 18;
+		const centerRight = w - rightRailW - 18;
+		const usableW = Math.max(180, centerRight - centerLeft);
+		const usableH = Math.max(200, h - 76);
 		const spanX = Math.max(1, b.maxX - b.minX);
 		const spanY = Math.max(1, b.maxY - b.minY);
-		const z = Math.max(.5, Math.min(8, Math.min((w - 80) / spanX, (h - 60) / spanY)));
+		const z = Math.max(.45, Math.min(6, Math.min(usableW / spanX, usableH / spanY)));
+		const centerX = (centerLeft + centerRight) / 2;
+		const centerY = (h - 34) / 2;
 		setView({
 			zoom: z,
-			panX: w / 2 - (b.minX + b.maxX) / 2 * z,
-			panY: h / 2 + 24 - (b.minY + b.maxY) / 2 * z
+			panX: centerX - (b.minX + b.maxX) / 2 * z,
+			panY: centerY - (b.minY + b.maxY) / 2 * z
 		});
 	};
 	(0, import_react.useEffect)(() => {
 		requestAnimationFrame(fit);
-	}, [detail.wall.id, topCondition]);
+	}, [
+		detail.wall.id,
+		topCondition,
+		svgSize.width > 0 && svgSize.height > 0
+	]);
+	const focusDetailAt = (worldX, worldY) => {
+		const centerX = (leftRailW + (svgSize.width - rightRailW)) / 2;
+		const centerY = (svgSize.height - 34) / 2;
+		setView((v) => {
+			const nextZoom = Math.max(v.zoom, 2.4);
+			return {
+				zoom: nextZoom,
+				panX: centerX - worldX * nextZoom,
+				panY: centerY - worldY * nextZoom
+			};
+		});
+	};
+	const staticLayout = (0, import_react.useMemo)(() => {
+		const w = svgSize.width;
+		const h = svgSize.height;
+		const topPad = 24;
+		const botPad = h - 48;
+		const gb = detail.geometryBounds;
+		const worldSpanY = Math.max(1, gb.maxY - gb.minY);
+		const zToStaticY = (z) => {
+			const worldY = -z;
+			const frac = Math.max(0, Math.min(1, (worldY - gb.minY) / worldSpanY));
+			return topPad + frac * Math.max(80, botPad - topPad);
+		};
+		const leftCardW = Math.max(124, leftRailW - 22);
+		const leftChars = Math.max(20, Math.floor((leftCardW - 14) / 5.5));
+		const leftCalloutsRaw = showCallouts ? detail.callouts.filter((c) => c.side === "left").map((c) => {
+			const titleLines = wrapSvgText(c.title, Math.max(18, Math.floor((leftCardW - 14) / 6.1)), 2);
+			const subLines = wrapSvgText(c.subtitle, leftChars, 2);
+			const boxH = 10 + titleLines.length * 12 + subLines.length * 11;
+			return {
+				...c,
+				titleLines,
+				subLines,
+				boxH,
+				preferredY: zToStaticY(c.z)
+			};
+		}) : [];
+		const leftSlotMap = layoutVerticalSlots(leftCalloutsRaw.map((c) => ({
+			id: c.id,
+			preferredY: c.preferredY,
+			height: c.boxH
+		})), topPad, botPad, 8);
+		const rightCardW = Math.max(132, rightRailW - 22);
+		const rightChars = Math.max(20, Math.floor((rightCardW - 14) / 5.5));
+		const rightEntries = [...detail.datumLevels.map((dl) => ({
+			kind: "datum",
+			id: dl.id,
+			z: dl.z,
+			name: dl.name.toUpperCase(),
+			elevationText: dl.elevationText,
+			datumRightX: dl.datumRightX,
+			boxH: 30,
+			preferredY: zToStaticY(dl.z)
+		})), ...showCallouts ? detail.callouts.filter((c) => c.side === "right").map((c) => {
+			const titleLines = wrapSvgText(c.title, Math.max(18, Math.floor((rightCardW - 14) / 6.1)), 2);
+			const subLines = wrapSvgText(c.subtitle, rightChars, 2);
+			const boxH = 10 + titleLines.length * 12 + subLines.length * 11;
+			return {
+				kind: "callout",
+				id: c.id,
+				z: c.z,
+				targetX: c.targetX,
+				titleLines,
+				subLines,
+				boxH,
+				preferredY: zToStaticY(c.z)
+			};
+		}) : []];
+		const rightSlotMap = layoutVerticalSlots(rightEntries.map((e) => ({
+			id: e.id,
+			preferredY: e.preferredY,
+			height: e.boxH
+		})), topPad, botPad, 7);
+		const dimEntries = showDimensions ? detail.dimensionSpans.map((d) => ({
+			...d,
+			midZ: (d.z0 + d.z1) / 2,
+			preferredY: zToStaticY((d.z0 + d.z1) / 2),
+			boxH: 20
+		})) : [];
+		const dimSlotMap = layoutVerticalSlots(dimEntries.map((d) => ({
+			id: d.id,
+			preferredY: d.preferredY,
+			height: d.boxH
+		})), topPad, botPad, 6);
+		return {
+			w,
+			h,
+			leftCardX: 12,
+			leftCardW,
+			rightCardX: w - rightCardW - 12,
+			rightCardW,
+			dimChipX: showCallouts ? 12 + leftCardW + 10 : 14,
+			leftCallouts: leftCalloutsRaw.map((c) => ({
+				...c,
+				y: leftSlotMap.get(c.id) ?? c.preferredY
+			})),
+			rightEntries: rightEntries.map((e) => ({
+				...e,
+				y: rightSlotMap.get(e.id) ?? e.preferredY
+			})),
+			dimEntries: dimEntries.map((d) => ({
+				...d,
+				y: dimSlotMap.get(d.id) ?? d.preferredY
+			}))
+		};
+	}, [
+		detail,
+		svgSize.width,
+		svgSize.height,
+		leftRailW,
+		rightRailW,
+		showCallouts,
+		showDimensions
+	]);
 	const barCls = darkMode ? "border-stone-800 bg-stone-900 text-stone-100" : "border-stone-200 bg-stone-50 text-stone-800";
 	const inputCls = `px-2 py-1 rounded border text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-white border-stone-300 text-stone-900"}`;
+	const cardFill = darkMode ? "rgba(28, 25, 23, 0.90)" : "rgba(255, 255, 255, 0.92)";
+	const cardStroke = darkMode ? "#44403c" : "#d6d3d1";
+	const titleInk = darkMode ? "#f5f5f4" : "#1c1917";
+	const subInk = darkMode ? "#a8a29e" : "#57534e";
+	const datumInk = darkMode ? "#93c5fd" : "#1e3a8a";
+	const datumBorder = darkMode ? "#3b82f6" : "#1e3a8a";
+	const leaderStroke = darkMode ? "#a8a29e" : "#57534e";
+	const toScreen = (wx, wy) => ({
+		x: wx * view.zoom + view.panX,
+		y: wy * view.zoom + view.panY
+	});
+	const isOnScreen = (sx, sy) => sx >= -20 && sx <= svgSize.width + 20 && sy >= -20 && sy <= svgSize.height + 20;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		ref: wrapRef,
 		"data-testid": "wall-section-view",
@@ -146452,9 +148218,10 @@ var WallSectionView = ({ model, selectedWallId, onSelectWallId, onAddUpperFloorS
 			]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "flex-1 flex min-h-0 overflow-hidden relative",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+				ref: svgRef,
 				"data-testid": "wall-section-svg",
-				className: "flex-1 h-full select-none",
+				className: "flex-1 h-full select-none cursor-grab active:cursor-grabbing",
 				"aria-label": "Detailed wall section drawing",
 				onWheel: (e) => {
 					const r = e.currentTarget.getBoundingClientRect();
@@ -146471,6 +148238,7 @@ var WallSectionView = ({ model, selectedWallId, onSelectWallId, onAddUpperFloorS
 					});
 				},
 				onPointerDown: (e) => {
+					if (e.target?.closest("[data-annotation-card=\"true\"]")) return;
 					panRef.current = {
 						x: e.clientX,
 						y: e.clientY,
@@ -146489,14 +148257,291 @@ var WallSectionView = ({ model, selectedWallId, onSelectWallId, onAddUpperFloorS
 				onPointerUp: () => {
 					panRef.current = null;
 				},
+				onPointerLeave: () => {
+					panRef.current = null;
+				},
 				onContextMenu: (e) => e.preventDefault(),
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("g", {
-					transform: `translate(${view.panX} ${view.panY}) scale(${view.zoom})`,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PrimsWorld, {
-						prims: detail.prims,
-						zoom: view.zoom
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("g", {
+						"data-testid": "wall-section-geometry",
+						transform: `translate(${view.panX} ${view.panY}) scale(${view.zoom})`,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PrimsWorld, {
+							prims: detail.prims,
+							zoom: view.zoom
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+						"data-testid": "wall-section-leaders",
+						pointerEvents: "none",
+						children: [
+							staticLayout.leftCallouts.map((c) => {
+								const target = toScreen(c.targetX, -c.z);
+								if (!isOnScreen(target.x, target.y)) return null;
+								const startX = staticLayout.leftCardX + staticLayout.leftCardW;
+								const startY = c.y;
+								const elbowX = startX + 12;
+								const active = hoveredId === c.id;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", {
+									points: `${startX},${startY} ${elbowX},${startY} ${target.x},${target.y}`,
+									fill: "none",
+									stroke: active ? "#d97706" : leaderStroke,
+									strokeWidth: active ? 1.6 : 1,
+									strokeOpacity: active ? .95 : .65
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+									cx: target.x,
+									cy: target.y,
+									r: active ? 4 : 3,
+									fill: "#d97706",
+									stroke: darkMode ? "#0c0a09" : "#ffffff",
+									strokeWidth: 1
+								})] }, `ldr-${c.id}`);
+							}),
+							staticLayout.rightEntries.map((entry) => {
+								const isDatum = entry.kind === "datum";
+								const target = toScreen(isDatum ? entry.datumRightX : entry.targetX, -entry.z);
+								if (!isOnScreen(target.x, target.y)) return null;
+								const startX = staticLayout.rightCardX;
+								const startY = entry.y;
+								const elbowX = startX - 12;
+								const active = hoveredId === entry.id;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", {
+									points: `${startX},${startY} ${elbowX},${startY} ${target.x},${target.y}`,
+									fill: "none",
+									stroke: active ? "#d97706" : isDatum ? datumBorder : leaderStroke,
+									strokeWidth: active ? 1.6 : 1,
+									strokeDasharray: isDatum ? "4 2.5" : void 0,
+									strokeOpacity: active ? .95 : isDatum ? .72 : .65
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+									cx: target.x,
+									cy: target.y,
+									r: active ? 4 : isDatum ? 3.2 : 3,
+									fill: isDatum ? darkMode ? "#1e3a8a" : "#ffffff" : "#d97706",
+									stroke: isDatum ? datumBorder : darkMode ? "#0c0a09" : "#ffffff",
+									strokeWidth: isDatum ? 1.4 : 1
+								})] }, `ldr-${entry.id}`);
+							}),
+							staticLayout.dimEntries.map((d) => {
+								const target = toScreen(d.dimX, -d.midZ);
+								if (!isOnScreen(target.x, target.y)) return null;
+								const startX = staticLayout.dimChipX + 44;
+								const startY = d.y;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
+									x1: startX,
+									y1: startY,
+									x2: target.x,
+									y2: target.y,
+									stroke: leaderStroke,
+									strokeWidth: .9,
+									strokeDasharray: "2.5 2",
+									strokeOpacity: .5
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+									cx: target.x,
+									cy: target.y,
+									r: 2.2,
+									fill: leaderStroke,
+									opacity: .7
+								})] }, `ldr-${d.id}`);
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+						"data-testid": "wall-section-annotations",
+						children: [
+							staticLayout.leftCallouts.map((c) => {
+								const target = toScreen(c.targetX, -c.z);
+								const visible = isOnScreen(target.x, target.y);
+								const active = hoveredId === c.id;
+								const topY = c.y - c.boxH / 2;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+									"data-annotation-card": "true",
+									opacity: visible || active ? 1 : .48,
+									className: "cursor-pointer",
+									onMouseEnter: () => setHoveredId(c.id),
+									onMouseLeave: () => setHoveredId(null),
+									onClick: () => focusDetailAt(c.targetX, -c.z),
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+											x: staticLayout.leftCardX,
+											y: topY,
+											width: staticLayout.leftCardW,
+											height: c.boxH,
+											rx: 4,
+											fill: cardFill,
+											stroke: active ? "#d97706" : cardStroke,
+											strokeWidth: active ? 1.4 : .9
+										}),
+										c.titleLines.map((line, li) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+											x: staticLayout.leftCardX + 7,
+											y: topY + 11 + li * 12,
+											fontSize: 9.5,
+											fontFamily: "Helvetica, Arial, sans-serif",
+											fontWeight: "bold",
+											fill: titleInk,
+											children: line
+										}, `t-${li}`)),
+										c.subLines.map((line, li) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+											x: staticLayout.leftCardX + 7,
+											y: topY + 11 + c.titleLines.length * 12 + li * 11,
+											fontSize: 8.5,
+											fontFamily: "Helvetica, Arial, sans-serif",
+											fill: subInk,
+											children: line
+										}, `s-${li}`))
+									]
+								}, c.id);
+							}),
+							staticLayout.dimEntries.map((d) => {
+								const target = toScreen(d.dimX, -d.midZ);
+								const visible = isOnScreen(target.x, target.y);
+								const topY = d.y - d.boxH / 2;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+									"data-annotation-card": "true",
+									opacity: visible ? 1 : .45,
+									className: "cursor-pointer",
+									onClick: () => focusDetailAt(d.dimX, -d.midZ),
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+										x: staticLayout.dimChipX,
+										y: topY,
+										width: 44,
+										height: d.boxH,
+										rx: 3,
+										fill: cardFill,
+										stroke: cardStroke,
+										strokeWidth: .9
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+										x: staticLayout.dimChipX + 22,
+										y: d.y + 3.5,
+										fontSize: 9.5,
+										fontFamily: "Helvetica, Arial, sans-serif",
+										fontWeight: "bold",
+										textAnchor: "middle",
+										fill: titleInk,
+										children: d.label
+									})]
+								}, d.id);
+							}),
+							staticLayout.rightEntries.map((entry) => {
+								const isDatum = entry.kind === "datum";
+								const target = toScreen(isDatum ? entry.datumRightX : entry.targetX, -entry.z);
+								const visible = isOnScreen(target.x, target.y);
+								const active = hoveredId === entry.id;
+								const topY = entry.y - entry.boxH / 2;
+								if (entry.kind === "datum") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+									"data-annotation-card": "true",
+									opacity: visible || active ? 1 : .5,
+									className: "cursor-pointer",
+									onMouseEnter: () => setHoveredId(entry.id),
+									onMouseLeave: () => setHoveredId(null),
+									onClick: () => focusDetailAt(entry.datumRightX * .3, -entry.z),
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+											x: staticLayout.rightCardX,
+											y: topY,
+											width: staticLayout.rightCardW,
+											height: entry.boxH,
+											rx: 4,
+											fill: cardFill,
+											stroke: active ? "#d97706" : datumBorder,
+											strokeWidth: active ? 1.4 : 1
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+											cx: staticLayout.rightCardX + 12,
+											cy: entry.y,
+											r: 5,
+											fill: "none",
+											stroke: datumBorder,
+											strokeWidth: 1.3
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
+											x1: staticLayout.rightCardX + 7,
+											y1: entry.y,
+											x2: staticLayout.rightCardX + 17,
+											y2: entry.y,
+											stroke: datumBorder,
+											strokeWidth: 1.1
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+											x: staticLayout.rightCardX + 23,
+											y: topY + 12,
+											fontSize: 9.5,
+											fontFamily: "Helvetica, Arial, sans-serif",
+											fontWeight: "bold",
+											fill: datumInk,
+											children: entry.name
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+											x: staticLayout.rightCardX + 23,
+											y: topY + 23.5,
+											fontSize: 8.5,
+											fontFamily: "monospace",
+											fill: datumInk,
+											children: entry.elevationText
+										})
+									]
+								}, entry.id);
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+									"data-annotation-card": "true",
+									opacity: visible || active ? 1 : .48,
+									className: "cursor-pointer",
+									onMouseEnter: () => setHoveredId(entry.id),
+									onMouseLeave: () => setHoveredId(null),
+									onClick: () => focusDetailAt(entry.targetX, -entry.z),
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+											x: staticLayout.rightCardX,
+											y: topY,
+											width: staticLayout.rightCardW,
+											height: entry.boxH,
+											rx: 4,
+											fill: cardFill,
+											stroke: active ? "#d97706" : cardStroke,
+											strokeWidth: active ? 1.4 : .9
+										}),
+										entry.titleLines.map((line, li) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+											x: staticLayout.rightCardX + 7,
+											y: topY + 11 + li * 12,
+											fontSize: 9.5,
+											fontFamily: "Helvetica, Arial, sans-serif",
+											fontWeight: "bold",
+											fill: titleInk,
+											children: line
+										}, `t-${li}`)),
+										entry.subLines.map((line, li) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+											x: staticLayout.rightCardX + 7,
+											y: topY + 11 + entry.titleLines.length * 12 + li * 11,
+											fontSize: 8.5,
+											fontFamily: "Helvetica, Arial, sans-serif",
+											fill: subInk,
+											children: line
+										}, `s-${li}`))
+									]
+								}, entry.id);
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+								"data-annotation-card": "true",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+									x: Math.max(12, staticLayout.w / 2 - 210),
+									y: staticLayout.h - 32,
+									width: Math.min(staticLayout.w - 24, 420),
+									height: 22,
+									rx: 4,
+									fill: cardFill,
+									stroke: cardStroke,
+									strokeWidth: .9
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+									x: staticLayout.w / 2,
+									y: staticLayout.h - 17.5,
+									fontSize: 11,
+									fontFamily: "Helvetica, Arial, sans-serif",
+									fontWeight: "bold",
+									textAnchor: "middle",
+									fill: titleInk,
+									children: detail.titleText
+								})]
+							})
+						]
 					})
-				})
+				]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", {
 				"data-testid": "wall-section-inspector",
 				className: `w-72 border-l p-3 overflow-y-auto space-y-3 text-xs shrink-0 hidden lg:block ${darkMode ? "bg-stone-900/95 border-stone-800 text-stone-200" : "bg-stone-50/90 border-stone-200 text-stone-800"}`,
@@ -148794,7 +150839,9 @@ function pickPlacementPoint(model, width, depth, placementHint, explicitPosition
 function buildCustomBimEntity(model, spec, options) {
 	const category = VALID_CATEGORIES.has(spec.category) ? spec.category : "architecture";
 	const { parts, width, depth, height } = normalizeCustomBimParts((Array.isArray(spec.parts) ? spec.parts.slice(0, 48) : []).map((p, i) => sanitizePart(p, i)));
-	const placement = pickPlacementPoint(model, width, depth, spec.placementHint, options?.position);
+	const resolvedPlane = resolveActiveWorkPlane(model, options?.workPlaneId !== void 0 ? options.workPlaneId : model.activeWorkPlaneId);
+	const planeHost = !resolvedPlane.isDefaultLevel ? computePlacementOnWorkPlane(model, resolvedPlane, width, depth) : null;
+	const placement = pickPlacementPoint(model, width, depth, spec.placementHint, options?.position ?? planeHost?.position);
 	const levelId = options?.levelId || model.activeLevelId || "level-1";
 	const primaryColor = parts[0]?.color || "#6366f1";
 	const entity = {
@@ -148807,14 +150854,15 @@ function buildCustomBimEntity(model, spec, options) {
 		layer: layerForCustomBimCategory(category),
 		levelId,
 		position: placement.position,
-		rotation: 0,
+		rotation: options?.rotation ?? planeHost?.rotation ?? 0,
 		width,
 		depth,
 		height,
 		baseWidth: width,
 		baseDepth: depth,
 		baseHeight: height,
-		elevationOffset: options?.elevationOffset ?? placement.elevationOffset,
+		elevationOffset: options?.elevationOffset ?? (planeHost ? planeHost.elevationOffset : placement.elevationOffset),
+		workPlaneId: !resolvedPlane.isDefaultLevel ? resolvedPlane.id : void 0,
 		boxColor: primaryColor,
 		parts
 	};
@@ -148956,7 +151004,7 @@ function formatInchesShort(inches) {
 	if (rounded >= 24) return `${Math.floor(rounded / 12)}′-${rounded % 12}″`;
 	return `${rounded}″`;
 }
-var AiFloorPlanDrawer = ({ open, onClose, model, onApplyModel, onSwitchView, darkMode }) => {
+var AiFloorPlanDrawer = ({ open, onClose, model, onApplyModel, onSwitchView, onOpenPlanesModal, darkMode }) => {
 	const [activeTab, setActiveTab] = (0, import_react.useState)("floorplan");
 	const [prompt, setPrompt] = (0, import_react.useState)("Design a 3-bedroom, 2-bath modern home with an open living room, kitchen, dining area, and bright windows.");
 	const [style, setStyle] = (0, import_react.useState)("Modern");
@@ -148968,10 +151016,14 @@ var AiFloorPlanDrawer = ({ open, onClose, model, onApplyModel, onSwitchView, dar
 	const [bimPrompt, setBimPrompt] = (0, import_react.useState)(CUSTOM_BIM_PRESETS[0].prompt);
 	const [bimCategory, setBimCategory] = (0, import_react.useState)("auto");
 	const [bimPlacement, setBimPlacement] = (0, import_react.useState)("auto");
+	const [bimWorkPlaneId, setBimWorkPlaneId] = (0, import_react.useState)(model.activeWorkPlaneId || "wp-level");
 	const [autoSwitch3D, setAutoSwitch3D] = (0, import_react.useState)(true);
 	const [bimLoading, setBimLoading] = (0, import_react.useState)(false);
 	const [bimError, setBimError] = (0, import_react.useState)(null);
 	const [lastBimResult, setLastBimResult] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		setBimWorkPlaneId(model.activeWorkPlaneId || "wp-level");
+	}, [model.activeWorkPlaneId]);
 	const [pos, setPos] = (0, import_react.useState)(null);
 	const panelRef = (0, import_react.useRef)(null);
 	const modelRef = (0, import_react.useRef)(model);
@@ -149084,8 +151136,12 @@ var AiFloorPlanDrawer = ({ open, onClose, model, onApplyModel, onSwitchView, dar
 			if (bimPlacement !== "auto") spec.placementHint = bimPlacement;
 			const latestModel = modelRef.current;
 			const targetLevelId = latestModel.activeLevelId || "level-1";
-			const levelName = latestModel.levels?.find((l) => l.id === targetLevelId)?.name || "Level 1";
-			const built = buildCustomBimEntity(latestModel, spec, { levelId: targetLevelId });
+			const resolvedPlane = resolveActiveWorkPlane(latestModel, bimWorkPlaneId);
+			const levelName = !resolvedPlane.isDefaultLevel ? resolvedPlane.name : latestModel.levels?.find((l) => l.id === targetLevelId)?.name || "Level 1";
+			const built = buildCustomBimEntity(latestModel, spec, {
+				levelId: targetLevelId,
+				workPlaneId: bimWorkPlaneId
+			});
 			onApplyModel(built.nextModel, `AI Custom 3D BIM: ${built.entity.name || "Custom BIM"}`, [built.entity.id]);
 			setLastBimResult({
 				spec,
@@ -149577,6 +151633,32 @@ var AiFloorPlanDrawer = ({ open, onClose, model, onApplyModel, onSwitchView, dar
 							})]
 						})]
 					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center justify-between gap-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "text-[11px] font-semibold flex items-center gap-1",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SquareDashed, { className: "w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" }), "Host Work Plane"]
+							}), onOpenPlanesModal && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								"data-testid": "ai-bim-add-plane-btn",
+								onClick: onOpenPlanesModal,
+								className: "inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-3 h-3" }), "Add Plane"]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+							"aria-label": "Custom 3D BIM Host Work Plane",
+							"data-testid": "ai-bim-workplane-select",
+							value: bimWorkPlaneId,
+							onChange: (e) => setBimWorkPlaneId(e.target.value),
+							className: `w-full px-2.5 py-1.5 rounded-lg border text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-white border-stone-300 text-stone-900"}`,
+							children: listAvailableWorkPlanes(model).map((wp) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+								value: wp.id,
+								children: [wp.name, wp.kind === "horizontal" && wp.elevation !== void 0 ? ` (${formatLength(wp.elevation, model.settings.units)})` : ""]
+							}, wp.id))
+						})]
+					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 						className: "flex items-center gap-2 cursor-pointer select-none pt-0.5",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
@@ -149730,7 +151812,23 @@ function loadInitialModel() {
 					blocks: mergeById(parsed.blocks, createStarterBlocks()),
 					levels: parsed.levels && parsed.levels.length > 0 ? parsed.levels : createStarterLevels(),
 					activeLevelId: parsed.activeLevelId || "level-1",
-					wallTypes: mergeById(parsed.wallTypes, createStarterWallTypes()),
+					wallTypes: mergeById(parsed.wallTypes, createStarterWallTypes()).map((wt) => {
+						if (wt.id === "wt-ext-2x6" && wt.layers?.[0]?.id === "lyr-ext-gyp" && wt.layers?.[wt.layers.length - 1]?.id === "lyr-ext-siding") {
+							const canonical = createStarterWallTypes().find((s) => s.id === "wt-ext-2x6");
+							return canonical ? {
+								...wt,
+								layers: canonical.layers
+							} : wt;
+						}
+						if (wt.id === "wt-cabin-bb" && wt.layers?.[0]?.id === "lyr-cbb-pine" && wt.layers?.[wt.layers.length - 1]?.id === "lyr-cbb-cedar") {
+							const canonical = createStarterWallTypes().find((s) => s.id === "wt-cabin-bb");
+							return canonical ? {
+								...wt,
+								layers: canonical.layers
+							} : wt;
+						}
+						return wt;
+					}),
 					floorTypes: parsed.floorTypes && parsed.floorTypes.length > 0 ? parsed.floorTypes : createStarterFloorTypes(),
 					columnTypes: mergeById(parsed.columnTypes, createStarterColumnTypes()),
 					doorTypes: mergeById(parsed.doorTypes, createStarterDoorTypes()),
@@ -149831,6 +151929,11 @@ function App() {
 		});
 	}, [addToast]);
 	const [levelModalOpen, setLevelModalOpen] = (0, import_react.useState)(false);
+	const [levelModalTab, setLevelModalTab] = (0, import_react.useState)("levels");
+	const openLevelsDialog = (0, import_react.useCallback)((tab = "levels") => {
+		setLevelModalTab(tab);
+		setLevelModalOpen(true);
+	}, []);
 	const [visibilityModalOpen, setVisibilityModalOpen] = (0, import_react.useState)(false);
 	const [wallTypeModalOpen, setWallTypeModalOpen] = (0, import_react.useState)(false);
 	const [editingWallTypeId, setEditingWallTypeId] = (0, import_react.useState)(null);
@@ -150031,6 +152134,41 @@ function App() {
 		}, actionLabel);
 	}, [commitModel, model]);
 	const activeLevelId = model.activeLevelId || "level-1";
+	const workPlaneOptions = (0, import_react.useMemo)(() => listAvailableWorkPlanes(model), [
+		model.levels,
+		model.activeLevelId,
+		model.referencePlanes
+	]);
+	const activeWorkPlaneId = model.activeWorkPlaneId || "wp-level";
+	const showWorkPlaneGrid = Boolean(model.showWorkPlaneGrid);
+	const handleChangeWorkPlane = (0, import_react.useCallback)((planeId) => {
+		const normalized = !planeId || planeId === "wp-level" ? null : planeId;
+		const nextShowGrid = normalized ? true : Boolean(model.showWorkPlaneGrid);
+		const nextModel = {
+			...model,
+			activeWorkPlaneId: normalized,
+			showWorkPlaneGrid: nextShowGrid
+		};
+		const resolved = resolveActiveWorkPlane(nextModel);
+		commitModel(nextModel, `Set Work Plane: ${resolved.name}`);
+		logMessage(`Active BIM Work Plane set to "${resolved.name}" (${resolved.kind === "horizontal" ? `Horizontal Z = ${formatLength(resolved.elevation, model.settings.units)}` : "Vertical"}). Newly created BIM elements will use this plane.`, "result");
+	}, [
+		commitModel,
+		logMessage,
+		model
+	]);
+	const handleToggleWorkPlaneGrid = (0, import_react.useCallback)(() => {
+		const next = !model.showWorkPlaneGrid;
+		commitModel({
+			...model,
+			showWorkPlaneGrid: next
+		}, next ? "Show 3D Work Plane Grid" : "Hide 3D Work Plane Grid");
+		logMessage(next ? "3D Work Plane construction grid enabled." : "3D Work Plane construction grid hidden.", "info");
+	}, [
+		commitModel,
+		logMessage,
+		model
+	]);
 	const finalizeChainedDrawing = (0, import_react.useCallback)((closeLoop = false) => {
 		if (activeTool === "polyline" && drawingPoints.length >= 2) {
 			const poly = {
@@ -150234,7 +152372,10 @@ function App() {
 		else if (tool === "stair") logMessage("STAIR (ST): Click start point of straight stair run, then click end point (auto-calculates risers & treads between levels).", "info");
 		else if (tool === "column") logMessage("COLUMN (CL): Click a Grid Intersection or point to place a structural column (press R to rotate 90°).", "info");
 		else if (tool === "grid") logMessage("GRID (GR): Click start point and end point to place a datum grid line with auto-numbered bubble (A, B, C / 1, 2, 3).", "info");
-		else if (tool === "offset") logMessage(`OFFSET (O): Distance = ${formatLength(offsetDist, model.settings.units)}. Type distance, type T for Through point, or click object to offset.`, "info");
+		else if (tool === "refplane") {
+			if (viewMode !== "2d" && viewMode !== "split") setViewMode("2d");
+			logMessage("REFERENCE PLANE (RP): Click start point and end point on the 2D plan to place a dashed green alignment plane (visible in 2D, 3D & Elevations).", "info");
+		} else if (tool === "offset") logMessage(`OFFSET (O): Distance = ${formatLength(offsetDist, model.settings.units)}. Type distance, type T for Through point, or click object to offset.`, "info");
 		else if (tool === "trim") {
 			const mode = model.settings.trimMode ?? "quick";
 			logMessage(mode === "quick" ? "TRIM (TR) [Quick mode]: Click object to trim, Shift+click to extend, or drag fence across objects. Options: [cuTting edges/Crossing/mOde/Project/eRase/Undo]" : "TRIM (TR) [Standard mode]: Select cutting edges or press Enter to select all objects as cutting edges.", "info");
@@ -150894,8 +153035,9 @@ function App() {
 			setEditingBlockId(targetId);
 			setBlockEditorOpen(true);
 		},
-		openLevelModal: () => setLevelModalOpen(true),
-		openLevelManager: () => setLevelModalOpen(true),
+		openLevelModal: () => openLevelsDialog("levels"),
+		openLevelManager: () => openLevelsDialog("levels"),
+		openPlanesManager: () => openLevelsDialog("planes"),
 		openVisibilityModal: () => setVisibilityModalOpen(true),
 		tempHideSelected: handleTempHideSelected,
 		hideSelectedElements: handleTempHideSelected,
@@ -152758,7 +154900,14 @@ function App() {
 					setDrawingPoints([]);
 					logMessage(`Switched active 2D Plan to "${lvl?.name ?? lvlId}" (Elevation ${formatLength(lvl?.elevation ?? 0, model.settings.units)}). 3D View stacks all levels.`, "info");
 				},
-				onOpenLevelModal: () => setLevelModalOpen(true),
+				onOpenLevelModal: () => openLevelsDialog("levels"),
+				onOpenPlanesModal: () => openLevelsDialog("planes"),
+				refPlanesCount: (model.referencePlanes ?? []).length,
+				workPlaneOptions,
+				activeWorkPlaneId,
+				onChangeWorkPlane: handleChangeWorkPlane,
+				showWorkPlaneGrid,
+				onToggleWorkPlaneGrid: handleToggleWorkPlaneGrid,
 				onOpenVisibilityModal: () => setVisibilityModalOpen(true),
 				units: model.settings.units,
 				onToggleUnits: () => {
@@ -152852,7 +155001,8 @@ function App() {
 					logMessage(`Opened ${tab} schedule.`, "info");
 				},
 				onExportPdf: handleExportPdf,
-				onOpenLevelModal: () => setLevelModalOpen(true),
+				onOpenLevelModal: () => openLevelsDialog("levels"),
+				onOpenPlanesModal: () => openLevelsDialog("planes"),
 				onOpenVisibilityModal: () => setVisibilityModalOpen(true),
 				viewCubeOn,
 				onToggleViewCube: () => setViewCube(!viewCubeOn),
@@ -152903,7 +155053,9 @@ function App() {
 							setViewMode("roofplan");
 							logMessage("Opened Roof Plan view.", "info");
 						},
-						onOpenLevelModal: () => setLevelModalOpen(true),
+						onOpenLevelModal: () => openLevelsDialog("levels"),
+						onOpenPlanesModal: () => openLevelsDialog("planes"),
+						refPlanesCount: (model.referencePlanes ?? []).length,
 						onConnectFloor1Walls: handleConnectFloor1Walls,
 						onAddUpperFloorSlab: handleAddUpperFloorSlab,
 						onConnectRoofToParapet: handleConnectRoofToParapet,
@@ -153080,9 +155232,21 @@ function App() {
 										onAddDrawingPoint: handleAddDrawingPoint,
 										onFinishDrawing: (newEntities, label) => {
 											if (newEntities.length > 0) {
-												const next = syncHostedBimEntities([...model.entities, ...newEntities]);
+												const wpOffset = computeWorkPlaneElevationOffset(model);
+												const hostedEntities = Math.abs(wpOffset) > 1e-4 ? newEntities.map((ent) => {
+													if ((ent.type === "wall" || ent.type === "column") && !ent.baseOffset) return {
+														...ent,
+														baseOffset: wpOffset
+													};
+													if (ent.type === "custom" && !ent.elevationOffset) return {
+														...ent,
+														elevationOffset: wpOffset
+													};
+													return ent;
+												}) : newEntities;
+												const next = syncHostedBimEntities([...model.entities, ...hostedEntities]);
 												updateEntities(next, label);
-												setSelectedIds(newEntities.map((e) => e.id));
+												setSelectedIds(hostedEntities.map((e) => e.id));
 												logMessage(`${label} completed.`, "result");
 											}
 											setDrawingPoints([]);
@@ -153185,7 +155349,15 @@ function App() {
 										},
 										onAddUpperFloorSlab: handleAddUpperFloorSlab,
 										onConnectRoofToParapet: handleConnectRoofToParapet,
-										onOpenWallSection: handleOpenWallSection
+										onOpenWallSection: handleOpenWallSection,
+										onAddReferencePlane: (plane) => {
+											commitModel({
+												...model,
+												referencePlanes: [...model.referencePlanes ?? [], plane]
+											}, `Add Reference Plane (${plane.name})`);
+										},
+										onOpenPlanesModal: () => openLevelsDialog("planes"),
+										onResetWorkPlane: () => handleChangeWorkPlane("wp-level")
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ToolOptionsBar, {
 										activeTool,
@@ -153624,6 +155796,7 @@ function App() {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LevelManagerModal, {
 				isOpen: levelModalOpen,
 				onClose: () => setLevelModalOpen(false),
+				initialTab: levelModalTab,
 				levels: model.levels ?? [],
 				activeLevelId,
 				units: model.settings.units,
@@ -153638,7 +155811,21 @@ function App() {
 						activeLevelId: nextActiveId || activeLevelId
 					}, "Update Building Levels (LL)");
 					logMessage(`Updated Building Levels (${nextLevels.length} levels).`, "result");
-				}
+				},
+				referencePlanes: model.referencePlanes ?? [],
+				onUpdateReferencePlanes: (nextPlanes) => {
+					commitModel({
+						...model,
+						referencePlanes: nextPlanes
+					}, "Update Reference Planes (RP)");
+					logMessage(`Updated Reference Planes (${nextPlanes.length} plane${nextPlanes.length === 1 ? "" : "s"}).`, "result");
+				},
+				onStartDrawRefPlane: () => handleActivateTool("refplane"),
+				modelBoundsSource: model,
+				activeWorkPlaneId,
+				onSelectWorkPlane: handleChangeWorkPlane,
+				showWorkPlaneGrid,
+				onToggleWorkPlaneGrid: handleToggleWorkPlaneGrid
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisibilityModal, {
 				isOpen: visibilityModalOpen,
@@ -153703,7 +155890,7 @@ function App() {
 					}
 				}, "Plan Grid Opacity"),
 				onOpenVisibilityModal: () => setVisibilityModalOpen(true),
-				onOpenLevelModal: () => setLevelModalOpen(true),
+				onOpenLevelModal: () => openLevelsDialog("levels"),
 				onOpenShortcuts: () => setShortcutSheetOpen(true),
 				onResetDefaults: () => {
 					setDarkMode(false);
@@ -153809,6 +155996,7 @@ function App() {
 						canvas3dRef.current?.setCameraPreset("fit");
 					});
 				},
+				onOpenPlanesModal: () => openLevelsDialog("planes"),
 				darkMode
 			})
 		]

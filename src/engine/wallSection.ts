@@ -308,12 +308,31 @@ export interface WallSectionCallout {
   title: string;
   subtitle: string;
   z: number;
+  targetX: number;
   side: 'left' | 'right';
+}
+
+export interface WallSectionDatumLevel {
+  id: string;
+  name: string;
+  z: number;
+  elevationText: string;
+  datumLeftX: number;
+  datumRightX: number;
+}
+
+export interface WallSectionDimensionSpan {
+  id: string;
+  z0: number;
+  z1: number;
+  label: string;
+  dimX: number;
 }
 
 export interface DetailedWallSectionResult {
   prims: PlanPrim[];
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
+  geometryBounds: { minX: number; minY: number; maxX: number; maxY: number };
   wall: WallEntity;
   wallType: WallType;
   layers: WallAssemblyLayer[];
@@ -325,6 +344,9 @@ export interface DetailedWallSectionResult {
   hasSecondFloorSlab: boolean;
   hasParapet: boolean;
   callouts: WallSectionCallout[];
+  datumLevels: WallSectionDatumLevel[];
+  dimensionSpans: WallSectionDimensionSpan[];
+  titleText: string;
 }
 
 export interface DetailedWallSectionOptions {
@@ -335,6 +357,8 @@ export interface DetailedWallSectionOptions {
   showInsulation?: boolean;
   showOpeningCut?: boolean;
   topCondition?: 'auto' | 'parapet' | 'eave';
+  /** When false, omits world-space text/leaders so the view can render stationary screen-space text. Default true. */
+  includeWorldText?: boolean;
 }
 
 const DEFAULT_ASSEMBLY_LAYERS: WallAssemblyLayer[] = [
@@ -357,6 +381,7 @@ export function computeDetailedWallSection(
   const showDimensions = opts.showDimensions !== false;
   const showInsulation = opts.showInsulation !== false;
   const showOpeningCut = opts.showOpeningCut !== false;
+  const includeWorldText = opts.includeWorldText !== false;
   const units = model.settings?.units ?? 'imperial';
 
   const allWalls = model.entities.filter((e): e is WallEntity => e.type === 'wall');
@@ -607,6 +632,7 @@ export function computeDetailedWallSection(
     title: 'CONCRETE SPREAD FOOTING & STEM WALL',
     subtitle: `${formatLength(footingW, units)} × ${formatLength(footingH, units)} FTG W/ (3) #5 CONT. REBAR`,
     z: (footingBotZ + footingTopZ) / 2,
+    targetX: footingX0,
     side: 'left',
   });
   callouts.push({
@@ -614,6 +640,7 @@ export function computeDetailedWallSection(
     title: '1ST FLOOR SLAB ON GRADE',
     subtitle: '6" REINFORCED CONC. SLAB OVER 10-MIL VAPOR BARRIER & 4" GRAVEL',
     z: baseZ - 3,
+    targetX: totalT + 14,
     side: 'right',
   });
 
@@ -703,6 +730,7 @@ export function computeDetailedWallSection(
     title: `WALL ASSEMBLY: ${wallType.name.toUpperCase()}`,
     subtitle: layerSummaryText,
     z: baseZ + (secondFloorElevation - baseZ) * 0.78,
+    targetX: 0,
     side: 'left',
   });
 
@@ -767,6 +795,7 @@ export function computeDetailedWallSection(
       title: 'OPENING HEADER & GLAZING DETAIL',
       subtitle: '(2) 2×8 INSULATED HEADER, DOUBLE-PANE LOW-E GLASS & SILL FLASHING',
       z: (winSillZ + winHeadZ) / 2,
+      targetX: 0,
       side: 'left',
     });
   }
@@ -823,6 +852,7 @@ export function computeDetailedWallSection(
         : '2ND FLOOR FRAMING & RIM JOIST BEARING',
       subtitle: `EL. ${formatLength(secondFloorElevation, units)} — 3/4" SUBFLOOR + 10" STRUCTURAL SLAB / JOIST`,
       z: secondFloorElevation - 4,
+      targetX: totalT + 14,
       side: 'right',
     });
   }
@@ -909,6 +939,7 @@ export function computeDetailedWallSection(
       title: 'TOP OF PARAPET & METAL COPING CAP',
       subtitle: `EL. ${formatLength(topOfParapetElevation, units)} (${formatLength(parapetHeight, units)} PARAPET ABOVE ROOF)`,
       z: topOfParapetElevation + 1,
+      targetX: -1.8,
       side: 'left',
     });
     callouts.push({
@@ -916,6 +947,7 @@ export function computeDetailedWallSection(
       title: 'ROOF CONNECTED TO PARAPET WALL',
       subtitle: 'MEMBRANE FLASHING TURNED UP PARAPET W/ CANT STRIP & TAPERED INSULATION',
       z: zRoofTop + 3,
+      targetX: totalT + 14,
       side: 'right',
     });
   } else {
@@ -991,6 +1023,7 @@ export function computeDetailedWallSection(
       title: 'SLOPED ROOF EAVE, RAFTER & SOFFIT DETAIL',
       subtitle: `${formatLength(overhang, units)} OVERHANG W/ DOUBLE TOP PLATE, BIRDSMOUTH CUT & FASCIA`,
       z: roofElevation + 6,
+      targetX: xEave,
       side: 'left',
     });
   }
@@ -998,64 +1031,106 @@ export function computeDetailedWallSection(
   // -------------------------------------------------------------------------
   // 6. LEVEL DATUM LINES, CALLOUT LEADERS & DIMENSION STRINGS
   // -------------------------------------------------------------------------
-  const datumLevels: Array<{ name: string; z: number }> = [
-    { name: l1.name || '1st Floor', z: baseZ },
+  const datumLeftX = -48;
+  const datumRightX = 68;
+  const datumLevels: WallSectionDatumLevel[] = [
+    {
+      id: 'datum-l1',
+      name: l1.name || '1st Floor',
+      z: baseZ,
+      elevationText: `EL. ${baseZ >= 0 ? '+' : ''}${formatLength(baseZ, units)}`,
+      datumLeftX,
+      datumRightX,
+    },
     ...(secondFloorElevation > baseZ + 24 && secondFloorElevation < roofElevation - 12
-      ? [{ name: l2.name || '2nd Floor', z: secondFloorElevation }]
+      ? [
+          {
+            id: 'datum-l2',
+            name: l2.name || '2nd Floor',
+            z: secondFloorElevation,
+            elevationText: `EL. ${secondFloorElevation >= 0 ? '+' : ''}${formatLength(secondFloorElevation, units)}`,
+            datumLeftX,
+            datumRightX,
+          },
+        ]
       : []),
-    { name: lRoof.name || 'Roof Level', z: roofElevation },
+    {
+      id: 'datum-roof',
+      name: lRoof.name || 'Roof Level',
+      z: roofElevation,
+      elevationText: `EL. ${roofElevation >= 0 ? '+' : ''}${formatLength(roofElevation, units)}`,
+      datumLeftX,
+      datumRightX,
+    },
     ...(hasParapet
-      ? [{ name: 'Top of Parapet', z: topOfParapetElevation }]
+      ? [
+          {
+            id: 'datum-parapet',
+            name: 'Top of Parapet',
+            z: topOfParapetElevation,
+            elevationText: `EL. ${topOfParapetElevation >= 0 ? '+' : ''}${formatLength(topOfParapetElevation, units)}`,
+            datumLeftX,
+            datumRightX,
+          },
+        ]
       : []),
   ];
-
-  const datumLeftX = -62;
-  const datumRightX = 76;
 
   for (const dl of datumLevels) {
     prims.push({
       k: 'poly',
-      pts: [pt(datumLeftX, dl.z), pt(datumRightX, dl.z)],
+      pts: [pt(dl.datumLeftX, dl.z), pt(dl.datumRightX, dl.z)],
       closed: false,
       stroke: BLUE_DATUM,
       w: 0.2,
       dash: [4, 2],
     });
-    prims.push({
-      k: 'circle',
-      c: pt(datumRightX + 4, dl.z),
-      r: 2.8,
-      stroke: BLUE_DATUM,
-      fill: '#ffffff',
-      w: 0.22,
-    });
-    prims.push({
-      k: 'text',
-      p: pt(datumRightX + 8.5, dl.z + 1.5),
-      text: dl.name.toUpperCase(),
-      size: 2.5,
-      align: 'left',
-      rot: 0,
-      color: BLUE_DATUM,
-      bold: true,
-    });
-    prims.push({
-      k: 'text',
-      p: pt(datumRightX + 8.5, dl.z - 2.8),
-      text: `EL. ${dl.z >= 0 ? '+' : ''}${formatLength(dl.z, units)}`,
-      size: 2.2,
-      align: 'left',
-      rot: 0,
-      color: BLUE_DATUM,
-    });
+    if (includeWorldText) {
+      prims.push({
+        k: 'circle',
+        c: pt(dl.datumRightX + 4, dl.z),
+        r: 2.8,
+        stroke: BLUE_DATUM,
+        fill: '#ffffff',
+        w: 0.22,
+      });
+      prims.push({
+        k: 'text',
+        p: pt(dl.datumRightX + 8.5, dl.z + 1.5),
+        text: dl.name.toUpperCase(),
+        size: 2.5,
+        align: 'left',
+        rot: 0,
+        color: BLUE_DATUM,
+        bold: true,
+      });
+      prims.push({
+        k: 'text',
+        p: pt(dl.datumRightX + 8.5, dl.z - 2.8),
+        text: dl.elevationText,
+        size: 2.2,
+        align: 'left',
+        rot: 0,
+        color: BLUE_DATUM,
+      });
+    }
   }
 
   // Vertical Dimension Chain on Left
+  const dimX = -32;
+  const dimensionSpans: WallSectionDimensionSpan[] = [];
   if (showDimensions) {
-    const dimX = -36;
     for (let i = 0; i + 1 < datumLevels.length; i++) {
       const z0 = datumLevels[i].z;
       const z1 = datumLevels[i + 1].z;
+      const label = formatLength(z1 - z0, units);
+      dimensionSpans.push({
+        id: `dim-${i}`,
+        z0,
+        z1,
+        label,
+        dimX,
+      });
       prims.push({
         k: 'poly',
         pts: [pt(dimX, z0), pt(dimX, z1)],
@@ -1078,23 +1153,25 @@ export function computeDetailedWallSection(
         stroke: INK,
         w: 0.25,
       });
-      prims.push({
-        k: 'text',
-        p: pt(dimX - 3, (z0 + z1) / 2),
-        text: formatLength(z1 - z0, units),
-        size: 2.3,
-        align: 'right',
-        rot: 0,
-        color: INK,
-        bold: true,
-      });
+      if (includeWorldText) {
+        prims.push({
+          k: 'text',
+          p: pt(dimX - 3, (z0 + z1) / 2),
+          text: label,
+          size: 2.3,
+          align: 'right',
+          rot: 0,
+          color: INK,
+          bold: true,
+        });
+      }
     }
   }
 
-  // Architectural Callout Leaders
-  if (showCallouts) {
+  // Architectural Callout Leaders (only in world space when includeWorldText is enabled)
+  if (showCallouts && includeWorldText) {
     for (const co of callouts) {
-      const targetX = co.side === 'left' ? 0 : totalT + 10;
+      const targetX = co.targetX;
       const kneeX = co.side === 'left' ? -52 : 64;
       const landX = co.side === 'left' ? -58 : 70;
       prims.push({
@@ -1133,38 +1210,50 @@ export function computeDetailedWallSection(
     }
   }
 
-  // Section Title Banner at Bottom
-  const titleZ = footingBotZ - 16;
-  prims.push({
-    k: 'text',
-    p: pt(totalT / 2, titleZ),
-    text: `DETAILED WALL SECTION — ${wallType.name.toUpperCase()} (${wall.id.toUpperCase()})`,
-    size: 3.2,
-    align: 'center',
-    rot: 0,
-    color: INK,
-    bold: true,
-  });
+  // Section Title Banner text
+  const titleText = `DETAILED WALL SECTION — ${wallType.name.toUpperCase()} (${wall.id.toUpperCase()})`;
+  if (includeWorldText) {
+    const titleZ = footingBotZ - 16;
+    prims.push({
+      k: 'text',
+      p: pt(totalT / 2, titleZ),
+      text: titleText,
+      size: 3.2,
+      align: 'center',
+      rot: 0,
+      color: INK,
+      bold: true,
+    });
+  }
 
-  // Compute bounding box
-  let minX = -130;
-  let maxX = 155;
-  let minY = -(topOfParapetElevation + 24);
-  let maxY = -(footingBotZ - 26);
+  // Compute tight geometry bounds (wall, footing, slabs, roof, datum lines)
+  const geometryBounds = {
+    minX: Math.min(datumLeftX, footingX0 - 4),
+    maxX: Math.max(datumRightX, slabX1 + 10),
+    minY: -(topOfParapetElevation + (hasParapet ? 12 : 34)),
+    maxY: -(footingBotZ - 12),
+  };
+
+  // Compute full bounding box
+  let minX = includeWorldText ? -130 : geometryBounds.minX;
+  let maxX = includeWorldText ? 155 : geometryBounds.maxX;
+  let minY = includeWorldText ? -(topOfParapetElevation + 24) : geometryBounds.minY;
+  let maxY = includeWorldText ? -(footingBotZ - 26) : geometryBounds.maxY;
 
   for (const p of prims) {
     const pts = p.k === 'poly' ? p.pts : p.k === 'circle' ? [p.c] : [p.p];
     for (const q of pts) {
-      minX = Math.min(minX, q.x - 10);
-      maxX = Math.max(maxX, q.x + 10);
-      minY = Math.min(minY, q.y - 8);
-      maxY = Math.max(maxY, q.y + 8);
+      minX = Math.min(minX, q.x - 6);
+      maxX = Math.max(maxX, q.x + 6);
+      minY = Math.min(minY, q.y - 6);
+      maxY = Math.max(maxY, q.y + 6);
     }
   }
 
   return {
     prims,
     bounds: { minX, minY, maxX, maxY },
+    geometryBounds,
     wall,
     wallType,
     layers,
@@ -1176,5 +1265,8 @@ export function computeDetailedWallSection(
     hasSecondFloorSlab,
     hasParapet,
     callouts,
+    datumLevels,
+    dimensionSpans,
+    titleText,
   };
 }

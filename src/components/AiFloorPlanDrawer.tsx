@@ -14,6 +14,8 @@ import {
   Trash2,
   LayoutGrid,
   Map as MapIcon,
+  SquareDashed,
+  Plus,
 } from 'lucide-react';
 import type { ArchModel, CustomBimCategory, ViewMode } from '../types/model';
 import {
@@ -26,6 +28,11 @@ import {
   type AiCustomBimSpec,
   type BuiltCustomBim,
 } from '../engine/customBimBuilder';
+import {
+  listAvailableWorkPlanes,
+  resolveActiveWorkPlane,
+} from '../engine/refPlanes';
+import { formatLength } from '../engine/geometry';
 
 type AiHelperTab = 'floorplan' | 'custom-bim';
 
@@ -39,6 +46,7 @@ interface AiFloorPlanDrawerProps {
     selectIds?: string[]
   ) => void;
   onSwitchView: (mode: ViewMode) => void;
+  onOpenPlanesModal?: () => void;
   darkMode: boolean;
 }
 
@@ -164,6 +172,7 @@ export const AiFloorPlanDrawer: React.FC<AiFloorPlanDrawerProps> = ({
   model,
   onApplyModel,
   onSwitchView,
+  onOpenPlanesModal,
   darkMode,
 }) => {
   const [activeTab, setActiveTab] = useState<AiHelperTab>('floorplan');
@@ -186,6 +195,9 @@ export const AiFloorPlanDrawer: React.FC<AiFloorPlanDrawerProps> = ({
   const [bimPrompt, setBimPrompt] = useState(CUSTOM_BIM_PRESETS[0].prompt);
   const [bimCategory, setBimCategory] = useState<CustomBimCategory | 'auto'>('auto');
   const [bimPlacement, setBimPlacement] = useState<'auto' | 'center' | 'exterior' | 'rooftop'>('auto');
+  const [bimWorkPlaneId, setBimWorkPlaneId] = useState<string>(
+    model.activeWorkPlaneId || 'wp-level'
+  );
   const [autoSwitch3D, setAutoSwitch3D] = useState(true);
   const [bimLoading, setBimLoading] = useState(false);
   const [bimError, setBimError] = useState<string | null>(null);
@@ -194,6 +206,10 @@ export const AiFloorPlanDrawer: React.FC<AiFloorPlanDrawerProps> = ({
     stats: BuiltCustomBim['stats'];
     levelName: string;
   } | null>(null);
+
+  useEffect(() => {
+    setBimWorkPlaneId(model.activeWorkPlaneId || 'wp-level');
+  }, [model.activeWorkPlaneId]);
 
   // Draggable floating tab position (null = anchored cleanly to top-right)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -326,10 +342,13 @@ export const AiFloorPlanDrawer: React.FC<AiFloorPlanDrawerProps> = ({
 
       const latestModel = modelRef.current;
       const targetLevelId = latestModel.activeLevelId || 'level-1';
-      const levelName =
-        latestModel.levels?.find((l) => l.id === targetLevelId)?.name || 'Level 1';
+      const resolvedPlane = resolveActiveWorkPlane(latestModel, bimWorkPlaneId);
+      const levelName = !resolvedPlane.isDefaultLevel
+        ? resolvedPlane.name
+        : latestModel.levels?.find((l) => l.id === targetLevelId)?.name || 'Level 1';
       const built = buildCustomBimEntity(latestModel, spec, {
         levelId: targetLevelId,
+        workPlaneId: bimWorkPlaneId,
       });
       onApplyModel(
         built.nextModel,
@@ -934,6 +953,47 @@ export const AiFloorPlanDrawer: React.FC<AiFloorPlanDrawerProps> = ({
                 ))}
               </select>
             </label>
+          </div>
+
+          {/* Host Work Plane Selector (create BIM directly on a horizontal or vertical plane) */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold flex items-center gap-1">
+                <SquareDashed className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                Host Work Plane
+              </span>
+              {onOpenPlanesModal && (
+                <button
+                  type="button"
+                  data-testid="ai-bim-add-plane-btn"
+                  onClick={onOpenPlanesModal}
+                  className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  Add Plane
+                </button>
+              )}
+            </div>
+            <select
+              aria-label="Custom 3D BIM Host Work Plane"
+              data-testid="ai-bim-workplane-select"
+              value={bimWorkPlaneId}
+              onChange={(e) => setBimWorkPlaneId(e.target.value)}
+              className={`w-full px-2.5 py-1.5 rounded-lg border text-xs ${
+                darkMode
+                  ? 'bg-stone-950 border-stone-700 text-stone-100'
+                  : 'bg-white border-stone-300 text-stone-900'
+              }`}
+            >
+              {listAvailableWorkPlanes(model).map((wp) => (
+                <option key={wp.id} value={wp.id}>
+                  {wp.name}
+                  {wp.kind === 'horizontal' && wp.elevation !== undefined
+                    ? ` (${formatLength(wp.elevation, model.settings.units)})`
+                    : ''}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Auto-switch to 3D View */}

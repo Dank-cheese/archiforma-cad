@@ -99,6 +99,11 @@ import { joinHubs } from '../engine/wallJoins';
 import { buildLibrary3D } from './library3d';
 import { MEP_SYSTEM_META } from '../engine/mep';
 import { getRoofGeometry } from '../engine/roof';
+import {
+  computeModelDatumBounds,
+  DEFAULT_REF_PLANE_COLOR,
+  resolveActiveWorkPlane,
+} from '../engine/refPlanes';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   ArchEntity,
@@ -1294,6 +1299,310 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
             const lineObj = new THREE.Line(lineGeo, gridLineMat);
             return { obj: lineObj, meshes: [] };
+          });
+        }
+
+        // 0.2. REFERENCE PLANES IN 3D (Translucent horizontal & vertical datum planes)
+        const makePlaneLabelSprite = (text: string, hexColor: string): THREE.Sprite | null => {
+          if (typeof document === 'undefined') return null;
+          const canvas = document.createElement('canvas');
+          canvas.width = 512;
+          canvas.height = 96;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return null;
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.beginPath();
+          ctx.roundRect(8, 12, canvas.width - 16, canvas.height - 24, 16);
+          ctx.fill();
+          ctx.strokeStyle = hexColor;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = 'bold 32px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(text.slice(0, 30), canvas.width / 2, canvas.height / 2 + 1);
+          const tex = new THREE.CanvasTexture(canvas);
+          tex.needsUpdate = true;
+          const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+          const sprite = new THREE.Sprite(mat);
+          sprite.scale.set(68, 12.5, 1);
+          sprite.renderOrder = 25;
+          return sprite;
+        };
+
+        const activeRefPlanes = (currentModel.referencePlanes || []).filter(
+          (rp) => rp.visible !== false && rp.showIn3D !== false
+        );
+        const datumBounds =
+          activeRefPlanes.length > 0 || currentModel.showWorkPlaneGrid
+            ? computeModelDatumBounds(currentModel, 48)
+            : null;
+
+        if (activeRefPlanes.length > 0 && datumBounds) {
+          const bounds = datumBounds;
+          for (const rp of activeRefPlanes) {
+            const colHex = rp.color || DEFAULT_REF_PLANE_COLOR;
+            const col = new THREE.Color(colHex);
+            const sig = `${rp.kind}|${rp.name}|${rp.elevation ?? ''}|${rp.start?.x ?? ''},${rp.start?.y ?? ''}|${rp.end?.x ?? ''},${rp.end?.y ?? ''}|${colHex}|${bounds.minX.toFixed(0)},${bounds.maxX.toFixed(0)},${bounds.minY.toFixed(0)},${bounds.maxY.toFixed(0)},${bounds.minZ.toFixed(0)},${bounds.maxZ.toFixed(0)}|${currentModel.settings.units}`;
+            upsertCached(`refplane:${rp.id}`, sig, () => {
+              const grp = new THREE.Group();
+              grp.userData.isRefPlane = true;
+              if (rp.kind === 'horizontal') {
+                const elev = rp.elevation ?? 0;
+                const w = Math.max(48, bounds.maxX - bounds.minX);
+                const d = Math.max(48, bounds.maxY - bounds.minY);
+                const cx = (bounds.minX + bounds.maxX) / 2;
+                const cz = (bounds.minY + bounds.maxY) / 2;
+
+                const planeGeo = new THREE.PlaneGeometry(w, d);
+                planeGeo.rotateX(-Math.PI / 2);
+                const planeMat = new THREE.MeshBasicMaterial({
+                  color: col,
+                  transparent: true,
+                  opacity: 0.11,
+                  side: THREE.DoubleSide,
+                  depthWrite: false,
+                });
+                const planeMesh = new THREE.Mesh(planeGeo, planeMat);
+                planeMesh.position.set(cx, elev, cz);
+                planeMesh.renderOrder = 5;
+                grp.add(planeMesh);
+
+                const borderPts = [
+                  new THREE.Vector3(bounds.minX, elev + 0.2, bounds.minY),
+                  new THREE.Vector3(bounds.maxX, elev + 0.2, bounds.minY),
+                  new THREE.Vector3(bounds.maxX, elev + 0.2, bounds.maxY),
+                  new THREE.Vector3(bounds.minX, elev + 0.2, bounds.maxY),
+                ];
+                const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
+                const borderMat = new THREE.LineBasicMaterial({
+                  color: col,
+                  transparent: true,
+                  opacity: 0.85,
+                });
+                grp.add(new THREE.LineLoop(borderGeo, borderMat));
+
+                const sprite = makePlaneLabelSprite(
+                  `${rp.name} (${formatElevation(elev, currentModel.settings.units)})`,
+                  colHex
+                );
+                if (sprite) {
+                  sprite.position.set(bounds.maxX - 24, elev + 7, bounds.minY + 8);
+                  grp.add(sprite);
+                }
+                return { obj: grp, meshes: [] };
+              } else if (rp.start && rp.end) {
+                const dx = rp.end.x - rp.start.x;
+                const dz = rp.end.y - rp.start.y;
+                const len = Math.hypot(dx, dz);
+                if (len < 1) return null;
+                const h = Math.max(48, bounds.maxZ - bounds.minZ);
+                const cy = (bounds.minZ + bounds.maxZ) / 2;
+                const cx = (rp.start.x + rp.end.x) / 2;
+                const cz = (rp.start.y + rp.end.y) / 2;
+                const yaw = -Math.atan2(dz, dx);
+
+                const planeGeo = new THREE.PlaneGeometry(len, h);
+                const planeMat = new THREE.MeshBasicMaterial({
+                  color: col,
+                  transparent: true,
+                  opacity: 0.1,
+                  side: THREE.DoubleSide,
+                  depthWrite: false,
+                });
+                const planeMesh = new THREE.Mesh(planeGeo, planeMat);
+                planeMesh.position.set(cx, cy, cz);
+                planeMesh.rotation.y = yaw;
+                planeMesh.renderOrder = 5;
+                grp.add(planeMesh);
+
+                const borderPts = [
+                  new THREE.Vector3(rp.start.x, bounds.minZ, rp.start.y),
+                  new THREE.Vector3(rp.end.x, bounds.minZ, rp.end.y),
+                  new THREE.Vector3(rp.end.x, bounds.maxZ, rp.end.y),
+                  new THREE.Vector3(rp.start.x, bounds.maxZ, rp.start.y),
+                ];
+                const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
+                const borderMat = new THREE.LineBasicMaterial({
+                  color: col,
+                  transparent: true,
+                  opacity: 0.85,
+                });
+                grp.add(new THREE.LineLoop(borderGeo, borderMat));
+
+                const sprite = makePlaneLabelSprite(`RP · ${rp.name}`, colHex);
+                if (sprite) {
+                  sprite.position.set(cx, bounds.maxZ + 8, cz);
+                  grp.add(sprite);
+                }
+                return { obj: grp, meshes: [] };
+              }
+              return null;
+            });
+          }
+        }
+
+        // 0.25. ACTIVE WORK PLANE CONSTRUCTION GRID IN 3D (Revit-style Show Work Plane)
+        if (currentModel.showWorkPlaneGrid && datumBounds) {
+          const wp = resolveActiveWorkPlane(currentModel);
+          const bounds = datumBounds;
+          const colHex = wp.color || '#10b981';
+          const col = new THREE.Color(colHex);
+          const wpGeomSig =
+            wp.kind === 'horizontal'
+              ? `h:${wp.elevation.toFixed(1)}`
+              : `v:${wp.start.x.toFixed(1)},${wp.start.y.toFixed(1)}-${wp.end.x.toFixed(1)},${wp.end.y.toFixed(1)}`;
+          const wpSig = `${wp.id}|${wp.kind}|${wp.name}|${wpGeomSig}|${colHex}|${bounds.minX.toFixed(0)},${bounds.maxX.toFixed(0)},${bounds.minY.toFixed(0)},${bounds.maxY.toFixed(0)},${bounds.minZ.toFixed(0)},${bounds.maxZ.toFixed(0)}|${currentModel.settings.units}`;
+          upsertCached('workplane-active-grid', wpSig, () => {
+            const grp = new THREE.Group();
+            grp.userData.isWorkPlaneGrid = true;
+            const stepMinor = 24; // 2 ft grid lines
+            const stepMajor = 96; // 8 ft major lines
+            const minorPts: THREE.Vector3[] = [];
+            const majorPts: THREE.Vector3[] = [];
+
+            if (wp.kind === 'horizontal') {
+              const elev = wp.elevation;
+              const w = Math.max(96, bounds.maxX - bounds.minX);
+              const d = Math.max(96, bounds.maxY - bounds.minY);
+              const cx = (bounds.minX + bounds.maxX) / 2;
+              const cz = (bounds.minY + bounds.maxY) / 2;
+
+              const planeGeo = new THREE.PlaneGeometry(w, d);
+              planeGeo.rotateX(-Math.PI / 2);
+              const planeMat = new THREE.MeshBasicMaterial({
+                color: col,
+                transparent: true,
+                opacity: 0.14,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+              });
+              const planeMesh = new THREE.Mesh(planeGeo, planeMat);
+              planeMesh.position.set(cx, elev + 0.35, cz);
+              planeMesh.renderOrder = 6;
+              grp.add(planeMesh);
+
+              const xStart = Math.ceil(bounds.minX / stepMinor) * stepMinor;
+              for (let x = xStart; x <= bounds.maxX; x += stepMinor) {
+                const target = Math.abs(x % stepMajor) < 0.01 ? majorPts : minorPts;
+                target.push(
+                  new THREE.Vector3(x, elev + 0.45, bounds.minY),
+                  new THREE.Vector3(x, elev + 0.45, bounds.maxY)
+                );
+              }
+              const yStart = Math.ceil(bounds.minY / stepMinor) * stepMinor;
+              for (let y = yStart; y <= bounds.maxY; y += stepMinor) {
+                const target = Math.abs(y % stepMajor) < 0.01 ? majorPts : minorPts;
+                target.push(
+                  new THREE.Vector3(bounds.minX, elev + 0.45, y),
+                  new THREE.Vector3(bounds.maxX, elev + 0.45, y)
+                );
+              }
+
+              const borderPts = [
+                new THREE.Vector3(bounds.minX, elev + 0.55, bounds.minY),
+                new THREE.Vector3(bounds.maxX, elev + 0.55, bounds.minY),
+                new THREE.Vector3(bounds.maxX, elev + 0.55, bounds.maxY),
+                new THREE.Vector3(bounds.minX, elev + 0.55, bounds.maxY),
+              ];
+              grp.add(
+                new THREE.LineLoop(
+                  new THREE.BufferGeometry().setFromPoints(borderPts),
+                  new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.95 })
+                )
+              );
+
+              const sprite = makePlaneLabelSprite(
+                `WORK PLANE · ${wp.name} (${formatElevation(elev, currentModel.settings.units)})`,
+                colHex
+              );
+              if (sprite) {
+                sprite.position.set(bounds.minX + 34, elev + 9, bounds.minY + 12);
+                grp.add(sprite);
+              }
+            } else if (wp.start && wp.end) {
+              const dx = wp.end.x - wp.start.x;
+              const dz = wp.end.y - wp.start.y;
+              const len = Math.hypot(dx, dz);
+              if (len < 1) return null;
+              const ux = dx / len;
+              const uz = dz / len;
+              const minZ = Math.min(bounds.minZ, 0);
+              const maxZ = Math.max(bounds.maxZ, 144);
+              const h = Math.max(96, maxZ - minZ);
+              const cy = (minZ + maxZ) / 2;
+              const cx = (wp.start.x + wp.end.x) / 2;
+              const cz = (wp.start.y + wp.end.y) / 2;
+              const yaw = -Math.atan2(dz, dx);
+
+              const planeGeo = new THREE.PlaneGeometry(len, h);
+              const planeMat = new THREE.MeshBasicMaterial({
+                color: col,
+                transparent: true,
+                opacity: 0.14,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+              });
+              const planeMesh = new THREE.Mesh(planeGeo, planeMat);
+              planeMesh.position.set(cx, cy, cz);
+              planeMesh.rotation.y = yaw;
+              planeMesh.renderOrder = 6;
+              grp.add(planeMesh);
+
+              for (let s = 0; s <= len; s += stepMinor) {
+                const px = wp.start.x + ux * s;
+                const pz = wp.start.y + uz * s;
+                const target = Math.abs(s % stepMajor) < 0.01 ? majorPts : minorPts;
+                target.push(new THREE.Vector3(px, minZ, pz), new THREE.Vector3(px, maxZ, pz));
+              }
+              const zStart = Math.ceil(minZ / stepMinor) * stepMinor;
+              for (let z = zStart; z <= maxZ; z += stepMinor) {
+                const target = Math.abs(z % stepMajor) < 0.01 ? majorPts : minorPts;
+                target.push(
+                  new THREE.Vector3(wp.start.x, z, wp.start.y),
+                  new THREE.Vector3(wp.end.x, z, wp.end.y)
+                );
+              }
+
+              const borderPts = [
+                new THREE.Vector3(wp.start.x, minZ, wp.start.y),
+                new THREE.Vector3(wp.end.x, minZ, wp.end.y),
+                new THREE.Vector3(wp.end.x, maxZ, wp.end.y),
+                new THREE.Vector3(wp.start.x, maxZ, wp.start.y),
+              ];
+              grp.add(
+                new THREE.LineLoop(
+                  new THREE.BufferGeometry().setFromPoints(borderPts),
+                  new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.95 })
+                )
+              );
+
+              const sprite = makePlaneLabelSprite(`WORK PLANE · ${wp.name}`, colHex);
+              if (sprite) {
+                sprite.position.set(cx, maxZ + 10, cz);
+                grp.add(sprite);
+              }
+            }
+
+            if (minorPts.length > 0) {
+              grp.add(
+                new THREE.LineSegments(
+                  new THREE.BufferGeometry().setFromPoints(minorPts),
+                  new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.28 })
+                )
+              );
+            }
+            if (majorPts.length > 0) {
+              grp.add(
+                new THREE.LineSegments(
+                  new THREE.BufferGeometry().setFromPoints(majorPts),
+                  new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.6 })
+                )
+              );
+            }
+            return { obj: grp, meshes: [] };
           });
         }
 

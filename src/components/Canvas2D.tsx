@@ -19,6 +19,7 @@ import {
   MepRunEntity,
   OsnapResult,
   Point,
+  ReferencePlane,
   RoofEntity,
   RoomEntity,
   StairEntity,
@@ -61,6 +62,13 @@ import {
   snapPointToWallExteriorFinish,
   type WallFinishSnapResult,
 } from '../engine/floorSnap';
+import {
+  DEFAULT_REF_PLANE_COLOR,
+  createVerticalRefPlane,
+  nextRefPlaneName,
+  resolveActiveWorkPlane,
+  snapPointToRefPlanes,
+} from '../engine/refPlanes';
 import {
   isMepDeviceTool,
   isMepPathTool,
@@ -239,6 +247,9 @@ interface Canvas2DProps {
   onAddUpperFloorSlab?: (levelId: string) => void;
   onConnectRoofToParapet?: (parapetHeightInches?: number) => void;
   onOpenWallSection?: (wallId?: string) => void;
+  onAddReferencePlane?: (plane: ReferencePlane) => void;
+  onOpenPlanesModal?: () => void;
+  onResetWorkPlane?: () => void;
 }
 
 function getEntityCategory(ent: ArchEntity): VisibilityCategory {
@@ -486,6 +497,9 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
   onAddUpperFloorSlab,
   onConnectRoofToParapet,
   onOpenWallSection,
+  onAddReferencePlane,
+  onOpenPlanesModal,
+  onResetWorkPlane,
 }) => {
   // UNDERLAY: hold U to show it while it is switched off
   const [underlayHeld, setUnderlayHeld] = useState(false);
@@ -975,6 +989,14 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
           refPoint,
           model.settings.enabledOsnaps
         );
+        if (!osnap && model.referencePlanes && model.referencePlanes.length > 0) {
+          osnap = snapPointToRefPlanes(
+            rawWorld,
+            model.referencePlanes,
+            tolWorld,
+            refPoint
+          );
+        }
       }
 
       if (osnap) {
@@ -1708,6 +1730,34 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
           onSelectIds([newGrid.id]);
           onLog(
             `Placed Structural Grid Line "${nextLabel}". Draw another or press Esc.`,
+            'result'
+          );
+        }
+      }
+      return;
+    }
+
+    // --- REFERENCE PLANE (RP): 2-point dashed green alignment plane ---
+    if (activeTool === 'refplane') {
+      if (drawingPoints.length === 0) {
+        onAddDrawingPoint(snapped);
+        onLog(
+          'REFERENCE PLANE (RP): Pick end point to place alignment reference plane.',
+          'info'
+        );
+      } else {
+        const p0 = drawingPoints[0];
+        if (dist(p0, snapped) > 6) {
+          const name = nextRefPlaneName(model.referencePlanes, 'Ref Plane');
+          const created = createVerticalRefPlane({
+            name,
+            start: p0,
+            end: snapped,
+          });
+          onAddReferencePlane?.(created);
+          onFinishDrawing([], `Draw Reference Plane ${name}`);
+          onLog(
+            `Placed Reference Plane "${name}" (${formatLength(dist(p0, snapped), model.settings.units)}). Draw another or press Esc.`,
             'result'
           );
         }
@@ -3512,6 +3562,69 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
           );
         })}
 
+        {/* 0.6 REFERENCE PLANES (RP — Dashed green alignment planes shown on all levels) */}
+        {(model.referencePlanes ?? [])
+          .filter(
+            (rp): rp is ReferencePlane & { start: Point; end: Point } =>
+              rp.kind === 'vertical' && rp.visible !== false && !!rp.start && !!rp.end
+          )
+          .map((rp) => {
+            const col = rp.color || DEFAULT_REF_PLANE_COLOR;
+            const z = Math.max(0.15, viewTransform.zoom);
+            const dx = rp.end.x - rp.start.x;
+            const dy = rp.end.y - rp.start.y;
+            const angDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+            const normAng = angDeg > 90 ? angDeg - 180 : angDeg < -90 ? angDeg + 180 : angDeg;
+            const labelX = rp.start.x + dx * 0.14;
+            const labelY = rp.start.y + dy * 0.14;
+            const dR = 3.6 / z;
+            return (
+              <g
+                key={rp.id}
+                data-refplane-id={rp.id}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  onOpenPlanesModal?.();
+                }}
+                className="cursor-pointer"
+              >
+                <line
+                  x1={rp.start.x}
+                  y1={rp.start.y}
+                  x2={rp.end.x}
+                  y2={rp.end.y}
+                  stroke={col}
+                  strokeWidth={1.3 / z}
+                  strokeDasharray={`${9 / z},${4.5 / z}`}
+                  opacity={0.92}
+                />
+                {/* Subtle endpoint diamond markers */}
+                {[rp.start, rp.end].map((pt, idx) => (
+                  <polygon
+                    key={idx}
+                    points={`${pt.x},${pt.y - dR} ${pt.x + dR},${pt.y} ${pt.x},${pt.y + dR} ${pt.x - dR},${pt.y}`}
+                    fill={col}
+                    opacity={0.85}
+                  />
+                ))}
+                {/* Plane name label */}
+                <g transform={`translate(${labelX}, ${labelY}) rotate(${normAng})`}>
+                  <text
+                    x={0}
+                    y={-4 / z}
+                    fontSize={9.5 / z}
+                    fontFamily="JetBrains Mono, monospace"
+                    fontWeight={700}
+                    fill={col}
+                    style={{ userSelect: 'none' }}
+                  >
+                    RP · {rp.name}
+                  </text>
+                </g>
+              </g>
+            );
+          })}
+
         {/* Grid Intersection Snap Markers when Column (CL) or Grid (GR) tool is active */}
         {(activeTool === 'column' || activeTool === 'grid') &&
           gridIntersections.map((gi, idx) => (
@@ -5009,12 +5122,14 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
       roofs,
       activeLevelId,
       model.levels,
+      model.referencePlanes,
       model.wallTypes,
       model.blocks,
       model.settings.units,
       model.settings.dimStyle,
       handleEntityClickStable,
       handleEntityContextMenuStable,
+      onOpenPlanesModal,
     ]
   );
 
@@ -5079,6 +5194,41 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
         >
           Plan: <span className="font-bold text-amber-600 dark:text-amber-400">{activeLevelObj.name}</span> (Elev {formatLength(activeLevelObj.elevation, model.settings.units)})
         </div>
+        {model.activeWorkPlaneId && model.activeWorkPlaneId !== 'wp-level' && (() => {
+          const activeWp = resolveActiveWorkPlane(model);
+          return (
+            <div
+              data-testid="canvas2d-workplane-badge"
+              className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-mono font-medium shadow-xs ${
+                darkMode
+                  ? 'bg-emerald-950/90 border-emerald-700/80 text-emerald-200'
+                  : 'bg-emerald-50/95 border-emerald-400 text-emerald-900'
+              }`}
+              title="Active BIM Work Plane — newly created BIM elements inherit this plane's elevation/host"
+            >
+              <button
+                type="button"
+                onClick={() => onOpenPlanesModal?.()}
+                className="hover:underline cursor-pointer"
+              >
+                Work Plane: <span className="font-bold">{activeWp.name}</span>
+                {activeWp.kind === 'horizontal'
+                  ? ` (Z ${formatLength(activeWp.elevation, model.settings.units)})`
+                  : ' (Vert)'}
+              </button>
+              {onResetWorkPlane && (
+                <button
+                  type="button"
+                  onClick={onResetWorkPlane}
+                  className="ml-0.5 px-1 rounded hover:bg-emerald-500/20 font-bold cursor-pointer"
+                  title="Reset Work Plane to active Level (XY)"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          );
+        })()}
       </div>
         {onUnderlayChoiceChange && (
           <div
@@ -5525,6 +5675,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
                 activeTool === 'roof' ||
                 activeTool === 'stair' ||
                 activeTool === 'grid' ||
+                activeTool === 'refplane' ||
                 activeTool === 'dist' ||
                 activeTool === 'move' ||
                 activeTool === 'copy' ||
@@ -5536,7 +5687,9 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({
                     x2={cursorWorld.x}
                     y2={cursorWorld.y}
                     stroke={
-                      activeTool === 'pipe'
+                      activeTool === 'refplane'
+                        ? '#10b981'
+                        : activeTool === 'pipe'
                         ? '#0284c7'
                         : activeTool === 'duct'
                         ? '#2563eb'

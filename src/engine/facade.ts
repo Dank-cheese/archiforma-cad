@@ -1016,6 +1016,64 @@ export function computeElevation(model: ArchModel, dir: ElevationDirection, opts
       prims.push({ k: 'text', p: { x: x1 + 2 * r + paper(1.2), y: y - paper(1.6) }, text: lvl.name, size: 2.2, align: 'left', rot: 0, color: '#1e3a8a', bold: true });
       prims.push({ k: 'text', p: { x: x1 + 2 * r + paper(1.2), y: y + paper(1.6) }, text: `${lvl.elevation >= 0 ? '+' : ''}${formatLength(lvl.elevation, model.settings.units)}`, size: 1.9, align: 'left', rot: 0, color: '#1e3a8a' });
     }
+    // Reference Planes (horizontal elevation datums + perpendicular vertical planes)
+    const refPlanes = (model.referencePlanes || []).filter((rp) => rp.visible !== false);
+    for (const rp of refPlanes) {
+      const col = rp.color || '#10b981';
+      if (rp.kind === 'horizontal' && typeof rp.elevation === 'number') {
+        const y = -rp.elevation;
+        prims.push({ k: 'poly', pts: [{ x: x0, y }, { x: x1, y }], closed: false, stroke: col, w: 0.22, dash: [2.5, 1.5] });
+        const dR = paper(1.1);
+        prims.push({
+          k: 'poly',
+          pts: [
+            { x: x0 - dR, y },
+            { x: x0, y: y - dR },
+            { x: x0 + dR, y },
+            { x: x0, y: y + dR },
+          ],
+          closed: true,
+          fill: col,
+          stroke: col,
+          w: 0.12,
+        });
+        prims.push({
+          k: 'text',
+          p: { x: x0 - paper(2.2), y: y - paper(1.2) },
+          text: `RP · ${rp.name}`,
+          size: 1.9,
+          align: 'right',
+          rot: 0,
+          color: col,
+          bold: true,
+        });
+        prims.push({
+          k: 'text',
+          p: { x: x0 - paper(2.2), y: y + paper(1.4) },
+          text: `${rp.elevation >= 0 ? '+' : ''}${formatLength(rp.elevation, model.settings.units)}`,
+          size: 1.7,
+          align: 'right',
+          rot: 0,
+          color: col,
+        });
+      } else if (rp.kind === 'vertical' && rp.start && rp.end) {
+        const dx = rp.end.x - rp.start.x;
+        const dy = rp.end.y - rp.start.y;
+        const len = Math.hypot(dx, dy);
+        if (len > 1) {
+          // Only show vertical plane as a datum line when viewed roughly edge-on
+          const parallelToLook = Math.abs((dx / len) * vb.look.x + (dy / len) * vb.look.y);
+          if (parallelToLook > 0.85) {
+            const midP = { x: (rp.start.x + rp.end.x) / 2, y: (rp.start.y + rp.end.y) / 2 };
+            const u = project(midP, 0).x;
+            const yTop = minY - paper(6);
+            const yBot = -ground + paper(4);
+            prims.push({ k: 'poly', pts: [{ x: u, y: yTop }, { x: u, y: yBot }], closed: false, stroke: col, w: 0.18, dash: [2.5, 1.5] });
+            prims.push({ k: 'text', p: { x: u, y: yTop - paper(1.8) }, text: `RP · ${rp.name}`, size: 1.8, align: 'center', rot: 0, color: col, bold: true });
+          }
+        }
+      }
+    }
     // roof slope labels on faces seen in profile (downslope roughly across the view)
     for (const { g } of roofGeoms) {
       if (g.style === 'flat') continue;

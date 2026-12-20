@@ -76,4 +76,18 @@ test('computeDetailedWallSection builds detailed wall section primitives and cal
   const secEave = computeDetailedWallSection(model, { topCondition: 'eave' });
   assert.equal(secEave.hasParapet, false);
   assert.ok(secEave.callouts.some((c) => c.id === 'co-eave'));
+
+  const secGeomOnly = computeDetailedWallSection(modelWithParapet, {
+    topCondition: 'auto',
+    includeWorldText: false,
+  });
+  assert.equal(
+    secGeomOnly.prims.filter((p) => p.k === 'text').length,
+    0,
+    'includeWorldText: false should omit all world-space text primitives'
+  );
+  assert.ok(secGeomOnly.datumLevels.length >= 3);
+  assert.ok(secGeomOnly.dimensionSpans.length >= 2);
+  assert.ok(secGeomOnly.callouts.every((c) => typeof c.targetX === 'number'));
+  assert.ok(secGeomOnly.titleText.includes('DETAILED WALL SECTION'));
 });

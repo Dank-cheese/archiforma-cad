@@ -1,18 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Plus,
   Trash2,
   Layers,
   Eye,
+  EyeOff,
   Sliders,
   Check,
   ArrowUp,
   ArrowDown,
   Move,
+  Box,
+  Pencil,
+  SquareDashed,
 } from 'lucide-react';
 import {
+  ArchModel,
   LevelDefinition,
+  ReferencePlane,
   UnitSystem,
   VisibilityCategory,
   VisibilitySettings,
@@ -24,8 +30,16 @@ import {
   getWallTypeTotalThickness,
   parseLengthInput,
 } from '../engine/geometry';
+import {
+  DEFAULT_REF_PLANE_COLOR,
+  HORIZONTAL_PLANE_PRESETS,
+  REF_PLANE_COLORS,
+  createAxisRefPlane,
+  createHorizontalRefPlane,
+  nextRefPlaneName,
+} from '../engine/refPlanes';
 
-// --- 1. LEVEL MANAGER MODAL (LL / LEVEL) ---
+// --- 1. LEVEL & REFERENCE PLANES MANAGER MODAL (LL / RP) ---
 
 interface LevelManagerModalProps {
   isOpen: boolean;
@@ -35,6 +49,15 @@ interface LevelManagerModalProps {
   units: UnitSystem;
   onSelectLevel: (levelId: string) => void;
   onUpdateLevels: (nextLevels: LevelDefinition[], nextActiveId?: string) => void;
+  initialTab?: 'levels' | 'planes';
+  referencePlanes?: ReferencePlane[];
+  onUpdateReferencePlanes?: (nextPlanes: ReferencePlane[]) => void;
+  onStartDrawRefPlane?: () => void;
+  modelBoundsSource?: Pick<ArchModel, 'entities' | 'levels' | 'referencePlanes'>;
+  activeWorkPlaneId?: string | null;
+  onSelectWorkPlane?: (planeId: string) => void;
+  showWorkPlaneGrid?: boolean;
+  onToggleWorkPlaneGrid?: () => void;
 }
 
 export const LevelManagerModal: React.FC<LevelManagerModalProps> = ({
@@ -45,13 +68,38 @@ export const LevelManagerModal: React.FC<LevelManagerModalProps> = ({
   units,
   onSelectLevel,
   onUpdateLevels,
+  initialTab = 'levels',
+  referencePlanes = [],
+  onUpdateReferencePlanes,
+  onStartDrawRefPlane,
+  modelBoundsSource,
+  activeWorkPlaneId = 'wp-level',
+  onSelectWorkPlane,
+  showWorkPlaneGrid = false,
+  onToggleWorkPlaneGrid,
 }) => {
+  const [activeTab, setActiveTab] = useState<'levels' | 'planes'>(initialTab);
   const [newName, setNewName] = useState('');
   const [newElevationText, setNewElevationText] = useState('');
+
+  // Reference Plane creation form state
+  const [planeKind, setPlaneKind] = useState<'horizontal' | 'vertical'>('horizontal');
+  const [planeName, setPlaneName] = useState('');
+  const [planeValueText, setPlaneValueText] = useState('');
+  const [planeAxis, setPlaneAxis] = useState<'x' | 'y'>('x');
+  const [planeColor, setPlaneColor] = useState<string>(DEFAULT_REF_PLANE_COLOR);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   if (!isOpen) return null;
 
   const sortedLevels = [...levels].sort((a, b) => a.elevation - b.elevation);
+  const activeLevel =
+    levels.find((l) => l.id === activeLevelId) || sortedLevels[0] || { id: 'level-1', name: 'Level 1', elevation: 0 };
 
   const handleElevationEdit = (id: string, raw: string) => {
     const parsed = parseLengthInput(raw, units);
@@ -93,10 +141,92 @@ export const LevelManagerModal: React.FC<LevelManagerModalProps> = ({
     onUpdateLevels(remaining, nextActive);
   };
 
+  const updatePlanes = (next: ReferencePlane[]) => {
+    onUpdateReferencePlanes?.(next);
+  };
+
+  const handleAddPlane = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateReferencePlanes) return;
+    if (planeKind === 'horizontal') {
+      const defaultElev = activeLevel.elevation + 84; // +7'-0" above active level
+      const parsedElev = planeValueText.trim()
+        ? parseLengthInput(planeValueText, units) ?? defaultElev
+        : defaultElev;
+      const name = planeName.trim() || nextRefPlaneName(referencePlanes, 'Elev Plane');
+      const created = createHorizontalRefPlane({
+        name,
+        elevation: parsedElev,
+        levelId: activeLevel.id,
+        color: planeColor,
+      });
+      updatePlanes([...referencePlanes, created]);
+    } else {
+      const parsedCoord = planeValueText.trim()
+        ? parseLengthInput(planeValueText, units) ?? 120
+        : 120;
+      const name =
+        planeName.trim() ||
+        nextRefPlaneName(referencePlanes, planeAxis === 'x' ? 'Plane X' : 'Plane Y');
+      const created = createAxisRefPlane({
+        axis: planeAxis,
+        coord: parsedCoord,
+        name,
+        model: modelBoundsSource || { entities: [], levels, referencePlanes },
+        color: planeColor,
+      });
+      updatePlanes([...referencePlanes, created]);
+    }
+    setPlaneName('');
+    setPlaneValueText('');
+  };
+
+  const handleQuickPreset = (presetLabel: string, offsetFromLevel: number, color?: string) => {
+    if (!onUpdateReferencePlanes) return;
+    const elev = activeLevel.elevation + offsetFromLevel;
+    const created = createHorizontalRefPlane({
+      name: `${activeLevel.name} · ${presetLabel}`,
+      elevation: elev,
+      levelId: activeLevel.id,
+      color: color || DEFAULT_REF_PLANE_COLOR,
+    });
+    updatePlanes([...referencePlanes, created]);
+  };
+
+  const handlePlaneNameEdit = (id: string, name: string) => {
+    if (!name.trim()) return;
+    updatePlanes(
+      referencePlanes.map((p) => (p.id === id ? { ...p, name: name.trim() } : p))
+    );
+  };
+
+  const handlePlaneElevEdit = (id: string, raw: string) => {
+    const parsed = parseLengthInput(raw, units);
+    if (parsed !== null && Number.isFinite(parsed)) {
+      updatePlanes(
+        referencePlanes.map((p) => (p.id === id ? { ...p, elevation: parsed } : p))
+      );
+    }
+  };
+
+  const handleCyclePlaneColor = (id: string) => {
+    updatePlanes(
+      referencePlanes.map((p) => {
+        if (p.id !== id) return p;
+        const idx = REF_PLANE_COLORS.findIndex((c) => c.value === (p.color || DEFAULT_REF_PLANE_COLOR));
+        const nextCol = REF_PLANE_COLORS[(idx + 1) % REF_PLANE_COLORS.length].value;
+        return { ...p, color: nextCol };
+      })
+    );
+  };
+
+  const allPlanesVisible = referencePlanes.length > 0 && referencePlanes.every((p) => p.visible !== false);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
       <div
-        className="w-full max-w-lg rounded-lg border shadow-2xl overflow-hidden"
+        data-testid="level-planes-modal"
+        className="w-full max-w-xl rounded-lg border shadow-2xl overflow-hidden"
         style={{
           backgroundColor: 'var(--bg-panel)',
           borderColor: 'var(--border-main)',
@@ -111,136 +241,601 @@ export const LevelManagerModal: React.FC<LevelManagerModalProps> = ({
           }}
         >
           <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            {activeTab === 'levels' ? (
+              <Layers className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            ) : (
+              <SquareDashed className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            )}
             <div>
               <h2 className="text-sm font-semibold">
-                Building Levels & Elevations (LL)
+                {activeTab === 'levels'
+                  ? 'Building Levels & Elevations (LL)'
+                  : 'Reference & Work Planes (RP)'}
               </h2>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                Each level has its own 2D plan; 3D view stacks all levels by elevation
+                {activeTab === 'levels'
+                  ? 'Each level has its own 2D plan; 3D view stacks all levels by elevation'
+                  : 'Add horizontal elevation datums or vertical alignment planes across 2D, 3D & Elevations'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded hover:bg-stone-500/15"
+            className="p-1 rounded hover:bg-stone-500/15 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
-          <div className="space-y-1.5">
-            {sortedLevels
-              .slice()
-              .reverse()
-              .map((lvl) => {
-                const isActive = lvl.id === activeLevelId;
-                return (
-                  <div
-                    key={lvl.id}
-                    className={`flex items-center gap-2 p-2 rounded border transition-colors ${
-                      isActive
-                        ? 'border-amber-500/70 bg-amber-500/10'
-                        : 'border-stone-500/20 hover:bg-stone-500/5'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectLevel(lvl.id)}
-                      className={`px-2 py-1 rounded text-[11px] font-mono font-semibold transition-colors ${
-                        isActive
-                          ? 'bg-amber-600 text-white'
-                          : 'border border-stone-500/30 hover:bg-stone-500/15'
-                      }`}
-                      title="Make this the active 2D plan level"
-                    >
-                      {isActive ? 'ACTIVE' : 'Switch'}
-                    </button>
+        {/* Tab bar: Levels | Reference Planes */}
+        {onUpdateReferencePlanes && (
+          <div
+            className="flex items-center gap-1 px-4 pt-2.5 border-b"
+            style={{ borderColor: 'var(--border-main)' }}
+          >
+            <button
+              type="button"
+              data-testid="modal-tab-levels"
+              onClick={() => setActiveTab('levels')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer -mb-px ${
+                activeTab === 'levels'
+                  ? 'border-amber-600 text-amber-600 dark:text-amber-400'
+                  : 'border-transparent opacity-70 hover:opacity-100'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              Levels ({levels.length})
+            </button>
+            <button
+              type="button"
+              data-testid="modal-tab-planes"
+              onClick={() => setActiveTab('planes')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer -mb-px ${
+                activeTab === 'planes'
+                  ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400'
+                  : 'border-transparent opacity-70 hover:opacity-100'
+              }`}
+            >
+              <SquareDashed className="w-3.5 h-3.5" />
+              Reference Planes ({referencePlanes.length})
+            </button>
+          </div>
+        )}
 
-                    <input
-                      type="text"
-                      defaultValue={lvl.name}
-                      onBlur={(e) => handleNameEdit(lvl.id, e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          handleNameEdit(lvl.id, (e.target as HTMLInputElement).value);
-                        }
-                      }}
-                      className="flex-1 min-w-0 px-2 py-1 rounded border text-xs font-medium bg-transparent"
-                      style={{ borderColor: 'var(--border-main)' }}
-                    />
-
-                    <div className="flex items-center gap-1">
-                      <span
-                        className="text-[10px] uppercase tracking-wider"
-                        style={{ color: 'var(--text-muted)' }}
+        <div className="p-4 space-y-4 max-h-[70vh] overflow-y-auto">
+          {activeTab === 'levels' ? (
+            <>
+              <div className="space-y-1.5">
+                {sortedLevels
+                  .slice()
+                  .reverse()
+                  .map((lvl) => {
+                    const isActive = lvl.id === activeLevelId;
+                    return (
+                      <div
+                        key={lvl.id}
+                        className={`flex items-center gap-2 p-2 rounded border transition-colors ${
+                          isActive
+                            ? 'border-amber-500/70 bg-amber-500/10'
+                            : 'border-stone-500/20 hover:bg-stone-500/5'
+                        }`}
                       >
-                        Elev:
-                      </span>
-                      <input
-                        type="text"
-                        key={`${lvl.id}-${lvl.elevation}-${units}`}
-                        defaultValue={formatLength(lvl.elevation, units)}
-                        onBlur={(e) => handleElevationEdit(lvl.id, e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            handleElevationEdit(
-                              lvl.id,
-                              (e.target as HTMLInputElement).value
-                            );
-                          }
-                        }}
-                        className="w-24 px-2 py-1 rounded border text-xs font-mono text-right bg-transparent"
-                        style={{ borderColor: 'var(--border-main)' }}
-                      />
-                    </div>
+                        <button
+                          type="button"
+                          onClick={() => onSelectLevel(lvl.id)}
+                          className={`px-2 py-1 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-amber-600 text-white'
+                              : 'border border-stone-500/30 hover:bg-stone-500/15'
+                          }`}
+                          title="Make this the active 2D plan level"
+                        >
+                          {isActive ? 'ACTIVE' : 'Switch'}
+                        </button>
 
-                    {levels.length > 1 && (
+                        <input
+                          type="text"
+                          defaultValue={lvl.name}
+                          onBlur={(e) => handleNameEdit(lvl.id, e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              handleNameEdit(lvl.id, (e.target as HTMLInputElement).value);
+                            }
+                          }}
+                          className="flex-1 min-w-0 px-2 py-1 rounded border text-xs font-medium bg-transparent"
+                          style={{ borderColor: 'var(--border-main)' }}
+                        />
+
+                        <div className="flex items-center gap-1">
+                          <span
+                            className="text-[10px] uppercase tracking-wider"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            Elev:
+                          </span>
+                          <input
+                            type="text"
+                            key={`${lvl.id}-${lvl.elevation}-${units}`}
+                            defaultValue={formatLength(lvl.elevation, units)}
+                            onBlur={(e) => handleElevationEdit(lvl.id, e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                handleElevationEdit(
+                                  lvl.id,
+                                  (e.target as HTMLInputElement).value
+                                );
+                              }
+                            }}
+                            className="w-24 px-2 py-1 rounded border text-xs font-mono text-right bg-transparent"
+                            style={{ borderColor: 'var(--border-main)' }}
+                          />
+                        </div>
+
+                        {levels.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteLevel(lvl.id)}
+                            className="p-1.5 rounded text-red-500 hover:bg-red-500/10 cursor-pointer"
+                            title="Delete level"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+
+              <form
+                onSubmit={handleAddLevel}
+                className="pt-3 border-t flex items-center gap-2"
+                style={{ borderColor: 'var(--border-main)' }}
+              >
+                <input
+                  type="text"
+                  placeholder="New level name (e.g. Level 3)"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  className="flex-1 px-2.5 py-1.5 rounded border text-xs bg-transparent"
+                  style={{ borderColor: 'var(--border-main)' }}
+                />
+                <input
+                  type="text"
+                  placeholder={`Elev (e.g. 27'-0")`}
+                  value={newElevationText}
+                  onChange={(e) => setNewElevationText(e.target.value)}
+                  className="w-28 px-2.5 py-1.5 rounded border text-xs font-mono bg-transparent"
+                  style={{ borderColor: 'var(--border-main)' }}
+                />
+                <button
+                  type="submit"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Story
+                </button>
+              </form>
+
+              {onUpdateReferencePlanes && (
+                <div
+                  className="pt-2 border-t flex items-center justify-between gap-2 text-xs"
+                  style={{ borderColor: 'var(--border-main)' }}
+                >
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    Need a datum or alignment plane (head height, parapet, axis)?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('planes')}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded border border-emerald-600/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 text-xs font-semibold shrink-0 cursor-pointer"
+                  >
+                    <SquareDashed className="w-3.5 h-3.5" />
+                    Add Plane ({referencePlanes.length})
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {/* Active Work Plane for Creating BIM (XY / XZ / YZ) */}
+              {onSelectWorkPlane && (
+                <div
+                  className="p-2.5 rounded-lg border space-y-2"
+                  style={{
+                    borderColor: 'var(--border-main)',
+                    backgroundColor: 'var(--bg-elevated)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="text-[10px] font-bold uppercase tracking-wider"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      Active BIM Work Plane (sketch &amp; host new BIM)
+                    </span>
+                    {onToggleWorkPlaneGrid && (
                       <button
                         type="button"
-                        onClick={() => handleDeleteLevel(lvl.id)}
-                        className="p-1.5 rounded text-red-500 hover:bg-red-500/10"
-                        title="Delete level"
+                        onClick={onToggleWorkPlaneGrid}
+                        className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                          showWorkPlaneGrid
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'border-stone-500/30 hover:bg-stone-500/10'
+                        }`}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        {showWorkPlaneGrid ? '3D Plane Grid: ON' : '3D Plane Grid: OFF'}
                       </button>
                     )}
                   </div>
-                );
-              })}
-          </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: 'wp-level', label: `${activeLevel.name} (XY)` },
+                        { id: 'wp-front', label: 'Front (XZ)' },
+                        { id: 'wp-back', label: 'Back (XZ)' },
+                        { id: 'wp-left', label: 'Left (YZ)' },
+                        { id: 'wp-right', label: 'Right (YZ)' },
+                      ] as const
+                    ).map((wp) => {
+                      const isAct = (activeWorkPlaneId || 'wp-level') === wp.id;
+                      return (
+                        <button
+                          key={wp.id}
+                          type="button"
+                          data-testid={`workplane-btn-${wp.id}`}
+                          onClick={() => onSelectWorkPlane(wp.id)}
+                          className={`px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors cursor-pointer ${
+                            isAct
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'border-stone-500/30 hover:border-emerald-500/60 hover:bg-emerald-500/10'
+                          }`}
+                        >
+                          {wp.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
-          <form
-            onSubmit={handleAddLevel}
-            className="pt-3 border-t flex items-center gap-2"
-            style={{ borderColor: 'var(--border-main)' }}
-          >
-            <input
-              type="text"
-              placeholder="New level name (e.g. Level 3)"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              className="flex-1 px-2.5 py-1.5 rounded border text-xs bg-transparent"
-              style={{ borderColor: 'var(--border-main)' }}
-            />
-            <input
-              type="text"
-              placeholder={`Elev (e.g. 27'-0")`}
-              value={newElevationText}
-              onChange={(e) => setNewElevationText(e.target.value)}
-              className="w-28 px-2.5 py-1.5 rounded border text-xs font-mono bg-transparent"
-              style={{ borderColor: 'var(--border-main)' }}
-            />
-            <button
-              type="submit"
-              className="flex items-center gap-1 px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add Story
-            </button>
-          </form>
+              {/* Quick Horizontal Datum Presets relative to Active Level */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span
+                    className="text-[10px] font-bold uppercase tracking-wider"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Quick Elevation Planes (relative to {activeLevel.name})
+                  </span>
+                  {onStartDrawRefPlane && (
+                    <button
+                      type="button"
+                      data-testid="draw-refplane-2d-btn"
+                      onClick={() => {
+                        onClose();
+                        onStartDrawRefPlane();
+                      }}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      Draw on 2D Plan (RP)
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {HORIZONTAL_PLANE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      data-testid={`preset-plane-${preset.id}`}
+                      onClick={() =>
+                        handleQuickPreset(preset.label, preset.offsetFromLevel, preset.color)
+                      }
+                      className="px-2 py-1 rounded border text-[11px] font-medium hover:bg-emerald-500/10 hover:border-emerald-500/50 transition-colors cursor-pointer"
+                      style={{ borderColor: 'var(--border-main)' }}
+                      title={`Add horizontal plane at ${formatLength(
+                        activeLevel.elevation + preset.offsetFromLevel,
+                        units
+                      )}`}
+                    >
+                      + {preset.label} ({formatLength(activeLevel.elevation + preset.offsetFromLevel, units)})
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Existing Reference Planes list */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span
+                    className="text-[10px] font-bold uppercase tracking-wider"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Active Reference Planes ({referencePlanes.length})
+                  </span>
+                  {referencePlanes.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePlanes(
+                          referencePlanes.map((p) => ({ ...p, visible: !allPlanesVisible }))
+                        )
+                      }
+                      className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                    >
+                      {allPlanesVisible ? 'Hide All' : 'Show All'}
+                    </button>
+                  )}
+                </div>
+
+                {referencePlanes.length === 0 ? (
+                  <div
+                    className="p-4 rounded border border-dashed text-center text-xs"
+                    style={{
+                      borderColor: 'var(--border-main)',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    No reference planes yet. Pick a preset above, add a horizontal or axis plane below, or draw one directly on the 2D plan (<span className="font-mono font-semibold">RP</span>).
+                  </div>
+                ) : (
+                  referencePlanes.map((rp) => {
+                    const col = rp.color || DEFAULT_REF_PLANE_COLOR;
+                    const isVis = rp.visible !== false;
+                    const is3D = rp.showIn3D !== false;
+                    const isWorkActive = activeWorkPlaneId === rp.id;
+                    return (
+                      <div
+                        key={rp.id}
+                        data-testid={`refplane-row-${rp.id}`}
+                        className={`flex items-center gap-2 p-2 rounded border transition-colors ${
+                          isWorkActive
+                            ? 'border-emerald-500/80 bg-emerald-500/10'
+                            : isVis
+                            ? 'border-stone-500/25'
+                            : 'border-stone-500/15 opacity-60'
+                        }`}
+                      >
+                        {onSelectWorkPlane && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSelectWorkPlane(isWorkActive ? 'wp-level' : rp.id)
+                            }
+                            className={`px-2 py-1 rounded text-[10px] font-mono font-semibold shrink-0 transition-colors cursor-pointer ${
+                              isWorkActive
+                                ? 'bg-emerald-600 text-white'
+                                : 'border border-stone-500/30 hover:bg-emerald-500/15'
+                            }`}
+                            title={
+                              isWorkActive
+                                ? 'Active BIM Work Plane (click to reset to Active Level)'
+                                : 'Set as Active BIM Work Plane for creating elements'
+                            }
+                          >
+                            {isWorkActive ? 'ACTIVE' : 'Use'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleCyclePlaneColor(rp.id)}
+                          className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/20 cursor-pointer"
+                          style={{ backgroundColor: col }}
+                          title="Click to cycle plane color"
+                        />
+
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase shrink-0 ${
+                            rp.kind === 'horizontal'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                          }`}
+                        >
+                          {rp.kind === 'horizontal' ? 'HORIZ' : 'VERT'}
+                        </span>
+
+                        <input
+                          type="text"
+                          defaultValue={rp.name}
+                          onBlur={(e) => handlePlaneNameEdit(rp.id, e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              handlePlaneNameEdit(rp.id, (e.target as HTMLInputElement).value);
+                            }
+                          }}
+                          className="flex-1 min-w-0 px-2 py-1 rounded border text-xs font-medium bg-transparent"
+                          style={{ borderColor: 'var(--border-main)' }}
+                        />
+
+                        {rp.kind === 'horizontal' ? (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span
+                              className="text-[10px] uppercase"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              Z:
+                            </span>
+                            <input
+                              type="text"
+                              key={`${rp.id}-${rp.elevation}-${units}`}
+                              defaultValue={formatLength(rp.elevation ?? 0, units)}
+                              onBlur={(e) => handlePlaneElevEdit(rp.id, e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  handlePlaneElevEdit(rp.id, (e.target as HTMLInputElement).value);
+                                }
+                              }}
+                              className="w-20 px-1.5 py-1 rounded border text-xs font-mono text-right bg-transparent"
+                              style={{ borderColor: 'var(--border-main)' }}
+                            />
+                          </div>
+                        ) : (
+                          <span
+                            className="text-[11px] font-mono shrink-0 px-1.5"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {rp.start && rp.end
+                              ? Math.abs(rp.start.x - rp.end.x) < 0.5
+                                ? `X=${formatLength(rp.start.x, units)}`
+                                : Math.abs(rp.start.y - rp.end.y) < 0.5
+                                ? `Y=${formatLength(rp.start.y, units)}`
+                                : `L=${formatLength(Math.hypot(rp.end.x - rp.start.x, rp.end.y - rp.start.y), units)}`
+                              : 'Plan'}
+                          </span>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePlanes(
+                              referencePlanes.map((p) =>
+                                p.id === rp.id ? { ...p, visible: !isVis } : p
+                              )
+                            )
+                          }
+                          className="p-1 rounded hover:bg-stone-500/15 cursor-pointer"
+                          title={isVis ? 'Hide reference plane' : 'Show reference plane'}
+                        >
+                          {isVis ? (
+                            <Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <EyeOff className="w-3.5 h-3.5 opacity-60" />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePlanes(
+                              referencePlanes.map((p) =>
+                                p.id === rp.id ? { ...p, showIn3D: !is3D } : p
+                              )
+                            )
+                          }
+                          className={`p-1 rounded hover:bg-stone-500/15 cursor-pointer ${
+                            is3D ? 'text-emerald-600 dark:text-emerald-400' : 'opacity-40'
+                          }`}
+                          title={is3D ? 'Visible in 3D view (click to hide in 3D)' : 'Hidden in 3D view (click to show in 3D)'}
+                        >
+                          <Box className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePlanes(referencePlanes.filter((p) => p.id !== rp.id))
+                          }
+                          className="p-1 rounded text-red-500 hover:bg-red-500/10 cursor-pointer"
+                          title="Delete reference plane"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Add Custom Reference Plane form */}
+              <form
+                onSubmit={handleAddPlane}
+                className="pt-3 border-t space-y-2"
+                style={{ borderColor: 'var(--border-main)' }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setPlaneKind('horizontal')}
+                      className={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        planeKind === 'horizontal'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'border-stone-500/30 hover:bg-stone-500/10'
+                      }`}
+                    >
+                      Horizontal (Z Elev)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPlaneKind('vertical')}
+                      className={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        planeKind === 'vertical'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'border-stone-500/30 hover:bg-stone-500/10'
+                      }`}
+                    >
+                      Vertical (Plan Axis)
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {REF_PLANE_COLORS.map((c) => (
+                      <button
+                        key={c.value}
+                        type="button"
+                        onClick={() => setPlaneColor(c.value)}
+                        className={`w-4 h-4 rounded-full cursor-pointer transition-transform ${
+                          planeColor === c.value ? 'ring-2 ring-offset-1 ring-stone-400 scale-110' : 'opacity-70 hover:opacity-100'
+                        }`}
+                        style={{ backgroundColor: c.value }}
+                        title={c.label}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    data-testid="new-refplane-name"
+                    placeholder={
+                      planeKind === 'horizontal'
+                        ? 'Plane name (e.g. Parapet Datum)'
+                        : 'Plane name (e.g. Garage Centerline)'
+                    }
+                    value={planeName}
+                    onChange={(e) => setPlaneName(e.target.value)}
+                    className="flex-1 px-2.5 py-1.5 rounded border text-xs bg-transparent"
+                    style={{ borderColor: 'var(--border-main)' }}
+                  />
+                  {planeKind === 'vertical' && (
+                    <select
+                      aria-label="Reference Plane Axis"
+                      value={planeAxis}
+                      onChange={(e) => setPlaneAxis(e.target.value as 'x' | 'y')}
+                      className="px-2 py-1.5 rounded border text-xs font-mono bg-transparent cursor-pointer"
+                      style={{ borderColor: 'var(--border-main)' }}
+                    >
+                      <option value="x" className="text-stone-900">X (N–S)</option>
+                      <option value="y" className="text-stone-900">Y (E–W)</option>
+                    </select>
+                  )}
+                  <input
+                    type="text"
+                    data-testid="new-refplane-value"
+                    placeholder={
+                      planeKind === 'horizontal'
+                        ? `Z (e.g. 7'-0")`
+                        : `${planeAxis.toUpperCase()} (e.g. 14'-0")`
+                    }
+                    value={planeValueText}
+                    onChange={(e) => setPlaneValueText(e.target.value)}
+                    className="w-28 px-2.5 py-1.5 rounded border text-xs font-mono bg-transparent"
+                    style={{ borderColor: 'var(--border-main)' }}
+                  />
+                  <button
+                    type="submit"
+                    data-testid="add-refplane-submit"
+                    className="flex items-center gap-1 px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Plane
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
         </div>
 
         <div
@@ -251,11 +846,15 @@ export const LevelManagerModal: React.FC<LevelManagerModalProps> = ({
             color: 'var(--text-muted)',
           }}
         >
-          <span>Tip: Switch to 3D or Split view to see all levels stacked.</span>
+          <span>
+            {activeTab === 'levels'
+              ? 'Tip: Switch to 3D or Split view to see all levels stacked.'
+              : 'Tip: Vertical planes snap in 2D Plan; Horizontal & Vertical planes show in 3D & Elevations.'}
+          </span>
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1 rounded bg-stone-800 text-white dark:bg-stone-200 dark:text-stone-900 font-medium"
+            className="px-3 py-1 rounded bg-stone-800 text-white dark:bg-stone-200 dark:text-stone-900 font-medium cursor-pointer"
           >
             Done
           </button>

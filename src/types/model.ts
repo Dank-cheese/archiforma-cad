@@ -133,6 +133,21 @@ export interface LevelDefinition {
   floorToFloorHeight?: number;
 }
 
+export type ReferencePlaneKind = 'horizontal' | 'vertical';
+
+export interface ReferencePlane {
+  id: string;
+  name: string;                // e.g. 'Window Head', 'Centerline', 'Parapet Datum'
+  kind: ReferencePlaneKind;    // 'horizontal' (Z elevation plane) | 'vertical' (plan line start→end)
+  elevation?: number;          // inches above project datum (for 'horizontal' planes)
+  start?: Point;               // inches in 2D plan (for 'vertical' planes)
+  end?: Point;                 // inches in 2D plan (for 'vertical' planes)
+  color?: string;              // default '#10b981' (Revit-style emerald green)
+  visible?: boolean;           // default true
+  showIn3D?: boolean;          // default true (translucent datum plane in 3D view)
+  levelId?: string;            // optional reference level id
+}
+
 export interface BaseEntity {
   id: string;
   layer: LayerId;
@@ -567,6 +582,7 @@ export interface CustomEntity extends BaseEntity {
   baseDepth?: number;
   baseHeight?: number;
   elevationOffset?: number;
+  workPlaneId?: string;
   boxColor?: string;
   parts?: CustomBimPart[];
   [key: string]: any;
@@ -1200,7 +1216,12 @@ export interface ArchModel {
   entities: ArchEntity[];
   blocks?: BlockDefinition[];
   levels?: LevelDefinition[];
+  referencePlanes?: ReferencePlane[];
   activeLevelId?: string;
+  /** Active Work Plane ID for creating BIM (null/undefined = Active Level XY, 'wp-front'|'wp-back'|'wp-left'|'wp-right', or ReferencePlane.id) */
+  activeWorkPlaneId?: string | null;
+  /** Show 3D translucent construction grid on the active work plane */
+  showWorkPlaneGrid?: boolean;
   activeElevationDir?: ElevationDirection;
   sectionCutCoord?: number; // Section plane world coordinate (inches)
   viewDetailLevel?: DetailLevel;
@@ -1247,6 +1268,7 @@ export type ToolId =
   | 'stair'
   | 'column'
   | 'grid'
+  | 'refplane'
   | 'block'
   | 'insert'
   | 'bedit'

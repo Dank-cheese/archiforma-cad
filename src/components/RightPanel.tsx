@@ -80,6 +80,8 @@ interface RightPanelProps {
   onSelectLevelPlan?: (levelId: string) => void;
   onOpenRoofPlan?: () => void;
   onOpenLevelModal?: () => void;
+  onOpenPlanesModal?: () => void;
+  refPlanesCount?: number;
   onConnectFloor1Walls?: (target: 'level-2' | 'level-roof') => void;
   onAddUpperFloorSlab?: (levelId: string) => void;
   onConnectRoofToParapet?: (parapetHeightInches?: number) => void;
@@ -189,6 +191,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onSelectLevelPlan,
   onOpenRoofPlan,
   onOpenLevelModal,
+  onOpenPlanesModal,
+  refPlanesCount = 0,
   onConnectFloor1Walls,
   onAddUpperFloorSlab,
   onConnectRoofToParapet,
@@ -2741,15 +2745,26 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 <Building2 className="w-3 h-3" />
                 Floor &amp; Roof Plans
               </span>
-              {onOpenLevelModal && (
-                <button
-                  type="button"
-                  onClick={onOpenLevelModal}
-                  className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
-                >
-                  Levels…
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {onOpenLevelModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenLevelModal}
+                    className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                  >
+                    Levels…
+                  </button>
+                )}
+                {onOpenPlanesModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenPlanesModal}
+                    className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                  >
+                    Planes{refPlanesCount > 0 ? ` (${refPlanesCount})` : '…'}
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="space-y-1">

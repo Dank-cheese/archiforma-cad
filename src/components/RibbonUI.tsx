@@ -137,6 +137,7 @@ export interface RibbonUIProps {
   onOpenScheduleTab: (scheduleTab: string) => void;
   onExportPdf?: () => void;
   onOpenLevelModal?: () => void;
+  onOpenPlanesModal?: () => void;
   onOpenVisibilityModal?: () => void;
   viewCubeOn?: boolean;
   onToggleViewCube?: () => void;
@@ -569,6 +570,13 @@ const RIBBON_TOOL_TABS: Record<
           alias: 'GR',
           tooltip: 'Grid (GR / GRID) — Draw datum grid lines with auto A, B, C / 1, 2, 3 bubbles',
           icon: Hash,
+        },
+        {
+          id: 'refplane',
+          label: 'Ref Plane',
+          alias: 'RP',
+          tooltip: 'Reference Plane (RP) — Draw dashed green alignment & datum reference plane in 2D/3D',
+          icon: SquareDashed,
         },
         {
           id: 'camera',
@@ -1036,6 +1044,7 @@ export const RibbonUI: React.FC<RibbonUIProps> = ({
   onOpenScheduleTab,
   onExportPdf,
   onOpenLevelModal,
+  onOpenPlanesModal,
   onOpenVisibilityModal,
   viewCubeOn = true,
   onToggleViewCube,
@@ -1774,6 +1783,19 @@ export const RibbonUI: React.FC<RibbonUIProps> = ({
                     onMobileClose?.();
                   },
                   'Manage Building Levels & Elevations (LL)'
+                )}
+              {onOpenPlanesModal &&
+                renderActionBtn(
+                  'manage-planes',
+                  'Planes',
+                  'RP',
+                  SquareDashed,
+                  false,
+                  () => {
+                    onOpenPlanesModal();
+                    onMobileClose?.();
+                  },
+                  'Add & Manage Reference / Work Planes (RP)'
                 )}
             </div>
             {!compact && (

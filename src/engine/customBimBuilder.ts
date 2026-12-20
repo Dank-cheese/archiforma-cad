@@ -9,6 +9,7 @@ import type {
   Point,
 } from '../types/model';
 import { computeModelExtents } from './geometry';
+import { computePlacementOnWorkPlane, resolveActiveWorkPlane } from './refPlanes';
 
 export interface AiCustomBimSpec {
   name: string;
@@ -337,6 +338,8 @@ export function buildCustomBimEntity(
     levelId?: string;
     position?: Point;
     elevationOffset?: number;
+    rotation?: number;
+    workPlaneId?: string | null;
   }
 ): BuiltCustomBim {
   const category: CustomBimCategory = VALID_CATEGORIES.has(spec.category)
@@ -346,12 +349,19 @@ export function buildCustomBimEntity(
   const sanitized = rawParts.map((p, i) => sanitizePart(p, i));
   const { parts, width, depth, height } = normalizeCustomBimParts(sanitized);
 
+  const effectivePlaneId =
+    options?.workPlaneId !== undefined ? options.workPlaneId : model.activeWorkPlaneId;
+  const resolvedPlane = resolveActiveWorkPlane(model, effectivePlaneId);
+  const planeHost = !resolvedPlane.isDefaultLevel
+    ? computePlacementOnWorkPlane(model, resolvedPlane, width, depth)
+    : null;
+
   const placement = pickPlacementPoint(
     model,
     width,
     depth,
     spec.placementHint,
-    options?.position
+    options?.position ?? planeHost?.position
   );
 
   const levelId = options?.levelId || model.activeLevelId || 'level-1';
@@ -366,14 +376,17 @@ export function buildCustomBimEntity(
     layer: layerForCustomBimCategory(category),
     levelId,
     position: placement.position,
-    rotation: 0,
+    rotation: options?.rotation ?? planeHost?.rotation ?? 0,
     width,
     depth,
     height,
     baseWidth: width,
     baseDepth: depth,
     baseHeight: height,
-    elevationOffset: options?.elevationOffset ?? placement.elevationOffset,
+    elevationOffset:
+      options?.elevationOffset ??
+      (planeHost ? planeHost.elevationOffset : placement.elevationOffset),
+    workPlaneId: !resolvedPlane.isDefaultLevel ? resolvedPlane.id : undefined,
     boxColor: primaryColor,
     parts,
   };

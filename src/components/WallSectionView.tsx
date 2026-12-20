@@ -13,6 +13,74 @@ import { dist, formatLength } from '../engine/geometry';
 import { computeDetailedWallSection } from '../engine/wallSection';
 import { PrimsWorld, SCREEN_PX_PER_MM } from './PrimsWorld';
 
+interface VerticalSlotItem {
+  id: string;
+  preferredY: number;
+  height: number;
+}
+
+function wrapSvgText(text: string, maxChars: number, maxLines = 2): string[] {
+  const words = text.trim().split(/\s+/);
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const candidate = cur ? `${cur} ${w}` : w;
+    if (candidate.length <= maxChars) {
+      cur = candidate;
+    } else {
+      if (cur) lines.push(cur);
+      if (lines.length >= maxLines) {
+        const last = lines[maxLines - 1];
+        lines[maxLines - 1] =
+          last.length > maxChars - 1 ? `${last.slice(0, maxChars - 1)}…` : `${last}…`;
+        return lines;
+      }
+      cur = w.length > maxChars ? `${w.slice(0, maxChars - 1)}…` : w;
+    }
+  }
+  if (cur && lines.length < maxLines) {
+    lines.push(cur);
+  }
+  return lines.length > 0 ? lines : [''];
+}
+
+function layoutVerticalSlots(
+  items: VerticalSlotItem[],
+  minY: number,
+  maxY: number,
+  gap = 8
+): Map<string, number> {
+  const sorted = [...items].sort((a, b) => a.preferredY - b.preferredY);
+  const placed: Array<VerticalSlotItem & { y: number }> = [];
+
+  for (const item of sorted) {
+    const half = item.height / 2;
+    let y = Math.max(minY + half, Math.min(maxY - half, item.preferredY));
+    if (placed.length > 0) {
+      const prev = placed[placed.length - 1];
+      const minAllowed = prev.y + prev.height / 2 + gap + half;
+      if (y < minAllowed) y = minAllowed;
+    }
+    placed.push({ ...item, y });
+  }
+
+  // Push upward if bottom item exceeds maxY
+  for (let i = placed.length - 1; i >= 0; i--) {
+    const half = placed[i].height / 2;
+    const limit =
+      i === placed.length - 1
+        ? maxY - half
+        : placed[i + 1].y - placed[i + 1].height / 2 - gap - half;
+    if (placed[i].y > limit) {
+      placed[i].y = Math.max(minY + half, limit);
+    }
+  }
+
+  const out = new Map<string, number>();
+  for (const p of placed) out.set(p.id, Math.round(p.y));
+  return out;
+}
+
 export const WallSectionView: React.FC<{
   model: ArchModel;
   selectedWallId?: string;
@@ -33,7 +101,10 @@ export const WallSectionView: React.FC<{
   darkMode,
 }) => {
   const wrapRef = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ zoom: 2.1, panX: 460, panY: 560 });
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [svgSize, setSvgSize] = useState({ width: 780, height: 540 });
+  const [view, setView] = useState({ zoom: 1.65, panX: 380, panY: 460 });
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const panRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
   const [topCondition, setTopCondition] = useState<'auto' | 'parapet' | 'eave'>('auto');
@@ -62,6 +133,7 @@ export const WallSectionView: React.FC<{
         showInsulation,
         showOpeningCut,
         topCondition,
+        includeWorldText: false,
       }),
     [
       model,
@@ -75,26 +147,206 @@ export const WallSectionView: React.FC<{
     ]
   );
 
-  const fit = () => {
-    const el = wrapRef.current;
+  useEffect(() => {
+    const el = svgRef.current;
     if (!el) return;
-    const b = detail.bounds;
-    const w = Math.max(400, (el.clientWidth || 1000) - 280);
-    const h = Math.max(320, (el.clientHeight || 650) - 90);
+    const sync = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 80 && r.height > 80) {
+        setSvgSize((prev) =>
+          Math.abs(prev.width - Math.round(r.width)) > 1 ||
+          Math.abs(prev.height - Math.round(r.height)) > 1
+            ? { width: Math.round(r.width), height: Math.round(r.height) }
+            : prev
+        );
+      }
+    };
+    sync();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(sync);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  }, []);
+
+  const leftRailW = showCallouts
+    ? Math.min(206, Math.max(140, Math.floor(svgSize.width * 0.26)))
+    : showDimensions
+    ? 72
+    : 16;
+  const rightRailW = Math.min(214, Math.max(148, Math.floor(svgSize.width * 0.27)));
+
+  const fit = () => {
+    const svgEl = svgRef.current;
+    const rect = svgEl?.getBoundingClientRect();
+    const w = Math.max(360, rect?.width || svgSize.width || 780);
+    const h = Math.max(300, rect?.height || svgSize.height || 540);
+    const b = detail.geometryBounds;
+    const centerLeft = leftRailW + 18;
+    const centerRight = w - rightRailW - 18;
+    const usableW = Math.max(180, centerRight - centerLeft);
+    const usableH = Math.max(200, h - 76);
     const spanX = Math.max(1, b.maxX - b.minX);
     const spanY = Math.max(1, b.maxY - b.minY);
-    const z = Math.max(0.5, Math.min(8, Math.min((w - 80) / spanX, (h - 60) / spanY)));
+    const z = Math.max(0.45, Math.min(6, Math.min(usableW / spanX, usableH / spanY)));
+    const centerX = (centerLeft + centerRight) / 2;
+    const centerY = (h - 34) / 2;
     setView({
       zoom: z,
-      panX: w / 2 - ((b.minX + b.maxX) / 2) * z,
-      panY: h / 2 + 24 - ((b.minY + b.maxY) / 2) * z,
+      panX: centerX - ((b.minX + b.maxX) / 2) * z,
+      panY: centerY - ((b.minY + b.maxY) / 2) * z,
     });
   };
 
   useEffect(() => {
     requestAnimationFrame(fit);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detail.wall.id, topCondition]);
+  }, [detail.wall.id, topCondition, svgSize.width > 0 && svgSize.height > 0]);
+
+  const focusDetailAt = (worldX: number, worldY: number) => {
+    const centerX = (leftRailW + (svgSize.width - rightRailW)) / 2;
+    const centerY = (svgSize.height - 34) / 2;
+    setView((v) => {
+      const nextZoom = Math.max(v.zoom, 2.4);
+      return {
+        zoom: nextZoom,
+        panX: centerX - worldX * nextZoom,
+        panY: centerY - worldY * nextZoom,
+      };
+    });
+  };
+
+  // Fixed screen-space layout for all text annotations (completely independent of view.zoom / pan!)
+  const staticLayout = useMemo(() => {
+    const w = svgSize.width;
+    const h = svgSize.height;
+    const topPad = 24;
+    const botPad = h - 48;
+    const gb = detail.geometryBounds;
+    const worldSpanY = Math.max(1, gb.maxY - gb.minY);
+    const zToStaticY = (z: number) => {
+      const worldY = -z;
+      const frac = Math.max(0, Math.min(1, (worldY - gb.minY) / worldSpanY));
+      return topPad + frac * Math.max(80, botPad - topPad);
+    };
+
+    const leftCardW = Math.max(124, leftRailW - 22);
+    const leftChars = Math.max(20, Math.floor((leftCardW - 14) / 5.5));
+    const leftCalloutsRaw = showCallouts
+      ? detail.callouts
+          .filter((c) => c.side === 'left')
+          .map((c) => {
+            const titleLines = wrapSvgText(c.title, Math.max(18, Math.floor((leftCardW - 14) / 6.1)), 2);
+            const subLines = wrapSvgText(c.subtitle, leftChars, 2);
+            const boxH = 10 + titleLines.length * 12 + subLines.length * 11;
+            return { ...c, titleLines, subLines, boxH, preferredY: zToStaticY(c.z) };
+          })
+      : [];
+    const leftSlotMap = layoutVerticalSlots(
+      leftCalloutsRaw.map((c) => ({ id: c.id, preferredY: c.preferredY, height: c.boxH })),
+      topPad,
+      botPad,
+      8
+    );
+
+    const rightCardW = Math.max(132, rightRailW - 22);
+    const rightChars = Math.max(20, Math.floor((rightCardW - 14) / 5.5));
+
+    type RightEntry =
+      | {
+          kind: 'datum';
+          id: string;
+          z: number;
+          name: string;
+          elevationText: string;
+          datumRightX: number;
+          boxH: number;
+          preferredY: number;
+        }
+      | {
+          kind: 'callout';
+          id: string;
+          z: number;
+          targetX: number;
+          titleLines: string[];
+          subLines: string[];
+          boxH: number;
+          preferredY: number;
+        };
+
+    const rightEntries: RightEntry[] = [
+      ...detail.datumLevels.map((dl) => ({
+        kind: 'datum' as const,
+        id: dl.id,
+        z: dl.z,
+        name: dl.name.toUpperCase(),
+        elevationText: dl.elevationText,
+        datumRightX: dl.datumRightX,
+        boxH: 30,
+        preferredY: zToStaticY(dl.z),
+      })),
+      ...(showCallouts
+        ? detail.callouts
+            .filter((c) => c.side === 'right')
+            .map((c) => {
+              const titleLines = wrapSvgText(
+                c.title,
+                Math.max(18, Math.floor((rightCardW - 14) / 6.1)),
+                2
+              );
+              const subLines = wrapSvgText(c.subtitle, rightChars, 2);
+              const boxH = 10 + titleLines.length * 12 + subLines.length * 11;
+              return {
+                kind: 'callout' as const,
+                id: c.id,
+                z: c.z,
+                targetX: c.targetX,
+                titleLines,
+                subLines,
+                boxH,
+                preferredY: zToStaticY(c.z),
+              };
+            })
+        : []),
+    ];
+
+    const rightSlotMap = layoutVerticalSlots(
+      rightEntries.map((e) => ({ id: e.id, preferredY: e.preferredY, height: e.boxH })),
+      topPad,
+      botPad,
+      7
+    );
+
+    const dimEntries = showDimensions
+      ? detail.dimensionSpans.map((d) => ({
+          ...d,
+          midZ: (d.z0 + d.z1) / 2,
+          preferredY: zToStaticY((d.z0 + d.z1) / 2),
+          boxH: 20,
+        }))
+      : [];
+    const dimSlotMap = layoutVerticalSlots(
+      dimEntries.map((d) => ({ id: d.id, preferredY: d.preferredY, height: d.boxH })),
+      topPad,
+      botPad,
+      6
+    );
+
+    return {
+      w,
+      h,
+      leftCardX: 12,
+      leftCardW,
+      rightCardX: w - rightCardW - 12,
+      rightCardW,
+      dimChipX: showCallouts ? 12 + leftCardW + 10 : 14,
+      leftCallouts: leftCalloutsRaw.map((c) => ({ ...c, y: leftSlotMap.get(c.id) ?? c.preferredY })),
+      rightEntries: rightEntries.map((e) => ({ ...e, y: rightSlotMap.get(e.id) ?? e.preferredY })),
+      dimEntries: dimEntries.map((d) => ({ ...d, y: dimSlotMap.get(d.id) ?? d.preferredY })),
+    };
+  }, [detail, svgSize.width, svgSize.height, leftRailW, rightRailW, showCallouts, showDimensions]);
 
   const barCls = darkMode
     ? 'border-stone-800 bg-stone-900 text-stone-100'
@@ -104,6 +356,21 @@ export const WallSectionView: React.FC<{
       ? 'bg-stone-950 border-stone-700 text-stone-100'
       : 'bg-white border-stone-300 text-stone-900'
   }`;
+
+  const cardFill = darkMode ? 'rgba(28, 25, 23, 0.90)' : 'rgba(255, 255, 255, 0.92)';
+  const cardStroke = darkMode ? '#44403c' : '#d6d3d1';
+  const titleInk = darkMode ? '#f5f5f4' : '#1c1917';
+  const subInk = darkMode ? '#a8a29e' : '#57534e';
+  const datumInk = darkMode ? '#93c5fd' : '#1e3a8a';
+  const datumBorder = darkMode ? '#3b82f6' : '#1e3a8a';
+  const leaderStroke = darkMode ? '#a8a29e' : '#57534e';
+
+  const toScreen = (wx: number, wy: number) => ({
+    x: wx * view.zoom + view.panX,
+    y: wy * view.zoom + view.panY,
+  });
+  const isOnScreen = (sx: number, sy: number) =>
+    sx >= -20 && sx <= svgSize.width + 20 && sy >= -20 && sy <= svgSize.height + 20;
 
   return (
     <div
@@ -268,8 +535,9 @@ export const WallSectionView: React.FC<{
       {/* Main Content: SVG Drawing + Assembly & Elevation Inspector Sidebar */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         <svg
+          ref={svgRef}
           data-testid="wall-section-svg"
-          className="flex-1 h-full select-none"
+          className="flex-1 h-full select-none cursor-grab active:cursor-grabbing"
           aria-label="Detailed wall section drawing"
           onWheel={(e) => {
             const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
@@ -286,6 +554,7 @@ export const WallSectionView: React.FC<{
             });
           }}
           onPointerDown={(e) => {
+            if ((e.target as Element)?.closest('[data-annotation-card="true"]')) return;
             panRef.current = { x: e.clientX, y: e.clientY, px: view.panX, py: view.panY };
           }}
           onPointerMove={(e) => {
@@ -301,10 +570,344 @@ export const WallSectionView: React.FC<{
           onPointerUp={() => {
             panRef.current = null;
           }}
+          onPointerLeave={() => {
+            panRef.current = null;
+          }}
           onContextMenu={(e) => e.preventDefault()}
         >
-          <g transform={`translate(${view.panX} ${view.panY}) scale(${view.zoom})`}>
+          {/* Layer 1: Zoomable & Pannable Architectural Section Geometry */}
+          <g
+            data-testid="wall-section-geometry"
+            transform={`translate(${view.panX} ${view.panY}) scale(${view.zoom})`}
+          >
             <PrimsWorld prims={detail.prims} zoom={view.zoom} />
+          </g>
+
+          {/* Layer 2: Dynamic Leader Lines (connect stationary labels to live zoomed geometry points) */}
+          <g data-testid="wall-section-leaders" pointerEvents="none">
+            {staticLayout.leftCallouts.map((c) => {
+              const target = toScreen(c.targetX, -c.z);
+              if (!isOnScreen(target.x, target.y)) return null;
+              const startX = staticLayout.leftCardX + staticLayout.leftCardW;
+              const startY = c.y;
+              const elbowX = startX + 12;
+              const active = hoveredId === c.id;
+              return (
+                <g key={`ldr-${c.id}`}>
+                  <polyline
+                    points={`${startX},${startY} ${elbowX},${startY} ${target.x},${target.y}`}
+                    fill="none"
+                    stroke={active ? '#d97706' : leaderStroke}
+                    strokeWidth={active ? 1.6 : 1}
+                    strokeOpacity={active ? 0.95 : 0.65}
+                  />
+                  <circle
+                    cx={target.x}
+                    cy={target.y}
+                    r={active ? 4 : 3}
+                    fill="#d97706"
+                    stroke={darkMode ? '#0c0a09' : '#ffffff'}
+                    strokeWidth={1}
+                  />
+                </g>
+              );
+            })}
+
+            {staticLayout.rightEntries.map((entry) => {
+              const isDatum = entry.kind === 'datum';
+              const target = toScreen(
+                isDatum ? entry.datumRightX : entry.targetX,
+                -entry.z
+              );
+              if (!isOnScreen(target.x, target.y)) return null;
+              const startX = staticLayout.rightCardX;
+              const startY = entry.y;
+              const elbowX = startX - 12;
+              const active = hoveredId === entry.id;
+              return (
+                <g key={`ldr-${entry.id}`}>
+                  <polyline
+                    points={`${startX},${startY} ${elbowX},${startY} ${target.x},${target.y}`}
+                    fill="none"
+                    stroke={active ? '#d97706' : isDatum ? datumBorder : leaderStroke}
+                    strokeWidth={active ? 1.6 : 1}
+                    strokeDasharray={isDatum ? '4 2.5' : undefined}
+                    strokeOpacity={active ? 0.95 : isDatum ? 0.72 : 0.65}
+                  />
+                  <circle
+                    cx={target.x}
+                    cy={target.y}
+                    r={active ? 4 : isDatum ? 3.2 : 3}
+                    fill={isDatum ? (darkMode ? '#1e3a8a' : '#ffffff') : '#d97706'}
+                    stroke={isDatum ? datumBorder : darkMode ? '#0c0a09' : '#ffffff'}
+                    strokeWidth={isDatum ? 1.4 : 1}
+                  />
+                </g>
+              );
+            })}
+
+            {staticLayout.dimEntries.map((d) => {
+              const target = toScreen(d.dimX, -d.midZ);
+              if (!isOnScreen(target.x, target.y)) return null;
+              const startX = staticLayout.dimChipX + 44;
+              const startY = d.y;
+              return (
+                <g key={`ldr-${d.id}`}>
+                  <line
+                    x1={startX}
+                    y1={startY}
+                    x2={target.x}
+                    y2={target.y}
+                    stroke={leaderStroke}
+                    strokeWidth={0.9}
+                    strokeDasharray="2.5 2"
+                    strokeOpacity={0.5}
+                  />
+                  <circle cx={target.x} cy={target.y} r={2.2} fill={leaderStroke} opacity={0.7} />
+                </g>
+              );
+            })}
+          </g>
+
+          {/* Layer 3: Stationary Screen-Space Text Annotations (never zoom or drift out of place) */}
+          <g data-testid="wall-section-annotations">
+            {/* Left Callout Cards */}
+            {staticLayout.leftCallouts.map((c) => {
+              const target = toScreen(c.targetX, -c.z);
+              const visible = isOnScreen(target.x, target.y);
+              const active = hoveredId === c.id;
+              const topY = c.y - c.boxH / 2;
+              return (
+                <g
+                  key={c.id}
+                  data-annotation-card="true"
+                  opacity={visible || active ? 1 : 0.48}
+                  className="cursor-pointer"
+                  onMouseEnter={() => setHoveredId(c.id)}
+                  onMouseLeave={() => setHoveredId(null)}
+                  onClick={() => focusDetailAt(c.targetX, -c.z)}
+                >
+                  <rect
+                    x={staticLayout.leftCardX}
+                    y={topY}
+                    width={staticLayout.leftCardW}
+                    height={c.boxH}
+                    rx={4}
+                    fill={cardFill}
+                    stroke={active ? '#d97706' : cardStroke}
+                    strokeWidth={active ? 1.4 : 0.9}
+                  />
+                  {c.titleLines.map((line, li) => (
+                    <text
+                      key={`t-${li}`}
+                      x={staticLayout.leftCardX + 7}
+                      y={topY + 11 + li * 12}
+                      fontSize={9.5}
+                      fontFamily="Helvetica, Arial, sans-serif"
+                      fontWeight="bold"
+                      fill={titleInk}
+                    >
+                      {line}
+                    </text>
+                  ))}
+                  {c.subLines.map((line, li) => (
+                    <text
+                      key={`s-${li}`}
+                      x={staticLayout.leftCardX + 7}
+                      y={topY + 11 + c.titleLines.length * 12 + li * 11}
+                      fontSize={8.5}
+                      fontFamily="Helvetica, Arial, sans-serif"
+                      fill={subInk}
+                    >
+                      {line}
+                    </text>
+                  ))}
+                </g>
+              );
+            })}
+
+            {/* Vertical Dimension Height Pills (Stationary) */}
+            {staticLayout.dimEntries.map((d) => {
+              const target = toScreen(d.dimX, -d.midZ);
+              const visible = isOnScreen(target.x, target.y);
+              const topY = d.y - d.boxH / 2;
+              return (
+                <g
+                  key={d.id}
+                  data-annotation-card="true"
+                  opacity={visible ? 1 : 0.45}
+                  className="cursor-pointer"
+                  onClick={() => focusDetailAt(d.dimX, -d.midZ)}
+                >
+                  <rect
+                    x={staticLayout.dimChipX}
+                    y={topY}
+                    width={44}
+                    height={d.boxH}
+                    rx={3}
+                    fill={cardFill}
+                    stroke={cardStroke}
+                    strokeWidth={0.9}
+                  />
+                  <text
+                    x={staticLayout.dimChipX + 22}
+                    y={d.y + 3.5}
+                    fontSize={9.5}
+                    fontFamily="Helvetica, Arial, sans-serif"
+                    fontWeight="bold"
+                    textAnchor="middle"
+                    fill={titleInk}
+                  >
+                    {d.label}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Right Column: Level Datum Badges + Right Callout Cards (Zero Overlap) */}
+            {staticLayout.rightEntries.map((entry) => {
+              const isDatum = entry.kind === 'datum';
+              const target = toScreen(
+                isDatum ? entry.datumRightX : entry.targetX,
+                -entry.z
+              );
+              const visible = isOnScreen(target.x, target.y);
+              const active = hoveredId === entry.id;
+              const topY = entry.y - entry.boxH / 2;
+
+              if (entry.kind === 'datum') {
+                return (
+                  <g
+                    key={entry.id}
+                    data-annotation-card="true"
+                    opacity={visible || active ? 1 : 0.5}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoveredId(entry.id)}
+                    onMouseLeave={() => setHoveredId(null)}
+                    onClick={() => focusDetailAt(entry.datumRightX * 0.3, -entry.z)}
+                  >
+                    <rect
+                      x={staticLayout.rightCardX}
+                      y={topY}
+                      width={staticLayout.rightCardW}
+                      height={entry.boxH}
+                      rx={4}
+                      fill={cardFill}
+                      stroke={active ? '#d97706' : datumBorder}
+                      strokeWidth={active ? 1.4 : 1}
+                    />
+                    <circle
+                      cx={staticLayout.rightCardX + 12}
+                      cy={entry.y}
+                      r={5}
+                      fill="none"
+                      stroke={datumBorder}
+                      strokeWidth={1.3}
+                    />
+                    <line
+                      x1={staticLayout.rightCardX + 7}
+                      y1={entry.y}
+                      x2={staticLayout.rightCardX + 17}
+                      y2={entry.y}
+                      stroke={datumBorder}
+                      strokeWidth={1.1}
+                    />
+                    <text
+                      x={staticLayout.rightCardX + 23}
+                      y={topY + 12}
+                      fontSize={9.5}
+                      fontFamily="Helvetica, Arial, sans-serif"
+                      fontWeight="bold"
+                      fill={datumInk}
+                    >
+                      {entry.name}
+                    </text>
+                    <text
+                      x={staticLayout.rightCardX + 23}
+                      y={topY + 23.5}
+                      fontSize={8.5}
+                      fontFamily="monospace"
+                      fill={datumInk}
+                    >
+                      {entry.elevationText}
+                    </text>
+                  </g>
+                );
+              }
+
+              return (
+                <g
+                  key={entry.id}
+                  data-annotation-card="true"
+                  opacity={visible || active ? 1 : 0.48}
+                  className="cursor-pointer"
+                  onMouseEnter={() => setHoveredId(entry.id)}
+                  onMouseLeave={() => setHoveredId(null)}
+                  onClick={() => focusDetailAt(entry.targetX, -entry.z)}
+                >
+                  <rect
+                    x={staticLayout.rightCardX}
+                    y={topY}
+                    width={staticLayout.rightCardW}
+                    height={entry.boxH}
+                    rx={4}
+                    fill={cardFill}
+                    stroke={active ? '#d97706' : cardStroke}
+                    strokeWidth={active ? 1.4 : 0.9}
+                  />
+                  {entry.titleLines.map((line, li) => (
+                    <text
+                      key={`t-${li}`}
+                      x={staticLayout.rightCardX + 7}
+                      y={topY + 11 + li * 12}
+                      fontSize={9.5}
+                      fontFamily="Helvetica, Arial, sans-serif"
+                      fontWeight="bold"
+                      fill={titleInk}
+                    >
+                      {line}
+                    </text>
+                  ))}
+                  {entry.subLines.map((line, li) => (
+                    <text
+                      key={`s-${li}`}
+                      x={staticLayout.rightCardX + 7}
+                      y={topY + 11 + entry.titleLines.length * 12 + li * 11}
+                      fontSize={8.5}
+                      fontFamily="Helvetica, Arial, sans-serif"
+                      fill={subInk}
+                    >
+                      {line}
+                    </text>
+                  ))}
+                </g>
+              );
+            })}
+
+            {/* Fixed Bottom Section Title Banner */}
+            <g data-annotation-card="true">
+              <rect
+                x={Math.max(12, staticLayout.w / 2 - 210)}
+                y={staticLayout.h - 32}
+                width={Math.min(staticLayout.w - 24, 420)}
+                height={22}
+                rx={4}
+                fill={cardFill}
+                stroke={cardStroke}
+                strokeWidth={0.9}
+              />
+              <text
+                x={staticLayout.w / 2}
+                y={staticLayout.h - 17.5}
+                fontSize={11}
+                fontFamily="Helvetica, Arial, sans-serif"
+                fontWeight="bold"
+                textAnchor="middle"
+                fill={titleInk}
+              >
+                {detail.titleText}
+              </text>
+            </g>
           </g>
         </svg>
 

@@ -27,6 +27,8 @@ import {
   PanelLeft,
   LayoutGrid,
   Sparkles,
+  SquareDashed,
+  Grid3x3,
 } from 'lucide-react';
 import {
   Discipline,
@@ -36,6 +38,7 @@ import {
   ViewMode,
 } from '../types/model';
 import { formatLength } from '../engine/geometry';
+import type { WorkPlaneOption } from '../engine/refPlanes';
 
 interface TopBarProps {
   projectName: string;
@@ -73,6 +76,13 @@ interface TopBarProps {
   onChangeActiveLevel?: (levelId: string) => void;
   onOpenLevelManager?: () => void;
   onOpenLevelModal?: () => void;
+  onOpenPlanesModal?: () => void;
+  refPlanesCount?: number;
+  workPlaneOptions?: WorkPlaneOption[];
+  activeWorkPlaneId?: string | null;
+  onChangeWorkPlane?: (planeId: string) => void;
+  showWorkPlaneGrid?: boolean;
+  onToggleWorkPlaneGrid?: () => void;
   onOpenVisibilityModal?: () => void;
   units: UnitSystem;
   onToggleUnits: () => void;
@@ -126,6 +136,13 @@ export const TopBar: React.FC<TopBarProps> = ({
   onChangeActiveLevel,
   onOpenLevelManager,
   onOpenLevelModal,
+  onOpenPlanesModal,
+  refPlanesCount = 0,
+  workPlaneOptions = [],
+  activeWorkPlaneId = 'wp-level',
+  onChangeWorkPlane,
+  showWorkPlaneGrid = false,
+  onToggleWorkPlaneGrid,
   onOpenVisibilityModal,
   units,
   onToggleUnits,
@@ -1029,6 +1046,137 @@ export const TopBar: React.FC<TopBarProps> = ({
                 }`}
               >
                 LL
+              </button>
+            )}
+            {workPlaneOptions.length > 0 && onChangeWorkPlane && (
+              <>
+                <span
+                  className={`h-4 w-px mx-0.5 ${
+                    darkMode ? 'bg-stone-700' : 'bg-stone-300'
+                  }`}
+                />
+                <SquareDashed
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    activeWorkPlaneId && activeWorkPlaneId !== 'wp-level'
+                      ? 'text-emerald-500'
+                      : 'text-emerald-600/80 dark:text-emerald-400/80'
+                  }`}
+                />
+                <select
+                  aria-label="Active BIM Work Plane"
+                  data-testid="topbar-workplane-select"
+                  value={activeWorkPlaneId || 'wp-level'}
+                  onChange={(e) => onChangeWorkPlane(e.target.value)}
+                  title="Active Work Plane for creating BIM (XY Level, Front/Back XZ, Left/Right YZ, or Custom Reference Plane)"
+                  className={`text-xs font-semibold py-0.5 pr-1 max-w-[138px] truncate bg-transparent focus:outline-none cursor-pointer ${
+                    activeWorkPlaneId && activeWorkPlaneId !== 'wp-level'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : darkMode
+                      ? 'text-stone-200'
+                      : 'text-stone-700'
+                  }`}
+                >
+                  <optgroup label="Level Plane">
+                    {workPlaneOptions
+                      .filter((o) => o.group === 'level')
+                      .map((opt) => (
+                        <option
+                          key={opt.id}
+                          value={opt.id}
+                          className={
+                            darkMode
+                              ? 'bg-stone-900 text-stone-100'
+                              : 'bg-white text-stone-900'
+                          }
+                        >
+                          Plane: {opt.shortLabel}
+                        </option>
+                      ))}
+                  </optgroup>
+                  <optgroup label="Standard BIM Planes">
+                    {workPlaneOptions
+                      .filter((o) => o.group === 'standard')
+                      .map((opt) => (
+                        <option
+                          key={opt.id}
+                          value={opt.id}
+                          className={
+                            darkMode
+                              ? 'bg-stone-900 text-stone-100'
+                              : 'bg-white text-stone-900'
+                          }
+                        >
+                          Plane: {opt.shortLabel}
+                        </option>
+                      ))}
+                  </optgroup>
+                  {workPlaneOptions.some((o) => o.group === 'custom') && (
+                    <optgroup label="Custom Reference Planes">
+                      {workPlaneOptions
+                        .filter((o) => o.group === 'custom')
+                        .map((opt) => (
+                          <option
+                            key={opt.id}
+                            value={opt.id}
+                            className={
+                              darkMode
+                                ? 'bg-stone-900 text-stone-100'
+                                : 'bg-white text-stone-900'
+                            }
+                          >
+                            {opt.shortLabel}
+                            {opt.kind === 'horizontal' && opt.elevation !== undefined
+                              ? ` (${formatLength(opt.elevation, units)})`
+                              : ' (Vert)'}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
+                </select>
+              </>
+            )}
+            {onToggleWorkPlaneGrid && (
+              <button
+                type="button"
+                data-testid="topbar-workplane-grid-btn"
+                onClick={onToggleWorkPlaneGrid}
+                aria-pressed={showWorkPlaneGrid}
+                aria-label="Toggle 3D Work Plane Grid"
+                title={
+                  showWorkPlaneGrid
+                    ? 'Hide 3D Work Plane Grid'
+                    : 'Show 3D Work Plane Grid on active plane'
+                }
+                className={`p-1 rounded transition-colors cursor-pointer ${
+                  showWorkPlaneGrid
+                    ? 'bg-emerald-600 text-white'
+                    : darkMode
+                    ? 'bg-stone-800 hover:bg-stone-700 text-stone-300'
+                    : 'bg-white hover:bg-stone-200 text-stone-600 border border-stone-200'
+                }`}
+              >
+                <Grid3x3 className="w-3 h-3" />
+              </button>
+            )}
+            {onOpenPlanesModal && (
+              <button
+                type="button"
+                data-testid="topbar-planes-btn"
+                onClick={onOpenPlanesModal}
+                aria-label="Manage Reference Planes (RP)"
+                title="Add & Manage Reference / Work Planes (RP)"
+                className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold transition-colors cursor-pointer flex items-center gap-0.5 ${
+                  darkMode
+                    ? 'bg-stone-800 hover:bg-stone-700 text-emerald-400'
+                    : 'bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200'
+                }`}
+              >
+                RP
+                {refPlanesCount > 0 && (
+                  <span className="px-1 rounded-full bg-emerald-600 text-white text-[9px] leading-tight">
+                    {refPlanesCount}
+                  </span>
+                )}
               </button>
             )}
           </div>

@@ -40,6 +40,7 @@ import {
   OsnapResult,
   Point,
   ProjectSettings,
+  ReferencePlane,
   RoofEntity,
   ToolId,
   ViewMode,
@@ -200,6 +201,11 @@ import {
   ToastVariant,
 } from './components/OnboardingAndOverlays';
 import { AiFloorPlanDrawer } from './components/AiFloorPlanDrawer';
+import {
+  computeWorkPlaneElevationOffset,
+  listAvailableWorkPlanes,
+  resolveActiveWorkPlane,
+} from './engine/refPlanes';
 
 const STORAGE_KEY = 'archiforma_project_v1';
 const STRUCT_NOTE = '(Design visualization and coordination only — not a substitute for engineering by a licensed structural engineer.)';
@@ -392,6 +398,11 @@ export default function App() {
 
   // BIM Modals & State
   const [levelModalOpen, setLevelModalOpen] = useState<boolean>(false);
+  const [levelModalTab, setLevelModalTab] = useState<'levels' | 'planes'>('levels');
+  const openLevelsDialog = useCallback((tab: 'levels' | 'planes' = 'levels') => {
+    setLevelModalTab(tab);
+    setLevelModalOpen(true);
+  }, []);
   const [visibilityModalOpen, setVisibilityModalOpen] = useState<boolean>(false);
   const [wallTypeModalOpen, setWallTypeModalOpen] = useState<boolean>(false);
   const [editingWallTypeId, setEditingWallTypeId] = useState<string | null>(null);
@@ -623,6 +634,51 @@ export default function App() {
   );
 
   const activeLevelId = model.activeLevelId || 'level-1';
+
+  const workPlaneOptions = useMemo(
+    () => listAvailableWorkPlanes(model),
+    [model.levels, model.activeLevelId, model.referencePlanes]
+  );
+
+  const activeWorkPlaneId = model.activeWorkPlaneId || 'wp-level';
+  const showWorkPlaneGrid = Boolean(model.showWorkPlaneGrid);
+
+  const handleChangeWorkPlane = useCallback(
+    (planeId: string) => {
+      const normalized = !planeId || planeId === 'wp-level' ? null : planeId;
+      const nextShowGrid = normalized ? true : Boolean(model.showWorkPlaneGrid);
+      const nextModel: ArchModel = {
+        ...model,
+        activeWorkPlaneId: normalized,
+        showWorkPlaneGrid: nextShowGrid,
+      };
+      const resolved = resolveActiveWorkPlane(nextModel);
+      commitModel(nextModel, `Set Work Plane: ${resolved.name}`);
+      logMessage(
+        `Active BIM Work Plane set to "${resolved.name}" (${
+          resolved.kind === 'horizontal'
+            ? `Horizontal Z = ${formatLength(resolved.elevation, model.settings.units)}`
+            : 'Vertical'
+        }). Newly created BIM elements will use this plane.`,
+        'result'
+      );
+    },
+    [commitModel, logMessage, model]
+  );
+
+  const handleToggleWorkPlaneGrid = useCallback(() => {
+    const next = !model.showWorkPlaneGrid;
+    commitModel(
+      { ...model, showWorkPlaneGrid: next },
+      next ? 'Show 3D Work Plane Grid' : 'Hide 3D Work Plane Grid'
+    );
+    logMessage(
+      next
+        ? '3D Work Plane construction grid enabled.'
+        : '3D Work Plane construction grid hidden.',
+      'info'
+    );
+  }, [commitModel, logMessage, model]);
 
   // Finish chained polyline or wall if user switches tools or presses Enter
   const finalizeChainedDrawing = useCallback(
@@ -881,6 +937,14 @@ export default function App() {
       } else if (tool === 'grid') {
         logMessage(
           'GRID (GR): Click start point and end point to place a datum grid line with auto-numbered bubble (A, B, C / 1, 2, 3).',
+          'info'
+        );
+      } else if (tool === 'refplane') {
+        if (viewMode !== '2d' && viewMode !== 'split') {
+          setViewMode('2d');
+        }
+        logMessage(
+          'REFERENCE PLANE (RP): Click start point and end point on the 2D plan to place a dashed green alignment plane (visible in 2D, 3D & Elevations).',
           'info'
         );
       } else if (tool === 'offset') {
@@ -1773,8 +1837,9 @@ export default function App() {
       setEditingBlockId(targetId);
       setBlockEditorOpen(true);
     },
-    openLevelModal: () => setLevelModalOpen(true),
-    openLevelManager: () => setLevelModalOpen(true),
+    openLevelModal: () => openLevelsDialog('levels'),
+    openLevelManager: () => openLevelsDialog('levels'),
+    openPlanesManager: () => openLevelsDialog('planes'),
     openVisibilityModal: () => setVisibilityModalOpen(true),
     tempHideSelected: handleTempHideSelected,
     hideSelectedElements: handleTempHideSelected,
@@ -3999,7 +4064,14 @@ export default function App() {
             'info'
           );
         }}
-        onOpenLevelModal={() => setLevelModalOpen(true)}
+        onOpenLevelModal={() => openLevelsDialog('levels')}
+        onOpenPlanesModal={() => openLevelsDialog('planes')}
+        refPlanesCount={(model.referencePlanes ?? []).length}
+        workPlaneOptions={workPlaneOptions}
+        activeWorkPlaneId={activeWorkPlaneId}
+        onChangeWorkPlane={handleChangeWorkPlane}
+        showWorkPlaneGrid={showWorkPlaneGrid}
+        onToggleWorkPlaneGrid={handleToggleWorkPlaneGrid}
         onOpenVisibilityModal={() => setVisibilityModalOpen(true)}
         units={model.settings.units}
         onToggleUnits={() => {
@@ -4098,7 +4170,8 @@ export default function App() {
           logMessage(`Opened ${tab} schedule.`, 'info');
         }}
         onExportPdf={handleExportPdf}
-        onOpenLevelModal={() => setLevelModalOpen(true)}
+        onOpenLevelModal={() => openLevelsDialog('levels')}
+        onOpenPlanesModal={() => openLevelsDialog('planes')}
         onOpenVisibilityModal={() => setVisibilityModalOpen(true)}
         viewCubeOn={viewCubeOn}
         onToggleViewCube={() => setViewCube(!viewCubeOn)}
@@ -4151,7 +4224,9 @@ export default function App() {
                 setViewMode('roofplan');
                 logMessage('Opened Roof Plan view.', 'info');
               }}
-              onOpenLevelModal={() => setLevelModalOpen(true)}
+              onOpenLevelModal={() => openLevelsDialog('levels')}
+              onOpenPlanesModal={() => openLevelsDialog('planes')}
+              refPlanesCount={(model.referencePlanes ?? []).length}
               onConnectFloor1Walls={handleConnectFloor1Walls}
               onAddUpperFloorSlab={handleAddUpperFloorSlab}
               onConnectRoofToParapet={handleConnectRoofToParapet}
@@ -4362,12 +4437,31 @@ export default function App() {
                 onAddDrawingPoint={handleAddDrawingPoint}
                 onFinishDrawing={(newEntities, label) => {
                   if (newEntities.length > 0) {
+                    const wpOffset = computeWorkPlaneElevationOffset(model);
+                    const hostedEntities =
+                      Math.abs(wpOffset) > 1e-4
+                        ? newEntities.map((ent) => {
+                            if (
+                              (ent.type === 'wall' || ent.type === 'column') &&
+                              !ent.baseOffset
+                            ) {
+                              return { ...ent, baseOffset: wpOffset };
+                            }
+                            if (
+                              ent.type === 'custom' &&
+                              !ent.elevationOffset
+                            ) {
+                              return { ...ent, elevationOffset: wpOffset };
+                            }
+                            return ent;
+                          })
+                        : newEntities;
                     const next = syncHostedBimEntities([
                       ...model.entities,
-                      ...newEntities,
+                      ...hostedEntities,
                     ]);
                     updateEntities(next, label);
-                    setSelectedIds(newEntities.map((e) => e.id));
+                    setSelectedIds(hostedEntities.map((e) => e.id));
                     logMessage(`${label} completed.`, 'result');
                   }
                   setDrawingPoints([]);
@@ -4474,6 +4568,17 @@ export default function App() {
                 onAddUpperFloorSlab={handleAddUpperFloorSlab}
                 onConnectRoofToParapet={handleConnectRoofToParapet}
                 onOpenWallSection={handleOpenWallSection}
+                onAddReferencePlane={(plane: ReferencePlane) => {
+                  commitModel(
+                    {
+                      ...model,
+                      referencePlanes: [...(model.referencePlanes ?? []), plane],
+                    },
+                    `Add Reference Plane (${plane.name})`
+                  );
+                }}
+                onOpenPlanesModal={() => openLevelsDialog('planes')}
+                onResetWorkPlane={() => handleChangeWorkPlane('wp-level')}
               />
               <ToolOptionsBar
                 activeTool={activeTool}
@@ -4951,10 +5056,11 @@ export default function App() {
         darkMode={darkMode}
       />
 
-      {/* 7. BUILDING LEVELS MANAGER MODAL (LL / LEVEL) */}
+      {/* 7. BUILDING LEVELS & REFERENCE PLANES MANAGER MODAL (LL / RP) */}
       <LevelManagerModal
         isOpen={levelModalOpen}
         onClose={() => setLevelModalOpen(false)}
+        initialTab={levelModalTab}
         levels={model.levels ?? []}
         activeLevelId={activeLevelId}
         units={model.settings.units}
@@ -4975,6 +5081,26 @@ export default function App() {
             'result'
           );
         }}
+        referencePlanes={model.referencePlanes ?? []}
+        onUpdateReferencePlanes={(nextPlanes: ReferencePlane[]) => {
+          commitModel(
+            {
+              ...model,
+              referencePlanes: nextPlanes,
+            },
+            'Update Reference Planes (RP)'
+          );
+          logMessage(
+            `Updated Reference Planes (${nextPlanes.length} plane${nextPlanes.length === 1 ? '' : 's'}).`,
+            'result'
+          );
+        }}
+        onStartDrawRefPlane={() => handleActivateTool('refplane')}
+        modelBoundsSource={model}
+        activeWorkPlaneId={activeWorkPlaneId}
+        onSelectWorkPlane={handleChangeWorkPlane}
+        showWorkPlaneGrid={showWorkPlaneGrid}
+        onToggleWorkPlaneGrid={handleToggleWorkPlaneGrid}
       />
 
       {/* 8. VISIBILITY / GRAPHICS OVERRIDES MODAL (VV / VG) */}
@@ -5044,7 +5170,7 @@ export default function App() {
           )
         }
         onOpenVisibilityModal={() => setVisibilityModalOpen(true)}
-        onOpenLevelModal={() => setLevelModalOpen(true)}
+        onOpenLevelModal={() => openLevelsDialog('levels')}
         onOpenShortcuts={() => setShortcutSheetOpen(true)}
         onResetDefaults={() => {
           setDarkMode(false);
@@ -5179,6 +5305,7 @@ export default function App() {
             });
           }
         }}
+        onOpenPlanesModal={() => openLevelsDialog('planes')}
         darkMode={darkMode}
       />
     </div>

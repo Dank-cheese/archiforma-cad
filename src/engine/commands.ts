@@ -17,6 +17,7 @@ export interface CommandContext {
   openBlockEditor?: (blockId?: string) => void;
   openLevelManager?: () => void;
   openLevelModal?: () => void;
+  openPlanesManager?: () => void;
   openVisibilityModal?: () => void;
   hideSelectedElements?: () => void;
   isolateSelectedElements?: () => void;
@@ -980,6 +981,43 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         ctx.openLevelManager();
       } else {
         ctx.logMessage('Opened Levels Manager (LL).', 'info');
+      }
+    },
+  },
+  {
+    id: 'refplane',
+    name: 'Reference Plane',
+    primaryAlias: 'RP',
+    aliases: ['RP', 'REFPLANE'],
+    category: 'Build (BIM)',
+    description:
+      'Draws a dashed green vertical Reference Plane across all levels in 2D plan and 3D for alignment and snapping.',
+    howToUse: [
+      'Type RP or REFPLANE and press Enter.',
+      'Click the start point and end point on the 2D plan to place a named reference plane.',
+      'Type PLANES (or click RP next to LL in the top bar) to add horizontal elevation planes or edit/toggle all planes.',
+    ],
+    run: (ctx) => ctx.activateTool('refplane'),
+  },
+  {
+    id: 'planes',
+    name: 'Reference Planes Manager',
+    primaryAlias: 'PLANES',
+    aliases: ['PLANES', 'PLANE', 'WORKPLANE', 'DATUM'],
+    category: 'Build (BIM)',
+    description:
+      'Opens the Reference Planes manager right alongside Levels (LL) to add horizontal elevation planes or vertical plan reference planes.',
+    howToUse: [
+      'Type PLANES or click RP next to LL in the top bar.',
+      'Add horizontal elevation planes (Sill, Head, Ceiling, Parapet, custom Z) or axis-aligned / drawn vertical planes.',
+    ],
+    run: (ctx) => {
+      if (ctx.openPlanesManager) {
+        ctx.openPlanesManager();
+      } else if (ctx.openLevelManager) {
+        ctx.openLevelManager();
+      } else {
+        ctx.logMessage('Opened Reference Planes Manager.', 'info');
       }
     },
   },
@@ -2045,6 +2083,10 @@ export function getToolStepHint(
       return step === 0
         ? 'GRID (GR): Click start point of structural grid line'
         : 'GRID (GR): Click end point of grid line (bubble label A, B, C / 1, 2, 3 assigned automatically)';
+    case 'refplane':
+      return step === 0
+        ? 'REFERENCE PLANE (RP): Click start point of dashed green alignment plane'
+        : 'REFERENCE PLANE (RP): Click end point of alignment plane (visible across all levels in 2D, 3D & Elevations)';
     case 'pipe':
       return step === 0
         ? 'PIPE (PI): Click start point of plumbing pipe run (choose system & diameter in options bar)'
