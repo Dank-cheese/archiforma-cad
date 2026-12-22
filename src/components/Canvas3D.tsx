@@ -2360,7 +2360,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           }
         }
 
-        // Grounding contact shadow + dynamic grid + optional procedural architectural landscape plinth & trees
+        // Grounding contact shadow + dynamic grid + optional architectural site plinth
         const ext = extentsNoCameras(currentModel);
         const cxExt = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? (ext.minX + ext.maxX) / 2 : 168;
         const czExt = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? (ext.minY + ext.maxY) / 2 : 108;
@@ -3928,7 +3928,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             aria-pressed={siteContextOn}
             aria-label="Toggle Studio Site Landscape Context"
             onClick={() => setSiteContextOn((v) => !v)}
-            title="Toggle architectural landscape plinth & procedural site trees"
+            title="Toggle architectural site plinth"
             className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
               siteContextOn
                 ? 'bg-emerald-700 text-white'

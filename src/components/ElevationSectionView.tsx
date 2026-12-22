@@ -248,10 +248,24 @@ export const ElevationSectionView: React.FC<ElevationSectionViewProps> = ({
               onChange={(e) => setViewScale(e.target.value as SheetScalePreset)}
               className="px-1.5 py-0.5 rounded border border-stone-300 dark:border-stone-700 bg-transparent text-xs"
             >
-              <option value="1/4&quot; = 1'-0&quot;">1/4" = 1'-0"</option>
-              <option value="1/8&quot; = 1'-0&quot;">1/8" = 1'-0"</option>
-              <option value="1:50">1:50</option>
-              <option value="1:100">1:100</option>
+              <optgroup label="Imperial Architectural">
+                <option value={'1" = 1\'-0"'}>1" = 1'-0"</option>
+                <option value={'3/4" = 1\'-0"'}>3/4" = 1'-0"</option>
+                <option value={'1/2" = 1\'-0"'}>1/2" = 1'-0"</option>
+                <option value={'3/8" = 1\'-0"'}>3/8" = 1'-0"</option>
+                <option value={'1/4" = 1\'-0"'}>1/4" = 1'-0"</option>
+                <option value={'3/16" = 1\'-0"'}>3/16" = 1'-0"</option>
+                <option value={'1/8" = 1\'-0"'}>1/8" = 1'-0"</option>
+                <option value={'1/16" = 1\'-0"'}>1/16" = 1'-0"</option>
+              </optgroup>
+              <optgroup label="Metric (ISO)">
+                <option value="1:20">1:20</option>
+                <option value="1:25">1:25</option>
+                <option value="1:50">1:50</option>
+                <option value="1:75">1:75</option>
+                <option value="1:100">1:100</option>
+                <option value="1:200">1:200</option>
+              </optgroup>
             </select>
           </div>
 

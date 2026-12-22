@@ -537,7 +537,7 @@ export function buildProceduralStarter3D(
 }
 
 /**
- * Builds surrounding architectural studio landscape context (plinth + procedural multi-part trees)
+ * Builds surrounding architectural studio site context (lawn apron plinth + stone border curb)
  * scaled automatically around the current building's bounding box.
  */
 export function buildStudioSiteContext(
@@ -564,7 +564,7 @@ export function buildStudioSiteContext(
   });
   const plinth = new THREE.Mesh(plinthGeo, plinthMat);
   plinth.position.set(cx, -1.8, cz);
-  plinth.receiveShadow = true;
+  plinth.receiveShadow = shadows;
   group.add(plinth);
 
   // Subtle architectural stone border frame
@@ -576,25 +576,8 @@ export function buildStudioSiteContext(
   });
   const curb = new THREE.Mesh(curbGeo, curbMat);
   curb.position.set(cx, -2.0, cz);
-  curb.receiveShadow = true;
+  curb.receiveShadow = shadows;
   group.add(curb);
-
-  // Place 4 grounded procedural deciduous/evergreen trees cleanly outside the building footprint
-  const treeCoords: Array<[number, number, number, string]> = [
-    [minX - 78, minY - 64, 155, '#3b7a4a'],
-    [maxX + 82, minY - 58, 175, '#2f6b43'],
-    [minX - 88, maxY + 66, 138, '#4e8a4e'],
-    [maxX + 76, maxY + 72, 162, '#3a7247'],
-  ];
-
-  for (const [tx, tz, th, col] of treeCoords) {
-    const built = buildProceduralStarter3D('tree', th * 0.56, th * 0.56, th, col, {
-      selected: false,
-      shadows,
-    });
-    built.group.position.set(tx, -0.3, tz);
-    group.add(built.group);
-  }
 
   return group;
 }

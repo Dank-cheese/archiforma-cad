@@ -349,33 +349,222 @@ export function exportScheduleToCSV(model: ArchModel, scheduleType: ScheduleKind
 // 2. ARCHITECTURAL SHEETS, SCALES & MULTI-PAGE PDF EXPORT (jsPDF)
 // ============================================================================
 
+export interface SheetSizeSpec {
+  id: SheetSize;
+  family: 'ARCH' | 'ANSI' | 'ISO';
+  widthMm: number;
+  heightMm: number;
+  shortLabel: string;
+  label: string;
+}
+
+/**
+ * Standard AutoCAD & Revit sheet sizes (landscape orientation).
+ * Covers US Architectural (ARCH A–E1), US Engineering (ANSI A–E), and ISO Metric (A4–A0).
+ */
+export const SHEET_SIZE_SPECS: SheetSizeSpec[] = [
+  // Architectural (US ARCH — Revit & AutoCAD)
+  { id: 'ARCH A', family: 'ARCH', widthMm: 304.8, heightMm: 228.6, shortLabel: 'ARCH A (12" × 9")', label: 'ARCH A (12" × 9" / 305 × 229 mm)' },
+  { id: 'ARCH B', family: 'ARCH', widthMm: 457.2, heightMm: 304.8, shortLabel: 'ARCH B (18" × 12")', label: 'ARCH B (18" × 12" / 457 × 305 mm)' },
+  { id: 'ARCH C', family: 'ARCH', widthMm: 609.6, heightMm: 457.2, shortLabel: 'ARCH C (24" × 18")', label: 'ARCH C (24" × 18" / 610 × 457 mm)' },
+  { id: 'ARCH D', family: 'ARCH', widthMm: 914.4, heightMm: 609.6, shortLabel: 'ARCH D (36" × 24")', label: 'ARCH D (36" × 24" / 914 × 610 mm)' },
+  { id: 'ARCH E1', family: 'ARCH', widthMm: 1066.8, heightMm: 762.0, shortLabel: 'ARCH E1 (42" × 30")', label: 'ARCH E1 (42" × 30" / 1067 × 762 mm)' },
+  { id: 'ARCH E', family: 'ARCH', widthMm: 1219.2, heightMm: 914.4, shortLabel: 'ARCH E (48" × 36")', label: 'ARCH E (48" × 36" / 1219 × 914 mm)' },
+
+  // ANSI (US Engineering — AutoCAD & Revit)
+  { id: 'ANSI A', family: 'ANSI', widthMm: 279.4, heightMm: 215.9, shortLabel: 'ANSI A (11" × 8.5")', label: 'ANSI A / Letter (11" × 8.5")' },
+  { id: 'ANSI B', family: 'ANSI', widthMm: 431.8, heightMm: 279.4, shortLabel: 'ANSI B (17" × 11")', label: 'ANSI B / Tabloid (17" × 11")' },
+  { id: 'ANSI C', family: 'ANSI', widthMm: 558.8, heightMm: 431.8, shortLabel: 'ANSI C (22" × 17")', label: 'ANSI C (22" × 17")' },
+  { id: 'ANSI D', family: 'ANSI', widthMm: 863.6, heightMm: 558.8, shortLabel: 'ANSI D (34" × 22")', label: 'ANSI D (34" × 22")' },
+  { id: 'ANSI E', family: 'ANSI', widthMm: 1117.6, heightMm: 863.6, shortLabel: 'ANSI E (44" × 34")', label: 'ANSI E (44" × 34")' },
+
+  // ISO A Series (Metric — AutoCAD & Revit Metric)
+  { id: 'A4', family: 'ISO', widthMm: 297, heightMm: 210, shortLabel: 'ISO A4 (297 × 210 mm)', label: 'ISO A4 Landscape (297 × 210 mm)' },
+  { id: 'A3', family: 'ISO', widthMm: 420, heightMm: 297, shortLabel: 'ISO A3 (420 × 297 mm)', label: 'ISO A3 Landscape (420 × 297 mm)' },
+  { id: 'A2', family: 'ISO', widthMm: 594, heightMm: 420, shortLabel: 'ISO A2 (594 × 420 mm)', label: 'ISO A2 Landscape (594 × 420 mm)' },
+  { id: 'A1', family: 'ISO', widthMm: 841, heightMm: 594, shortLabel: 'ISO A1 (841 × 594 mm)', label: 'ISO A1 Landscape (841 × 594 mm)' },
+  { id: 'A0', family: 'ISO', widthMm: 1189, heightMm: 841, shortLabel: 'ISO A0 (1189 × 841 mm)', label: 'ISO A0 Landscape (1189 × 841 mm)' },
+];
+
+const SHEET_SIZE_LOOKUP = new Map<string, SheetSizeSpec>(
+  SHEET_SIZE_SPECS.map((s) => [s.id, s])
+);
+
 export function getSheetDimensionsMm(size: SheetSize): {
   widthMm: number;
   heightMm: number;
   label: string;
 } {
-  switch (size) {
-    case 'A3':
-      return { widthMm: 420, heightMm: 297, label: 'A3 Landscape (420 × 297 mm)' };
-    case 'Tabloid':
-      return { widthMm: 431.8, heightMm: 279.4, label: 'Tabloid / ANSI B (17" × 11")' };
-    case 'A1':
-      return { widthMm: 841, heightMm: 594, label: 'A1 Landscape (841 × 594 mm)' };
-    default:
-      return { widthMm: 420, heightMm: 297, label: 'A3 Landscape (420 × 297 mm)' };
+  if (size === 'Tabloid') {
+    return { widthMm: 431.8, heightMm: 279.4, label: 'ANSI B / Tabloid (17" × 11")' };
   }
+  const found = SHEET_SIZE_LOOKUP.get(size);
+  if (found) {
+    return { widthMm: found.widthMm, heightMm: found.heightMm, label: found.label };
+  }
+  return { widthMm: 420, heightMm: 297, label: 'ISO A3 Landscape (420 × 297 mm)' };
 }
 
-/** All view scales offered on sheets, from largest (most detailed) to smallest. */
-export const SHEET_SCALE_PRESETS: SheetScalePreset[] = [
-  '1/2" = 1\'-0"',
-  '1:50',
-  '1/4" = 1\'-0"',
-  '3/16" = 1\'-0"',
-  '1/8" = 1\'-0"',
-  '1:100',
-  '1:200',
+/** Grouped standard AutoCAD & Revit scales for clean dropdown presentation. */
+export const SHEET_SCALE_GROUPS: ReadonlyArray<{
+  label: string;
+  family: 'imperial' | 'civil' | 'metric';
+  scales: SheetScalePreset[];
+}> = [
+  {
+    label: 'Imperial Architectural (Revit / AutoCAD)',
+    family: 'imperial',
+    scales: [
+      '3" = 1\'-0"',
+      '1-1/2" = 1\'-0"',
+      '1" = 1\'-0"',
+      '3/4" = 1\'-0"',
+      '1/2" = 1\'-0"',
+      '3/8" = 1\'-0"',
+      '1/4" = 1\'-0"',
+      '3/16" = 1\'-0"',
+      '1/8" = 1\'-0"',
+      '3/32" = 1\'-0"',
+      '1/16" = 1\'-0"',
+      '1/32" = 1\'-0"',
+    ],
+  },
+  {
+    label: 'Imperial Civil / Site',
+    family: 'civil',
+    scales: [
+      '1" = 10\'-0"',
+      '1" = 20\'-0"',
+      '1" = 30\'-0"',
+      '1" = 40\'-0"',
+      '1" = 50\'-0"',
+      '1" = 100\'-0"',
+    ],
+  },
+  {
+    label: 'Metric (ISO)',
+    family: 'metric',
+    scales: [
+      '1:1',
+      '1:2',
+      '1:5',
+      '1:10',
+      '1:20',
+      '1:25',
+      '1:50',
+      '1:75',
+      '1:100',
+      '1:125',
+      '1:150',
+      '1:200',
+      '1:250',
+      '1:500',
+    ],
+  },
 ];
+
+/** All standard view scales offered on sheets, ordered from largest (most detailed) to smallest. */
+export const SHEET_SCALE_PRESETS: SheetScalePreset[] = SHEET_SCALE_GROUPS.flatMap(
+  (g) => g.scales
+);
+
+function parseNumberOrFraction(raw: string): number | null {
+  const s = raw.trim();
+  // Mixed number: "1-1/2" or "1 1/2"
+  const mixed = s.match(/^(\d+(?:\.\d+)?)\s*[-\s]\s*(\d+)\s*\/\s*(\d+)$/);
+  if (mixed) {
+    const whole = Number(mixed[1]);
+    const num = Number(mixed[2]);
+    const den = Number(mixed[3]);
+    if (den > 0 && Number.isFinite(whole) && Number.isFinite(num)) {
+      return whole + num / den;
+    }
+    return null;
+  }
+  // Simple fraction: "3/16"
+  const frac = s.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+  if (frac) {
+    const num = Number(frac[1]);
+    const den = Number(frac[2]);
+    if (den > 0 && Number.isFinite(num)) return num / den;
+    return null;
+  }
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/**
+ * Parses any AutoCAD / Revit architectural, engineering, metric, or custom scale string
+ * into a physical paper-to-model ratio. Returns null if the string is not a numeric scale
+ * (e.g. 'As Noted' or 'N.T.S.').
+ *
+ * Examples:
+ * - '1/4" = 1\'-0"' -> 0.25 / 12 = 1/48
+ * - '1-1/2" = 1\'-0"' -> 1.5 / 12 = 1/8
+ * - '1" = 20\'-0"' or '1" = 20\'' -> 1 / 240
+ * - '1:50' -> 0.02
+ * - '1:75' -> 1/75
+ */
+export function parseScaleRatio(scaleInput: string): number | null {
+  const cleaned = String(scaleInput || '')
+    .trim()
+    .replace(/[“”″]/g, '"')
+    .replace(/[‘’′]/g, "'");
+  if (!cleaned) return null;
+
+  // 1. Metric / dimensionless ratio: "1:50", "2:1", "1 : 125"
+  const ratioMatch = cleaned.match(/^(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)$/);
+  if (ratioMatch) {
+    const a = Number(ratioMatch[1]);
+    const b = Number(ratioMatch[2]);
+    if (a > 0 && b > 0 && Number.isFinite(a) && Number.isFinite(b)) {
+      return a / b;
+    }
+    return null;
+  }
+
+  // 2. Imperial equality: "<paper>" = <model> (e.g., 1/4" = 1'-0", 1-1/2" = 1'-0", 1" = 20')
+  const eqParts = cleaned.split('=');
+  if (eqParts.length === 2) {
+    const leftRaw = eqParts[0].trim();
+    const rightRaw = eqParts[1].trim();
+
+    // Parse paper side (defaults to inches unless marked with ')
+    const leftFeetOnly = leftRaw.match(/^(.+?)'$/);
+    const leftInRaw = leftRaw.replace(/"\s*$/, '').trim();
+    const paperInches = leftFeetOnly
+      ? (() => {
+          const v = parseNumberOrFraction(leftFeetOnly[1]);
+          return v !== null ? v * 12 : null;
+        })()
+      : parseNumberOrFraction(leftInRaw);
+
+    if (paperInches === null || paperInches <= 0) return null;
+
+    // Parse model side: supports "1'-0\"", "20'-0\"", "20'", "1'-6\"", "12\""
+    const ftIn = rightRaw.match(/^(\d+(?:\.\d+)?)\s*'(?:\s*-?\s*(.+?)\s*"?)?$/);
+    let modelInches: number | null = null;
+    if (ftIn) {
+      const feet = Number(ftIn[1]);
+      const extraIn = ftIn[2] && ftIn[2].trim() !== '' ? parseNumberOrFraction(ftIn[2]) : 0;
+      if (Number.isFinite(feet) && extraIn !== null) {
+        modelInches = feet * 12 + extraIn;
+      }
+    } else if (rightRaw.endsWith('"')) {
+      modelInches = parseNumberOrFraction(rightRaw.slice(0, -1));
+    } else {
+      // Bare number on right side in imperial architectural convention: e.g. `1/4" = 1` -> feet
+      const val = parseNumberOrFraction(rightRaw);
+      if (val !== null) modelInches = val * 12;
+    }
+
+    if (modelInches !== null && modelInches > 0) {
+      return paperInches / modelInches;
+    }
+  }
+
+  return null;
+}
 
 /**
  * Returns the physical paper-to-model scale ratio.
@@ -383,24 +572,11 @@ export const SHEET_SCALE_PRESETS: SheetScalePreset[] = [
  * '1:50' -> ratio = 1/50 = 0.02.
  */
 export function getScaleRatio(scalePreset: SheetScalePreset): number {
-  switch (scalePreset) {
-    case '1/2" = 1\'-0"':
-      return 0.5 / 12; // 1/24
-    case '1/4" = 1\'-0"':
-      return 0.25 / 12; // 1/48
-    case '3/16" = 1\'-0"':
-      return 0.1875 / 12; // 1/64
-    case '1/8" = 1\'-0"':
-      return 0.125 / 12; // 1/96
-    case '1:50':
-      return 1 / 50;
-    case '1:100':
-      return 1 / 100;
-    case '1:200':
-      return 1 / 200;
-    default:
-      return 1 / 48;
+  const parsed = parseScaleRatio(scalePreset);
+  if (parsed !== null && parsed > 0 && Number.isFinite(parsed)) {
+    return parsed;
   }
+  return 1 / 48;
 }
 
 export function modelInchesToSheetMm(modelInches: number, scalePreset: SheetScalePreset): number {
@@ -419,8 +595,7 @@ export function getPlanViewportTransform(model: ArchModel, vp: SheetViewport): P
 export function findFittingScale(model: ArchModel, vp: SheetViewport): SheetScalePreset | null {
   const metric = model.settings.units === 'metric';
   const family = SHEET_SCALE_PRESETS.filter((s) => (metric ? s.startsWith('1:') : !s.startsWith('1:')));
-  const ordered = [...family, ...SHEET_SCALE_PRESETS.filter((s) => !family.includes(s))];
-  ordered.sort((a, b) => getScaleRatio(b) - getScaleRatio(a));
+  const ordered = [...SHEET_SCALE_PRESETS].sort((a, b) => getScaleRatio(b) - getScaleRatio(a));
   const preferred = ordered.filter((s) => family.includes(s));
   for (const s of preferred) {
     if (computePlanViewportTransform(model, vp, getScaleRatio(s)).fits) return s;
@@ -429,6 +604,41 @@ export function findFittingScale(model: ArchModel, vp: SheetViewport): SheetScal
     if (computePlanViewportTransform(model, vp, getScaleRatio(s)).fits) return s;
   }
   return null;
+}
+
+/**
+ * Proportionally adapts a sheet's viewports when switching paper sizes (e.g., A3 -> ARCH D or ANSI A)
+ * so viewports remain cleanly inside the printable margins of the new AutoCAD/Revit sheet size.
+ */
+export function rescaleViewportsForSheetSize(
+  viewports: SheetViewport[],
+  fromSize: SheetSize,
+  toSize: SheetSize
+): SheetViewport[] {
+  if (fromSize === toSize || viewports.length === 0) return viewports;
+  const oldDims = getSheetDimensionsMm(fromSize);
+  const newDims = getSheetDimensionsMm(toSize);
+  const margin = 12;
+  const oldInnerW = Math.max(40, oldDims.widthMm - margin * 2);
+  const oldInnerH = Math.max(40, oldDims.heightMm - margin * 2);
+  const newInnerW = Math.max(40, newDims.widthMm - margin * 2);
+  const newInnerH = Math.max(40, newDims.heightMm - margin * 2);
+  const sx = newInnerW / oldInnerW;
+  const sy = newInnerH / oldInnerH;
+
+  return viewports.map((vp) => {
+    const w = Math.max(55, Math.min(newInnerW, Math.round(vp.width * sx)));
+    const h = Math.max(38, Math.min(newInnerH, Math.round(vp.height * sy)));
+    const x = Math.max(
+      margin,
+      Math.min(newDims.widthMm - margin - w, Math.round(margin + (vp.x - margin) * sx))
+    );
+    const y = Math.max(
+      margin,
+      Math.min(newDims.heightMm - margin - h, Math.round(margin + (vp.y - margin) * sy))
+    );
+    return { ...vp, x, y, width: w, height: h };
+  });
 }
 
 export function createStarterSheets(): SheetDefinition[] {
@@ -528,7 +738,8 @@ export function createStarterSheets(): SheetDefinition[] {
 export function getTitleBlockRect(size: SheetSize): { x: number; y: number; w: number; h: number } {
   const { widthMm: W, heightMm: H } = getSheetDimensionsMm(size);
   const margin = 11.5;
-  const w = Math.min(145, W * 0.35);
+  const maxInnerW = Math.max(120, W - margin * 2 - 2);
+  const w = Math.min(maxInnerW, Math.max(145, Math.min(185, W * 0.24)));
   const h = 52;
   return { x: W - margin - w, y: H - margin - h, w, h };
 }

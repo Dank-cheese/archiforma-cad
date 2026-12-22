@@ -1509,6 +1509,10 @@
     max-width: 180px;
   }
 
+  .max-w-\[200px\] {
+    max-width: 200px;
+  }
+
   .max-w-\[240px\] {
     max-width: 240px;
   }
@@ -2475,6 +2479,10 @@
     .border-red-400\/60 {
       border-color: color-mix(in oklab, var(--color-red-400) 60%, transparent);
     }
+  }
+
+  .border-red-500 {
+    border-color: var(--color-red-500);
   }
 
   .border-red-700 {

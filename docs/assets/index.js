@@ -54255,56 +54255,291 @@ function exportScheduleToCSV(model, scheduleType) {
 	if (isStructuralSchedule(scheduleType)) rows.push([], [`NOTE: ${STRUCTURAL_DISCLAIMER}`]);
 	return rows.map((row) => row.map(escapeCsvCell).join(",")).join("\r\n") + "\r\n";
 }
-function getSheetDimensionsMm(size) {
-	switch (size) {
-		case "A3": return {
-			widthMm: 420,
-			heightMm: 297,
-			label: "A3 Landscape (420 × 297 mm)"
-		};
-		case "Tabloid": return {
-			widthMm: 431.8,
-			heightMm: 279.4,
-			label: "Tabloid / ANSI B (17\" × 11\")"
-		};
-		case "A1": return {
-			widthMm: 841,
-			heightMm: 594,
-			label: "A1 Landscape (841 × 594 mm)"
-		};
-		default: return {
-			widthMm: 420,
-			heightMm: 297,
-			label: "A3 Landscape (420 × 297 mm)"
-		};
+/**
+* Standard AutoCAD & Revit sheet sizes (landscape orientation).
+* Covers US Architectural (ARCH A–E1), US Engineering (ANSI A–E), and ISO Metric (A4–A0).
+*/
+var SHEET_SIZE_SPECS = [
+	{
+		id: "ARCH A",
+		family: "ARCH",
+		widthMm: 304.8,
+		heightMm: 228.6,
+		shortLabel: "ARCH A (12\" × 9\")",
+		label: "ARCH A (12\" × 9\" / 305 × 229 mm)"
+	},
+	{
+		id: "ARCH B",
+		family: "ARCH",
+		widthMm: 457.2,
+		heightMm: 304.8,
+		shortLabel: "ARCH B (18\" × 12\")",
+		label: "ARCH B (18\" × 12\" / 457 × 305 mm)"
+	},
+	{
+		id: "ARCH C",
+		family: "ARCH",
+		widthMm: 609.6,
+		heightMm: 457.2,
+		shortLabel: "ARCH C (24\" × 18\")",
+		label: "ARCH C (24\" × 18\" / 610 × 457 mm)"
+	},
+	{
+		id: "ARCH D",
+		family: "ARCH",
+		widthMm: 914.4,
+		heightMm: 609.6,
+		shortLabel: "ARCH D (36\" × 24\")",
+		label: "ARCH D (36\" × 24\" / 914 × 610 mm)"
+	},
+	{
+		id: "ARCH E1",
+		family: "ARCH",
+		widthMm: 1066.8,
+		heightMm: 762,
+		shortLabel: "ARCH E1 (42\" × 30\")",
+		label: "ARCH E1 (42\" × 30\" / 1067 × 762 mm)"
+	},
+	{
+		id: "ARCH E",
+		family: "ARCH",
+		widthMm: 1219.2,
+		heightMm: 914.4,
+		shortLabel: "ARCH E (48\" × 36\")",
+		label: "ARCH E (48\" × 36\" / 1219 × 914 mm)"
+	},
+	{
+		id: "ANSI A",
+		family: "ANSI",
+		widthMm: 279.4,
+		heightMm: 215.9,
+		shortLabel: "ANSI A (11\" × 8.5\")",
+		label: "ANSI A / Letter (11\" × 8.5\")"
+	},
+	{
+		id: "ANSI B",
+		family: "ANSI",
+		widthMm: 431.8,
+		heightMm: 279.4,
+		shortLabel: "ANSI B (17\" × 11\")",
+		label: "ANSI B / Tabloid (17\" × 11\")"
+	},
+	{
+		id: "ANSI C",
+		family: "ANSI",
+		widthMm: 558.8,
+		heightMm: 431.8,
+		shortLabel: "ANSI C (22\" × 17\")",
+		label: "ANSI C (22\" × 17\")"
+	},
+	{
+		id: "ANSI D",
+		family: "ANSI",
+		widthMm: 863.6,
+		heightMm: 558.8,
+		shortLabel: "ANSI D (34\" × 22\")",
+		label: "ANSI D (34\" × 22\")"
+	},
+	{
+		id: "ANSI E",
+		family: "ANSI",
+		widthMm: 1117.6,
+		heightMm: 863.6,
+		shortLabel: "ANSI E (44\" × 34\")",
+		label: "ANSI E (44\" × 34\")"
+	},
+	{
+		id: "A4",
+		family: "ISO",
+		widthMm: 297,
+		heightMm: 210,
+		shortLabel: "ISO A4 (297 × 210 mm)",
+		label: "ISO A4 Landscape (297 × 210 mm)"
+	},
+	{
+		id: "A3",
+		family: "ISO",
+		widthMm: 420,
+		heightMm: 297,
+		shortLabel: "ISO A3 (420 × 297 mm)",
+		label: "ISO A3 Landscape (420 × 297 mm)"
+	},
+	{
+		id: "A2",
+		family: "ISO",
+		widthMm: 594,
+		heightMm: 420,
+		shortLabel: "ISO A2 (594 × 420 mm)",
+		label: "ISO A2 Landscape (594 × 420 mm)"
+	},
+	{
+		id: "A1",
+		family: "ISO",
+		widthMm: 841,
+		heightMm: 594,
+		shortLabel: "ISO A1 (841 × 594 mm)",
+		label: "ISO A1 Landscape (841 × 594 mm)"
+	},
+	{
+		id: "A0",
+		family: "ISO",
+		widthMm: 1189,
+		heightMm: 841,
+		shortLabel: "ISO A0 (1189 × 841 mm)",
+		label: "ISO A0 Landscape (1189 × 841 mm)"
 	}
-}
-/** All view scales offered on sheets, from largest (most detailed) to smallest. */
-var SHEET_SCALE_PRESETS = [
-	"1/2\" = 1'-0\"",
-	"1:50",
-	"1/4\" = 1'-0\"",
-	"3/16\" = 1'-0\"",
-	"1/8\" = 1'-0\"",
-	"1:100",
-	"1:200"
 ];
+var SHEET_SIZE_LOOKUP = new Map(SHEET_SIZE_SPECS.map((s) => [s.id, s]));
+function getSheetDimensionsMm(size) {
+	if (size === "Tabloid") return {
+		widthMm: 431.8,
+		heightMm: 279.4,
+		label: "ANSI B / Tabloid (17\" × 11\")"
+	};
+	const found = SHEET_SIZE_LOOKUP.get(size);
+	if (found) return {
+		widthMm: found.widthMm,
+		heightMm: found.heightMm,
+		label: found.label
+	};
+	return {
+		widthMm: 420,
+		heightMm: 297,
+		label: "ISO A3 Landscape (420 × 297 mm)"
+	};
+}
+/** Grouped standard AutoCAD & Revit scales for clean dropdown presentation. */
+var SHEET_SCALE_GROUPS = [
+	{
+		label: "Imperial Architectural (Revit / AutoCAD)",
+		family: "imperial",
+		scales: [
+			"3\" = 1'-0\"",
+			"1-1/2\" = 1'-0\"",
+			"1\" = 1'-0\"",
+			"3/4\" = 1'-0\"",
+			"1/2\" = 1'-0\"",
+			"3/8\" = 1'-0\"",
+			"1/4\" = 1'-0\"",
+			"3/16\" = 1'-0\"",
+			"1/8\" = 1'-0\"",
+			"3/32\" = 1'-0\"",
+			"1/16\" = 1'-0\"",
+			"1/32\" = 1'-0\""
+		]
+	},
+	{
+		label: "Imperial Civil / Site",
+		family: "civil",
+		scales: [
+			"1\" = 10'-0\"",
+			"1\" = 20'-0\"",
+			"1\" = 30'-0\"",
+			"1\" = 40'-0\"",
+			"1\" = 50'-0\"",
+			"1\" = 100'-0\""
+		]
+	},
+	{
+		label: "Metric (ISO)",
+		family: "metric",
+		scales: [
+			"1:1",
+			"1:2",
+			"1:5",
+			"1:10",
+			"1:20",
+			"1:25",
+			"1:50",
+			"1:75",
+			"1:100",
+			"1:125",
+			"1:150",
+			"1:200",
+			"1:250",
+			"1:500"
+		]
+	}
+];
+/** All standard view scales offered on sheets, ordered from largest (most detailed) to smallest. */
+var SHEET_SCALE_PRESETS = SHEET_SCALE_GROUPS.flatMap((g) => g.scales);
+function parseNumberOrFraction(raw) {
+	const s = raw.trim();
+	const mixed = s.match(/^(\d+(?:\.\d+)?)\s*[-\s]\s*(\d+)\s*\/\s*(\d+)$/);
+	if (mixed) {
+		const whole = Number(mixed[1]);
+		const num = Number(mixed[2]);
+		const den = Number(mixed[3]);
+		if (den > 0 && Number.isFinite(whole) && Number.isFinite(num)) return whole + num / den;
+		return null;
+	}
+	const frac = s.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+	if (frac) {
+		const num = Number(frac[1]);
+		const den = Number(frac[2]);
+		if (den > 0 && Number.isFinite(num)) return num / den;
+		return null;
+	}
+	const n = Number(s);
+	return Number.isFinite(n) && n >= 0 ? n : null;
+}
+/**
+* Parses any AutoCAD / Revit architectural, engineering, metric, or custom scale string
+* into a physical paper-to-model ratio. Returns null if the string is not a numeric scale
+* (e.g. 'As Noted' or 'N.T.S.').
+*
+* Examples:
+* - '1/4" = 1\'-0"' -> 0.25 / 12 = 1/48
+* - '1-1/2" = 1\'-0"' -> 1.5 / 12 = 1/8
+* - '1" = 20\'-0"' or '1" = 20\'' -> 1 / 240
+* - '1:50' -> 0.02
+* - '1:75' -> 1/75
+*/
+function parseScaleRatio(scaleInput) {
+	const cleaned = String(scaleInput || "").trim().replace(/[“”″]/g, "\"").replace(/[‘’′]/g, "'");
+	if (!cleaned) return null;
+	const ratioMatch = cleaned.match(/^(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)$/);
+	if (ratioMatch) {
+		const a = Number(ratioMatch[1]);
+		const b = Number(ratioMatch[2]);
+		if (a > 0 && b > 0 && Number.isFinite(a) && Number.isFinite(b)) return a / b;
+		return null;
+	}
+	const eqParts = cleaned.split("=");
+	if (eqParts.length === 2) {
+		const leftRaw = eqParts[0].trim();
+		const rightRaw = eqParts[1].trim();
+		const leftFeetOnly = leftRaw.match(/^(.+?)'$/);
+		const leftInRaw = leftRaw.replace(/"\s*$/, "").trim();
+		const paperInches = leftFeetOnly ? (() => {
+			const v = parseNumberOrFraction(leftFeetOnly[1]);
+			return v !== null ? v * 12 : null;
+		})() : parseNumberOrFraction(leftInRaw);
+		if (paperInches === null || paperInches <= 0) return null;
+		const ftIn = rightRaw.match(/^(\d+(?:\.\d+)?)\s*'(?:\s*-?\s*(.+?)\s*"?)?$/);
+		let modelInches = null;
+		if (ftIn) {
+			const feet = Number(ftIn[1]);
+			const extraIn = ftIn[2] && ftIn[2].trim() !== "" ? parseNumberOrFraction(ftIn[2]) : 0;
+			if (Number.isFinite(feet) && extraIn !== null) modelInches = feet * 12 + extraIn;
+		} else if (rightRaw.endsWith("\"")) modelInches = parseNumberOrFraction(rightRaw.slice(0, -1));
+		else {
+			const val = parseNumberOrFraction(rightRaw);
+			if (val !== null) modelInches = val * 12;
+		}
+		if (modelInches !== null && modelInches > 0) return paperInches / modelInches;
+	}
+	return null;
+}
 /**
 * Returns the physical paper-to-model scale ratio.
 * Example: '1/4" = 1\'-0"' -> 0.25" on paper represents 12" in model -> ratio = 1/48.
 * '1:50' -> ratio = 1/50 = 0.02.
 */
 function getScaleRatio(scalePreset) {
-	switch (scalePreset) {
-		case "1/2\" = 1'-0\"": return .5 / 12;
-		case "1/4\" = 1'-0\"": return .25 / 12;
-		case "3/16\" = 1'-0\"": return .1875 / 12;
-		case "1/8\" = 1'-0\"": return .125 / 12;
-		case "1:50": return 1 / 50;
-		case "1:100": return 1 / 100;
-		case "1:200": return 1 / 200;
-		default: return 1 / 48;
-	}
+	const parsed = parseScaleRatio(scalePreset);
+	if (parsed !== null && parsed > 0 && Number.isFinite(parsed)) return parsed;
+	return 1 / 48;
 }
 /** Plan viewport transform at the viewport's exact scale (never silently shrunk). */
 function getPlanViewportTransform(model, vp) {
@@ -54317,12 +54552,40 @@ function getPlanViewportTransform(model, vp) {
 function findFittingScale(model, vp) {
 	const metric = model.settings.units === "metric";
 	const family = SHEET_SCALE_PRESETS.filter((s) => metric ? s.startsWith("1:") : !s.startsWith("1:"));
-	const ordered = [...family, ...SHEET_SCALE_PRESETS.filter((s) => !family.includes(s))];
-	ordered.sort((a, b) => getScaleRatio(b) - getScaleRatio(a));
+	const ordered = [...SHEET_SCALE_PRESETS].sort((a, b) => getScaleRatio(b) - getScaleRatio(a));
 	const preferred = ordered.filter((s) => family.includes(s));
 	for (const s of preferred) if (computePlanViewportTransform(model, vp, getScaleRatio(s)).fits) return s;
 	for (const s of ordered) if (computePlanViewportTransform(model, vp, getScaleRatio(s)).fits) return s;
 	return null;
+}
+/**
+* Proportionally adapts a sheet's viewports when switching paper sizes (e.g., A3 -> ARCH D or ANSI A)
+* so viewports remain cleanly inside the printable margins of the new AutoCAD/Revit sheet size.
+*/
+function rescaleViewportsForSheetSize(viewports, fromSize, toSize) {
+	if (fromSize === toSize || viewports.length === 0) return viewports;
+	const oldDims = getSheetDimensionsMm(fromSize);
+	const newDims = getSheetDimensionsMm(toSize);
+	const margin = 12;
+	const oldInnerW = Math.max(40, oldDims.widthMm - 24);
+	const oldInnerH = Math.max(40, oldDims.heightMm - 24);
+	const newInnerW = Math.max(40, newDims.widthMm - 24);
+	const newInnerH = Math.max(40, newDims.heightMm - 24);
+	const sx = newInnerW / oldInnerW;
+	const sy = newInnerH / oldInnerH;
+	return viewports.map((vp) => {
+		const w = Math.max(55, Math.min(newInnerW, Math.round(vp.width * sx)));
+		const h = Math.max(38, Math.min(newInnerH, Math.round(vp.height * sy)));
+		const x = Math.max(margin, Math.min(newDims.widthMm - margin - w, Math.round(margin + (vp.x - margin) * sx)));
+		const y = Math.max(margin, Math.min(newDims.heightMm - margin - h, Math.round(margin + (vp.y - margin) * sy)));
+		return {
+			...vp,
+			x,
+			y,
+			width: w,
+			height: h
+		};
+	});
 }
 function createStarterSheets() {
 	const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
@@ -54516,7 +54779,8 @@ function createStarterSheets() {
 function getTitleBlockRect(size) {
 	const { widthMm: W, heightMm: H } = getSheetDimensionsMm(size);
 	const margin = 11.5;
-	const w = Math.min(145, W * .35);
+	const maxInnerW = Math.max(120, W - margin * 2 - 2);
+	const w = Math.min(maxInnerW, Math.max(145, Math.min(185, W * .24)));
 	const h = 52;
 	return {
 		x: W - margin - w,
@@ -131515,7 +131779,7 @@ function buildProceduralStarter3D(kind, w, d, h, color, opts) {
 	};
 }
 /**
-* Builds surrounding architectural studio landscape context (plinth + procedural multi-part trees)
+* Builds surrounding architectural studio site context (lawn apron plinth + stone border curb)
 * scaled automatically around the current building's bounding box.
 */
 function buildStudioSiteContext(minX, maxX, minY, maxY, shadows) {
@@ -131532,7 +131796,7 @@ function buildStudioSiteContext(minX, maxX, minY, maxY, shadows) {
 		metalness: .02
 	}));
 	plinth.position.set(cx, -1.8, cz);
-	plinth.receiveShadow = true;
+	plinth.receiveShadow = shadows;
 	group.add(plinth);
 	const curb = new Mesh(new BoxGeometry(plinthW + 14, 3.2, plinthD + 14), new MeshStandardMaterial({
 		color: 14078929,
@@ -131540,42 +131804,8 @@ function buildStudioSiteContext(minX, maxX, minY, maxY, shadows) {
 		metalness: .04
 	}));
 	curb.position.set(cx, -2, cz);
-	curb.receiveShadow = true;
+	curb.receiveShadow = shadows;
 	group.add(curb);
-	const treeCoords = [
-		[
-			minX - 78,
-			minY - 64,
-			155,
-			"#3b7a4a"
-		],
-		[
-			maxX + 82,
-			minY - 58,
-			175,
-			"#2f6b43"
-		],
-		[
-			minX - 88,
-			maxY + 66,
-			138,
-			"#4e8a4e"
-		],
-		[
-			maxX + 76,
-			maxY + 72,
-			162,
-			"#3a7247"
-		]
-	];
-	for (const [tx, tz, th, col] of treeCoords) {
-		const built = buildProceduralStarter3D("tree", th * .56, th * .56, th, col, {
-			selected: false,
-			shadows
-		});
-		built.group.position.set(tx, -.3, tz);
-		group.add(built.group);
-	}
 	return group;
 }
 /**
@@ -138891,7 +139121,7 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 						"aria-pressed": siteContextOn,
 						"aria-label": "Toggle Studio Site Landscape Context",
 						onClick: () => setSiteContextOn((v) => !v),
-						title: "Toggle architectural landscape plinth & procedural site trees",
+						title: "Toggle architectural site plinth",
 						className: `px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${siteContextOn ? "bg-emerald-700 text-white" : darkMode ? "bg-stone-800 text-stone-300 hover:bg-stone-700" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}`,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trees, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "hidden sm:inline",
@@ -145618,17 +145848,80 @@ var SchedulesView = ({ model, onUpdateModel, onLocateEntity, onLog, darkMode, in
 };
 // src/components/SheetsView.tsx
 var SCALE_PRESETS = SHEET_SCALE_PRESETS;
+var CUSTOM_SCALE_SENTINEL = "__custom__";
+var MIXED_SCALE_SENTINEL = "__mixed__";
+var normalizeSelectSize = (size) => size === "Tabloid" ? "ANSI B" : size;
+var ARCH_SIZES = SHEET_SIZE_SPECS.filter((s) => s.family === "ARCH");
+var ANSI_SIZES = SHEET_SIZE_SPECS.filter((s) => s.family === "ANSI");
+var ISO_SIZES = SHEET_SIZE_SPECS.filter((s) => s.family === "ISO");
+function renderSheetSizeOptions() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+			label: "Architectural (ARCH — Revit / AutoCAD)",
+			children: ARCH_SIZES.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+				value: s.id,
+				children: s.shortLabel
+			}, s.id))
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+			label: "ANSI (US Engineering — AutoCAD / Revit)",
+			children: ANSI_SIZES.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+				value: s.id,
+				children: s.shortLabel
+			}, s.id))
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+			label: "ISO Metric (AutoCAD / Revit Metric)",
+			children: ISO_SIZES.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+				value: s.id,
+				children: s.shortLabel
+			}, s.id))
+		})
+	] });
+}
+function renderScaleOptions(currentScale, options) {
+	const isKnownPreset = currentScale ? SCALE_PRESETS.includes(currentScale) : false;
+	const isCustomNumeric = Boolean(currentScale) && !isKnownPreset && parseScaleRatio(currentScale) !== null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		options?.includeMixed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+			value: MIXED_SCALE_SENTINEL,
+			children: "As Noted (Mixed)"
+		}),
+		isCustomNumeric && currentScale && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+			value: currentScale,
+			children: ["Custom: ", currentScale]
+		}),
+		SHEET_SCALE_GROUPS.map((grp) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+			label: grp.label,
+			children: grp.scales.map((sc) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+				value: sc,
+				children: sc
+			}, sc))
+		}, grp.label)),
+		options?.includeCustom && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+			value: CUSTOM_SCALE_SENTINEL,
+			children: "Custom Scale…"
+		})
+	] });
+}
 var SheetsView = ({ model, onUpdateModel, onChangeProjectName, capture3dDataUrl, cameraImages = {}, onLog, darkMode }) => {
 	const sheets = model.sheets && model.sheets.length > 0 ? model.sheets : createStarterSheets();
 	const activeSheetId = model.activeSheetId || sheets[0].id;
 	const activeSheet = sheets.find((s) => s.id === activeSheetId) || sheets[0];
 	const [selectedViewportId, setSelectedViewportId] = (0, import_react.useState)(activeSheet.viewports[0]?.id || null);
-	const [newSheetSize, setNewSheetSize] = (0, import_react.useState)("A3");
+	const [newSheetSize, setNewSheetSize] = (0, import_react.useState)(model.settings.units === "metric" ? "A3" : "ARCH D");
+	const [customSheetScaleOpen, setCustomSheetScaleOpen] = (0, import_react.useState)(false);
+	const [customSheetScaleInput, setCustomSheetScaleInput] = (0, import_react.useState)("");
+	const [customSheetScaleError, setCustomSheetScaleError] = (0, import_react.useState)(null);
+	const [customVpScaleOpen, setCustomVpScaleOpen] = (0, import_react.useState)(false);
+	const [customVpScaleInput, setCustomVpScaleInput] = (0, import_react.useState)("");
+	const [customVpScaleError, setCustomVpScaleError] = (0, import_react.useState)(null);
 	const sheetSvgRef = (0, import_react.useRef)(null);
 	const [dragState, setDragState] = (0, import_react.useState)(null);
 	const [dragDraft, setDragDraft] = (0, import_react.useState)(null);
 	const levels = model.levels ?? createStarterLevels();
 	const sheetDims = getSheetDimensionsMm(activeSheet.size);
+	const defaultScaleForUnits = model.settings.units === "metric" ? "1:50" : "1/4\" = 1'-0\"";
 	const updateSheets = (nextSheets, nextActiveId, label) => {
 		onUpdateModel({
 			...model,
@@ -145640,16 +145933,95 @@ var SheetsView = ({ model, onUpdateModel, onChangeProjectName, capture3dDataUrl,
 		const nextSheets = sheets.map((s) => s.id === activeSheet.id ? updater(s) : s);
 		updateSheets(nextSheets, activeSheet.id, label);
 	};
+	const computeSummaryScaleLabel = (vps) => {
+		const plans = vps.filter((v) => isDrawingViewport(v.kind));
+		if (plans.length === 0) return "N.T.S.";
+		const unique = Array.from(new Set(plans.map((v) => v.scale)));
+		return unique.length === 1 ? unique[0] : "As Noted";
+	};
+	const handleChangeActiveSheetSize = (nextSize) => {
+		updateActiveSheet((s) => ({
+			...s,
+			size: nextSize,
+			viewports: rescaleViewportsForSheetSize(s.viewports, s.size, nextSize)
+		}), `Change Sheet ${activeSheet.sheetNumber} Size to ${nextSize}`);
+		onLog(`Changed Sheet ${activeSheet.sheetNumber} paper size to ${nextSize}.`, "result");
+	};
+	const handleApplySizeToSheetSet = (nextSize) => {
+		const nextSheets = sheets.map((s) => ({
+			...s,
+			size: nextSize,
+			viewports: rescaleViewportsForSheetSize(s.viewports, s.size, nextSize)
+		}));
+		updateSheets(nextSheets, activeSheet.id, `Set All Sheets Size to ${nextSize}`);
+		onLog(`Applied paper size ${nextSize} to all ${sheets.length} sheets in the sheet set.`, "result");
+	};
+	const handleApplyScaleToActiveSheet = (nextScale) => {
+		const trimmed = nextScale.trim();
+		if (!trimmed) return;
+		const ratio = parseScaleRatio(trimmed);
+		updateActiveSheet((s) => {
+			if (ratio === null) return {
+				...s,
+				scaleLabel: trimmed
+			};
+			const nextVps = s.viewports.map((v) => isDrawingViewport(v.kind) ? {
+				...v,
+				scale: trimmed
+			} : v);
+			return {
+				...s,
+				viewports: nextVps,
+				scaleLabel: trimmed
+			};
+		}, `Set Sheet ${activeSheet.sheetNumber} Scale to ${trimmed}`);
+		onLog(`Set Sheet ${activeSheet.sheetNumber} scale to ${trimmed}.`, "result");
+	};
+	const handleApplyScaleToSheetSet = (nextScale) => {
+		const trimmed = nextScale.trim();
+		if (!trimmed || parseScaleRatio(trimmed) === null) return;
+		const nextSheets = sheets.map((s) => {
+			const nextVps = s.viewports.map((v) => isDrawingViewport(v.kind) ? {
+				...v,
+				scale: trimmed
+			} : v);
+			return {
+				...s,
+				viewports: nextVps,
+				scaleLabel: computeSummaryScaleLabel(nextVps) === "N.T.S." ? trimmed : trimmed
+			};
+		});
+		updateSheets(nextSheets, activeSheet.id, `Set Sheet Set Scale to ${trimmed}`);
+		onLog(`Applied scale ${trimmed} across all ${sheets.length} sheets in the sheet set.`, "result");
+	};
+	const handleApplyScaleToViewport = (vpId, nextScale) => {
+		const trimmed = nextScale.trim();
+		if (!trimmed) return;
+		updateActiveSheet((s) => {
+			const nextVps = s.viewports.map((v) => v.id === vpId ? {
+				...v,
+				scale: trimmed
+			} : v);
+			return {
+				...s,
+				viewports: nextVps,
+				scaleLabel: computeSummaryScaleLabel(nextVps)
+			};
+		}, `Set Viewport Scale to ${trimmed}`);
+	};
 	const handleAddSheet = (size) => {
 		const nextNum = `A10${sheets.length + 1}`;
 		const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+		const dims = getSheetDimensionsMm(size);
+		const vpW = Math.max(120, Math.round((dims.widthMm - 36) * .62));
+		const vpH = Math.max(90, Math.round((dims.heightMm - 36) * .68));
 		const newSheet = {
 			id: `sheet-${Date.now()}`,
 			sheetNumber: nextNum,
 			title: `Architectural Sheet ${sheets.length + 1}`,
 			size,
 			date: today,
-			scaleLabel: "1/4\" = 1'-0\"",
+			scaleLabel: defaultScaleForUnits,
 			drawnBy: "ARCHIFORMA BIM",
 			checkedBy: "Principal Architect",
 			viewports: [{
@@ -145657,11 +146029,11 @@ var SheetsView = ({ model, onUpdateModel, onChangeProjectName, capture3dDataUrl,
 				kind: "plan",
 				title: `${levels[0]?.name || "Level 1"} — Floor Plan`,
 				levelId: levels[0]?.id || "level-1",
-				scale: "1/4\" = 1'-0\"",
+				scale: defaultScaleForUnits,
 				x: 18,
 				y: 18,
-				width: size === "A1" ? 460 : 230,
-				height: size === "A1" ? 340 : 175
+				width: vpW,
+				height: vpH
 			}]
 		};
 		updateSheets([...sheets, newSheet], newSheet.id, `Create ${size} Sheet ${nextNum}`);
@@ -145677,12 +146049,6 @@ var SheetsView = ({ model, onUpdateModel, onChangeProjectName, capture3dDataUrl,
 		const nextActive = sheetId === activeSheet.id ? remaining[0].id : activeSheet.id;
 		updateSheets(remaining, nextActive, "Delete Sheet");
 		onLog("Deleted sheet.", "info");
-	};
-	const computeSummaryScaleLabel = (vps) => {
-		const plans = vps.filter((v) => isDrawingViewport(v.kind));
-		if (plans.length === 0) return "N.T.S.";
-		const unique = Array.from(new Set(plans.map((v) => v.scale)));
-		return unique.length === 1 ? unique[0] : "As Noted";
 	};
 	const handlePlaceViewportOnSheet = (kind, levelId, dropPosMm, elevationDir, sectionId) => {
 		const lvl = levels.find((l) => l.id === levelId);
@@ -145825,14 +146191,21 @@ var SheetsView = ({ model, onUpdateModel, onChangeProjectName, capture3dDataUrl,
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "min-w-0",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "flex items-center gap-1.5",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "font-mono font-bold text-xs",
-												children: s.sheetNumber
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "text-[10px] font-mono px-1.5 py-0.2 rounded bg-stone-500/15",
-												children: s.size
-											})]
+											className: "flex items-center gap-1.5 flex-wrap",
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "font-mono font-bold text-xs",
+													children: s.sheetNumber
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "text-[10px] font-mono px-1.5 py-0.2 rounded bg-stone-500/15",
+													children: s.size === "Tabloid" ? "ANSI B" : s.size
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "text-[10px] font-mono text-stone-500 dark:text-stone-400 truncate",
+													children: s.scaleLabel
+												})
+											]
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 											className: "text-xs truncate opacity-90",
 											children: s.title
@@ -145852,30 +146225,19 @@ var SheetsView = ({ model, onUpdateModel, onChangeProjectName, capture3dDataUrl,
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "flex items-center gap-1.5",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
 								"aria-label": "New Sheet Size",
-								value: newSheetSize,
+								"data-testid": "new-sheet-size-select",
+								value: normalizeSelectSize(newSheetSize),
 								onChange: (e) => setNewSheetSize(e.target.value),
-								className: `px-2 py-1.5 rounded-md border text-xs font-mono ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-200 text-stone-800"}`,
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "A3",
-										children: "A3 (420×297mm)"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "Tabloid",
-										children: "Tabloid (17\"×11\")"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "A1",
-										children: "A1 (841×594mm)"
-									})
-								]
+								className: `min-w-0 flex-1 px-2 py-1.5 rounded-md border text-xs font-mono ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-200 text-stone-800"}`,
+								children: renderSheetSizeOptions()
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
+								"data-testid": "new-sheet-add-btn",
 								onClick: () => handleAddSheet(newSheetSize),
-								className: "flex-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white flex items-center justify-center gap-1 cursor-pointer",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FilePlus2, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "New Sheet" })]
+								className: "px-2.5 py-1.5 rounded-md text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white flex items-center justify-center gap-1 shrink-0 cursor-pointer",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FilePlus2, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "New" })]
 							})]
 						})
 					]
@@ -146177,33 +146539,25 @@ var SheetsView = ({ model, onUpdateModel, onChangeProjectName, capture3dDataUrl,
 											}), "Edit Sheet Number");
 										},
 										className: `w-full px-2 py-1.5 rounded border font-mono text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-200 text-stone-900"}`
-									})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-										className: "block text-[11px] text-stone-500 mb-0.5",
-										children: "Paper Size"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-										value: activeSheet.size,
-										onChange: (e) => {
-											const sz = e.target.value;
-											updateActiveSheet((s) => ({
-												...s,
-												size: sz
-											}), `Change Sheet Size to ${sz}`);
-										},
+									})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center justify-between mb-0.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+											className: "block text-[11px] text-stone-500",
+											children: "Paper Size"
+										}), sheets.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => handleApplySizeToSheetSet(activeSheet.size),
+											title: "Apply this paper size to every sheet in the sheet set",
+											className: "text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer",
+											children: "All Sheets"
+										})]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+										"aria-label": "Paper Size",
+										"data-testid": "sidebar-sheet-size-select",
+										value: normalizeSelectSize(activeSheet.size),
+										onChange: (e) => handleChangeActiveSheetSize(e.target.value),
 										className: `w-full px-2 py-1.5 rounded border font-mono text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-200 text-stone-900"}`,
-										children: [
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-												value: "A3",
-												children: "A3"
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-												value: "Tabloid",
-												children: "Tabloid"
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-												value: "A1",
-												children: "A1"
-											})
-										]
+										children: renderSheetSizeOptions()
 									})] })]
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
@@ -146237,22 +146591,62 @@ var SheetsView = ({ model, onUpdateModel, onChangeProjectName, capture3dDataUrl,
 											}), "Edit Sheet Date");
 										},
 										className: `w-full px-2 py-1.5 rounded border font-mono text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-200 text-stone-900"}`
-									})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-										className: "block text-[11px] text-stone-500 mb-0.5",
-										children: "Sheet Scale"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-										type: "text",
-										value: activeSheet.scaleLabel,
+									})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center justify-between mb-0.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+											className: "block text-[11px] text-stone-500",
+											children: "Sheet Scale"
+										}), sheets.length > 1 && parseScaleRatio(activeSheet.scaleLabel) !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => handleApplyScaleToSheetSet(activeSheet.scaleLabel),
+											title: "Apply this scale to all drawing viewports across every sheet",
+											className: "text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer",
+											children: "All Sheets"
+										})]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+										"aria-label": "Sheet Scale Preset",
+										"data-testid": "sidebar-sheet-scale-select",
+										value: parseScaleRatio(activeSheet.scaleLabel) !== null ? activeSheet.scaleLabel : MIXED_SCALE_SENTINEL,
 										onChange: (e) => {
 											const val = e.target.value;
-											updateActiveSheet((s) => ({
+											if (val === MIXED_SCALE_SENTINEL) return;
+											if (val === CUSTOM_SCALE_SENTINEL) {
+												setCustomSheetScaleInput(parseScaleRatio(activeSheet.scaleLabel) !== null ? activeSheet.scaleLabel : defaultScaleForUnits);
+												setCustomSheetScaleError(null);
+												setCustomSheetScaleOpen(true);
+												return;
+											}
+											handleApplyScaleToActiveSheet(val);
+										},
+										className: `w-full px-2 py-1.5 rounded border font-mono text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-200 text-stone-900"}`,
+										children: renderScaleOptions(parseScaleRatio(activeSheet.scaleLabel) !== null ? activeSheet.scaleLabel : void 0, {
+											includeMixed: parseScaleRatio(activeSheet.scaleLabel) === null,
+											includeCustom: true
+										})
+									})] })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+									className: "block text-[11px] text-stone-500 mb-0.5",
+									children: "Title Block Scale / Custom Ratio"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "flex gap-1",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "text",
+										"aria-label": "Title Block Scale Text",
+										"data-testid": "sidebar-sheet-scale-input",
+										value: activeSheet.scaleLabel,
+										placeholder: `e.g. 3/8" = 1'-0" or 1:75`,
+										onChange: (e) => {
+											const val = e.target.value;
+											if (parseScaleRatio(val) !== null) handleApplyScaleToActiveSheet(val);
+											else updateActiveSheet((s) => ({
 												...s,
 												scaleLabel: val
-											}), "Edit Sheet Scale");
+											}), "Edit Sheet Scale Label");
 										},
-										className: `w-full px-2 py-1.5 rounded border font-mono text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-200 text-stone-900"}`
-									})] })]
-								})
+										className: `min-w-0 flex-1 px-2 py-1.5 rounded border font-mono text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-200 text-stone-900"}`
+									})
+								})] })
 							]
 						}),
 						selectedViewport && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -146285,32 +146679,86 @@ var SheetsView = ({ model, onUpdateModel, onChangeProjectName, capture3dDataUrl,
 									children: selectedViewport.title
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-										className: "block text-[11px] text-stone-500 mb-0.5",
-										children: "Viewport Scale"
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center justify-between mb-0.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+											className: "block text-[11px] text-stone-500",
+											children: "Viewport Scale"
+										}), isDrawingViewport(selectedViewport.kind) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => {
+												const fit = findFittingScale(model, selectedViewport);
+												if (fit) {
+													handleApplyScaleToViewport(selectedViewport.id, fit);
+													onLog(`Auto-fit "${selectedViewport.title}" to ${fit}.`, "result");
+												}
+											},
+											className: "text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer",
+											children: "Auto-Fit"
+										})]
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
 										"aria-label": "Viewport Scale",
+										"data-testid": "viewport-scale-select",
 										value: selectedViewport.scale,
 										onChange: (e) => {
-											const nextScale = e.target.value;
-											updateActiveSheet((s) => {
-												const nextVps = s.viewports.map((v) => v.id === selectedViewport.id ? {
-													...v,
-													scale: nextScale
-												} : v);
-												return {
-													...s,
-													viewports: nextVps,
-													scaleLabel: computeSummaryScaleLabel(nextVps)
-												};
-											}, `Set Viewport Scale to ${nextScale}`);
+											const val = e.target.value;
+											if (val === CUSTOM_SCALE_SENTINEL) {
+												setCustomVpScaleInput(selectedViewport.scale);
+												setCustomVpScaleError(null);
+												setCustomVpScaleOpen(true);
+												return;
+											}
+											setCustomVpScaleOpen(false);
+											handleApplyScaleToViewport(selectedViewport.id, val);
 										},
 										className: `w-full px-2 py-1.5 rounded border font-mono text-xs ${darkMode ? "bg-stone-900 border-stone-700 text-stone-100" : "bg-white border-stone-200 text-stone-900"}`,
-										children: SCALE_PRESETS.map((sc) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: sc,
-											children: sc
-										}, sc))
+										children: renderScaleOptions(selectedViewport.scale, { includeCustom: true })
+									}),
+									customVpScaleOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "mt-1.5 space-y-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center gap-1",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+												type: "text",
+												"aria-label": "Custom Viewport Scale",
+												"data-testid": "viewport-custom-scale-input",
+												value: customVpScaleInput,
+												onChange: (e) => {
+													setCustomVpScaleInput(e.target.value);
+													setCustomVpScaleError(null);
+												},
+												onKeyDown: (e) => {
+													if (e.key === "Enter") {
+														e.preventDefault();
+														if (parseScaleRatio(customVpScaleInput) === null) {
+															setCustomVpScaleError("Use format like 3/8\" = 1'-0\", 1\" = 15'-0\", or 1:75");
+															return;
+														}
+														handleApplyScaleToViewport(selectedViewport.id, customVpScaleInput.trim());
+														setCustomVpScaleOpen(false);
+													}
+												},
+												placeholder: `e.g. 3/8" = 1'-0" or 1:75`,
+												className: `min-w-0 flex-1 px-2 py-1 rounded border font-mono text-xs ${darkMode ? "bg-stone-900 border-stone-700 text-stone-100" : "bg-white border-stone-300 text-stone-900"}`
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												"data-testid": "viewport-custom-scale-apply",
+												onClick: () => {
+													if (parseScaleRatio(customVpScaleInput) === null) {
+														setCustomVpScaleError("Use format like 3/8\" = 1'-0\", 1\" = 15'-0\", or 1:75");
+														return;
+													}
+													handleApplyScaleToViewport(selectedViewport.id, customVpScaleInput.trim());
+													setCustomVpScaleOpen(false);
+												},
+												className: "px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer",
+												children: "Set"
+											})]
+										}), customVpScaleError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "text-[10px] text-red-500",
+											children: customVpScaleError
+										})]
 									}),
 									isDrawingViewport(selectedViewport.kind) && (() => {
 										const t = getPlanViewportTransform(model, selectedViewport);
@@ -146342,17 +146790,7 @@ var SheetsView = ({ model, onUpdateModel, onChangeProjectName, capture3dDataUrl,
 											] }), fit && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 												type: "button",
 												className: "mt-1 px-2 py-0.5 rounded bg-red-700 text-white font-semibold hover:bg-red-800 cursor-pointer",
-												onClick: () => updateActiveSheet((s) => {
-													const nextVps = s.viewports.map((v) => v.id === selectedViewport.id ? {
-														...v,
-														scale: fit
-													} : v);
-													return {
-														...s,
-														viewports: nextVps,
-														scaleLabel: computeSummaryScaleLabel(nextVps)
-													};
-												}, `Fit Viewport Scale (${fit})`),
+												onClick: () => handleApplyScaleToViewport(selectedViewport.id, fit),
 												children: ["Use ", fit]
 											})]
 										});
@@ -146366,40 +146804,138 @@ var SheetsView = ({ model, onUpdateModel, onChangeProjectName, capture3dDataUrl,
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "flex-1 flex flex-col min-w-0 overflow-hidden",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: `px-6 py-3 border-b flex items-center justify-between gap-4 shrink-0 ${darkMode ? "bg-stone-900/90 border-stone-800" : "bg-white border-stone-200"}`,
+				className: `px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2.5 shrink-0 ${darkMode ? "bg-stone-900/90 border-stone-800" : "bg-white border-stone-200"}`,
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex items-center gap-3",
+					className: "flex items-center gap-2 min-w-0",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-mono text-xs font-bold shrink-0",
+						children: activeSheet.sheetNumber
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						className: "text-sm font-bold truncate max-w-[200px]",
+						children: activeSheet.title
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-wrap items-center gap-2",
 					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-mono text-xs font-bold",
-							children: activeSheet.sheetNumber
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-							className: "text-sm font-bold",
-							children: activeSheet.title
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "text-xs text-stone-400 font-mono",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-1",
 							children: [
-								"(",
-								sheetDims.label,
-								" — Scale: ",
-								activeSheet.scaleLabel,
-								")"
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-[11px] font-mono text-stone-400",
+									children: "Size:"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+									"aria-label": "Sheet Set Paper Size",
+									"data-testid": "sheet-set-size-select",
+									value: normalizeSelectSize(activeSheet.size),
+									onChange: (e) => handleChangeActiveSheetSize(e.target.value),
+									className: `px-2 py-1 rounded border font-mono text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-300 text-stone-900"}`,
+									children: renderSheetSizeOptions()
+								}),
+								sheets.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									"data-testid": "apply-size-all-sheets-btn",
+									onClick: () => handleApplySizeToSheetSet(activeSheet.size),
+									title: "Apply this sheet size to all sheets in the sheet set",
+									className: `px-1.5 py-1 rounded border text-[11px] font-semibold cursor-pointer ${darkMode ? "border-stone-700 text-stone-300 hover:bg-stone-800" : "border-stone-300 text-stone-700 hover:bg-stone-100"}`,
+									children: "All"
+								})
 							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-4 w-px bg-stone-300 dark:bg-stone-700" }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-1",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-[11px] font-mono text-stone-400",
+									children: "Scale:"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+									"aria-label": "Sheet Set Scale",
+									"data-testid": "sheet-set-scale-select",
+									value: parseScaleRatio(activeSheet.scaleLabel) !== null ? activeSheet.scaleLabel : MIXED_SCALE_SENTINEL,
+									onChange: (e) => {
+										const val = e.target.value;
+										if (val === MIXED_SCALE_SENTINEL) return;
+										if (val === CUSTOM_SCALE_SENTINEL) {
+											setCustomSheetScaleInput(parseScaleRatio(activeSheet.scaleLabel) !== null ? activeSheet.scaleLabel : defaultScaleForUnits);
+											setCustomSheetScaleError(null);
+											setCustomSheetScaleOpen(true);
+											return;
+										}
+										setCustomSheetScaleOpen(false);
+										handleApplyScaleToActiveSheet(val);
+									},
+									className: `px-2 py-1 rounded border font-mono text-xs ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-300 text-stone-900"}`,
+									children: renderScaleOptions(parseScaleRatio(activeSheet.scaleLabel) !== null ? activeSheet.scaleLabel : void 0, {
+										includeMixed: parseScaleRatio(activeSheet.scaleLabel) === null,
+										includeCustom: true
+									})
+								}),
+								customSheetScaleOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center gap-1",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "text",
+										"aria-label": "Custom Sheet Scale",
+										"data-testid": "sheet-set-custom-scale-input",
+										value: customSheetScaleInput,
+										onChange: (e) => {
+											setCustomSheetScaleInput(e.target.value);
+											setCustomSheetScaleError(null);
+										},
+										onKeyDown: (e) => {
+											if (e.key === "Enter") {
+												e.preventDefault();
+												if (parseScaleRatio(customSheetScaleInput) === null) {
+													setCustomSheetScaleError("Invalid scale");
+													return;
+												}
+												handleApplyScaleToActiveSheet(customSheetScaleInput.trim());
+												setCustomSheetScaleOpen(false);
+											} else if (e.key === "Escape") setCustomSheetScaleOpen(false);
+										},
+										placeholder: `3/8" = 1'-0" or 1:75`,
+										className: `w-32 px-2 py-1 rounded border font-mono text-xs ${customSheetScaleError ? "border-red-500" : darkMode ? "bg-stone-950 border-amber-600 text-stone-100" : "bg-white border-amber-500 text-stone-900"}`
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										"data-testid": "sheet-set-custom-scale-apply",
+										onClick: () => {
+											if (parseScaleRatio(customSheetScaleInput) === null) {
+												setCustomSheetScaleError("Invalid scale");
+												return;
+											}
+											handleApplyScaleToActiveSheet(customSheetScaleInput.trim());
+											setCustomSheetScaleOpen(false);
+										},
+										className: "px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer",
+										children: "Apply"
+									})]
+								}),
+								sheets.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									"data-testid": "apply-scale-all-sheets-btn",
+									onClick: () => {
+										const target = customSheetScaleOpen && parseScaleRatio(customSheetScaleInput) !== null ? customSheetScaleInput.trim() : parseScaleRatio(activeSheet.scaleLabel) !== null ? activeSheet.scaleLabel : activeSheet.viewports.find((v) => isDrawingViewport(v.kind))?.scale || defaultScaleForUnits;
+										handleApplyScaleToSheetSet(target);
+										setCustomSheetScaleOpen(false);
+									},
+									title: "Apply this scale to all drawing viewports across every sheet in the sheet set",
+									className: `px-1.5 py-1 rounded border text-[11px] font-semibold cursor-pointer ${darkMode ? "border-stone-700 text-stone-300 hover:bg-stone-800" : "border-stone-300 text-stone-700 hover:bg-stone-100"}`,
+									children: "All Sheets"
+								})
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							onClick: handleExportMultiPagePdf,
+							className: "px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileDown, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+								"Export PDF (",
+								sheets.length,
+								")"
+							] })]
 						})
 					]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					onClick: handleExportMultiPagePdf,
-					className: "px-4 py-2 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-2 shadow-xs transition-colors cursor-pointer",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileDown, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-						"Export Multi-Page PDF (",
-						sheets.length,
-						" ",
-						sheets.length === 1 ? "Sheet" : "Sheets",
-						")"
-					] })]
 				})]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "flex-1 overflow-auto p-6 flex items-center justify-center",
@@ -146548,12 +147084,7 @@ var SheetsView = ({ model, onUpdateModel, onChangeProjectName, capture3dDataUrl,
 								}, vp.id);
 							}),
 							(() => {
-								const W = sheetDims.widthMm;
-								const H = sheetDims.heightMm;
-								const tbW = Math.min(145, W * .35);
-								const tbH = 52;
-								const tbX = W - 11.5 - tbW;
-								const tbY = H - 11.5 - tbH;
+								const { x: tbX, y: tbY, w: tbW, h: tbH } = getTitleBlockRect(activeSheet.size);
 								const numBoxW = 36;
 								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", { children: [
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {

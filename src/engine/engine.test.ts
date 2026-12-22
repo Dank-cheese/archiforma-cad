@@ -1861,6 +1861,76 @@ test('Schedule tables, CSV escaping and multi-page sheet PDF sizes', async () =>
   assert.deepEqual(dims, [[420, 297], [420, 297], [420, 297], [432, 279], [841, 594]]);
 });
 
+test('AutoCAD & Revit sheet sizes (ARCH/ANSI/ISO), custom scale parsing, and viewport rescaling', async () => {
+  const {
+    SHEET_SIZE_SPECS,
+    getSheetDimensionsMm,
+    parseScaleRatio,
+    getScaleRatio,
+    rescaleViewportsForSheetSize,
+    createStarterSheets,
+    generateSheetsPDF,
+  } = await import('./documentation');
+
+  // Verify standard AutoCAD / Revit ARCH, ANSI, and ISO sizes exist with exact dimensions
+  assert.ok(SHEET_SIZE_SPECS.length >= 16);
+  const archD = getSheetDimensionsMm('ARCH D');
+  assert.ok(Math.abs(archD.widthMm - 914.4) < 0.1);
+  assert.ok(Math.abs(archD.heightMm - 609.6) < 0.1);
+  const archC = getSheetDimensionsMm('ARCH C');
+  assert.ok(Math.abs(archC.widthMm - 609.6) < 0.1);
+  assert.ok(Math.abs(archC.heightMm - 457.2) < 0.1);
+  const archE1 = getSheetDimensionsMm('ARCH E1');
+  assert.ok(Math.abs(archE1.widthMm - 1066.8) < 0.1);
+  assert.ok(Math.abs(archE1.heightMm - 762.0) < 0.1);
+  const ansiD = getSheetDimensionsMm('ANSI D');
+  assert.ok(Math.abs(ansiD.widthMm - 863.6) < 0.1);
+  const a0 = getSheetDimensionsMm('A0');
+  assert.equal(a0.widthMm, 1189);
+  assert.equal(a0.heightMm, 841);
+
+  // Verify standard and custom scale parsing
+  assert.ok(Math.abs((parseScaleRatio('1/4" = 1\'-0"') ?? 0) - 1 / 48) < 1e-6);
+  assert.ok(Math.abs((parseScaleRatio('1-1/2" = 1\'-0"') ?? 0) - 1.5 / 12) < 1e-6);
+  assert.ok(Math.abs((parseScaleRatio('3/8" = 1\'-0"') ?? 0) - 0.375 / 12) < 1e-6);
+  assert.ok(Math.abs((parseScaleRatio('1/16" = 1\'-0"') ?? 0) - 1 / 192) < 1e-6);
+  assert.ok(Math.abs((parseScaleRatio('1" = 20\'-0"') ?? 0) - 1 / 240) < 1e-6);
+  assert.ok(Math.abs((parseScaleRatio('1:75') ?? 0) - 1 / 75) < 1e-6);
+  assert.ok(Math.abs((parseScaleRatio('2:1') ?? 0) - 2) < 1e-6);
+  assert.equal(parseScaleRatio('As Noted'), null);
+  assert.equal(parseScaleRatio('N.T.S.'), null);
+  assert.ok(Math.abs(getScaleRatio('1:125') - 1 / 125) < 1e-6);
+
+  // Verify viewports rescale cleanly into both larger (ARCH D) and smaller (ANSI A) sheets
+  const starter = createStarterSheets()[0];
+  const resizedLarge = rescaleViewportsForSheetSize(starter.viewports, 'A3', 'ARCH D');
+  for (const vp of resizedLarge) {
+    assert.ok(vp.x >= 12 && vp.y >= 12);
+    assert.ok(vp.x + vp.width <= archD.widthMm - 11.9);
+    assert.ok(vp.y + vp.height <= archD.heightMm - 11.9);
+  }
+  const ansiA = getSheetDimensionsMm('ANSI A');
+  const resizedSmall = rescaleViewportsForSheetSize(starter.viewports, 'A3', 'ANSI A');
+  for (const vp of resizedSmall) {
+    assert.ok(vp.x >= 12 && vp.y >= 12);
+    assert.ok(vp.x + vp.width <= ansiA.widthMm - 11.9);
+    assert.ok(vp.y + vp.height <= ansiA.heightMm - 11.9);
+  }
+
+  // Verify PDF generation with ARCH D and ANSI C sizes
+  const m = await docSample();
+  const pdf = generateSheetsPDF(m, [
+    { ...starter, size: 'ARCH D', viewports: resizedLarge },
+    { ...starter, id: 's-ansic', sheetNumber: 'A102', size: 'ANSI C' },
+  ]);
+  pdf.setPage(1);
+  assert.equal(Math.round(pdf.internal.pageSize.getWidth()), 914);
+  assert.equal(Math.round(pdf.internal.pageSize.getHeight()), 610);
+  pdf.setPage(2);
+  assert.equal(Math.round(pdf.internal.pageSize.getWidth()), 559);
+  assert.equal(Math.round(pdf.internal.pageSize.getHeight()), 432);
+});
+
 test('parseLengthInput accepts the fractional feet-inch values formatLength produces', () => {
   assert.equal(parseLengthInput(`9'-8 1/2"`, 'imperial'), 116.5);
   assert.equal(parseLengthInput(`30 1/2"`, 'imperial'), 30.5);

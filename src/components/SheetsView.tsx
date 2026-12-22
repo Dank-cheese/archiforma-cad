@@ -29,8 +29,13 @@ import {
   getPlanViewportTransform,
   getScheduleTable,
   getSheetDimensionsMm,
+  getTitleBlockRect,
+  parseScaleRatio,
+  rescaleViewportsForSheetSize,
   ScheduleKind,
+  SHEET_SCALE_GROUPS,
   SHEET_SCALE_PRESETS,
+  SHEET_SIZE_SPECS,
   scheduleKindOfViewport,
   hasStructuralContent,
 } from '../engine/documentation';
@@ -39,6 +44,75 @@ import { createStarterLevels } from '../engine/geometry';
 import { PlanPrim, VIEWPORT_TITLE_BAR_MM } from '../engine/planPrimitives';
 
 const SCALE_PRESETS: SheetScalePreset[] = SHEET_SCALE_PRESETS;
+const CUSTOM_SCALE_SENTINEL = '__custom__';
+const MIXED_SCALE_SENTINEL = '__mixed__';
+
+const normalizeSelectSize = (size: SheetSize): SheetSize =>
+  size === 'Tabloid' ? 'ANSI B' : size;
+
+const ARCH_SIZES = SHEET_SIZE_SPECS.filter((s) => s.family === 'ARCH');
+const ANSI_SIZES = SHEET_SIZE_SPECS.filter((s) => s.family === 'ANSI');
+const ISO_SIZES = SHEET_SIZE_SPECS.filter((s) => s.family === 'ISO');
+
+function renderSheetSizeOptions() {
+  return (
+    <>
+      <optgroup label="Architectural (ARCH — Revit / AutoCAD)">
+        {ARCH_SIZES.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.shortLabel}
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label="ANSI (US Engineering — AutoCAD / Revit)">
+        {ANSI_SIZES.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.shortLabel}
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label="ISO Metric (AutoCAD / Revit Metric)">
+        {ISO_SIZES.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.shortLabel}
+          </option>
+        ))}
+      </optgroup>
+    </>
+  );
+}
+
+function renderScaleOptions(
+  currentScale?: string,
+  options?: { includeMixed?: boolean; includeCustom?: boolean }
+) {
+  const isKnownPreset = currentScale ? SCALE_PRESETS.includes(currentScale) : false;
+  const isCustomNumeric =
+    Boolean(currentScale) && !isKnownPreset && parseScaleRatio(currentScale!) !== null;
+
+  return (
+    <>
+      {options?.includeMixed && (
+        <option value={MIXED_SCALE_SENTINEL}>As Noted (Mixed)</option>
+      )}
+      {isCustomNumeric && currentScale && (
+        <option value={currentScale}>Custom: {currentScale}</option>
+      )}
+      {SHEET_SCALE_GROUPS.map((grp) => (
+        <optgroup key={grp.label} label={grp.label}>
+          {grp.scales.map((sc) => (
+            <option key={sc} value={sc}>
+              {sc}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+      {options?.includeCustom && (
+        <option value={CUSTOM_SCALE_SENTINEL}>Custom Scale…</option>
+      )}
+    </>
+  );
+}
 
 interface SheetsViewProps {
   model: ArchModel;
@@ -71,7 +145,15 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
   const [selectedViewportId, setSelectedViewportId] = useState<string | null>(
     activeSheet.viewports[0]?.id || null
   );
-  const [newSheetSize, setNewSheetSize] = useState<SheetSize>('A3');
+  const [newSheetSize, setNewSheetSize] = useState<SheetSize>(
+    model.settings.units === 'metric' ? 'A3' : 'ARCH D'
+  );
+  const [customSheetScaleOpen, setCustomSheetScaleOpen] = useState(false);
+  const [customSheetScaleInput, setCustomSheetScaleInput] = useState('');
+  const [customSheetScaleError, setCustomSheetScaleError] = useState<string | null>(null);
+  const [customVpScaleOpen, setCustomVpScaleOpen] = useState(false);
+  const [customVpScaleInput, setCustomVpScaleInput] = useState('');
+  const [customVpScaleError, setCustomVpScaleError] = useState<string | null>(null);
 
   // Dragging / Resizing viewport on sheet
   const sheetSvgRef = useRef<SVGSVGElement | null>(null);
@@ -86,6 +168,8 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
 
   const levels = model.levels ?? createStarterLevels();
   const sheetDims = getSheetDimensionsMm(activeSheet.size);
+  const defaultScaleForUnits: SheetScalePreset =
+    model.settings.units === 'metric' ? '1:50' : '1/4" = 1\'-0"';
 
   const updateSheets = (
     nextSheets: SheetDefinition[],
@@ -112,16 +196,117 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
     updateSheets(nextSheets, activeSheet.id, label);
   };
 
+  const computeSummaryScaleLabel = (vps: SheetViewport[]): string => {
+    const plans = vps.filter((v) => isDrawingViewport(v.kind));
+    if (plans.length === 0) return 'N.T.S.';
+    const unique = Array.from(new Set(plans.map((v) => v.scale)));
+    return unique.length === 1 ? unique[0] : 'As Noted';
+  };
+
+  const handleChangeActiveSheetSize = (nextSize: SheetSize) => {
+    updateActiveSheet(
+      (s) => ({
+        ...s,
+        size: nextSize,
+        viewports: rescaleViewportsForSheetSize(s.viewports, s.size, nextSize),
+      }),
+      `Change Sheet ${activeSheet.sheetNumber} Size to ${nextSize}`
+    );
+    onLog(`Changed Sheet ${activeSheet.sheetNumber} paper size to ${nextSize}.`, 'result');
+  };
+
+  const handleApplySizeToSheetSet = (nextSize: SheetSize) => {
+    const nextSheets = sheets.map((s) => ({
+      ...s,
+      size: nextSize,
+      viewports: rescaleViewportsForSheetSize(s.viewports, s.size, nextSize),
+    }));
+    updateSheets(
+      nextSheets,
+      activeSheet.id,
+      `Set All Sheets Size to ${nextSize}`
+    );
+    onLog(
+      `Applied paper size ${nextSize} to all ${sheets.length} sheets in the sheet set.`,
+      'result'
+    );
+  };
+
+  const handleApplyScaleToActiveSheet = (nextScale: SheetScalePreset) => {
+    const trimmed = nextScale.trim();
+    if (!trimmed) return;
+    const ratio = parseScaleRatio(trimmed);
+    updateActiveSheet((s) => {
+      if (ratio === null) {
+        return { ...s, scaleLabel: trimmed };
+      }
+      const nextVps = s.viewports.map((v) =>
+        isDrawingViewport(v.kind) ? { ...v, scale: trimmed } : v
+      );
+      return {
+        ...s,
+        viewports: nextVps,
+        scaleLabel: trimmed,
+      };
+    }, `Set Sheet ${activeSheet.sheetNumber} Scale to ${trimmed}`);
+    onLog(
+      `Set Sheet ${activeSheet.sheetNumber} scale to ${trimmed}.`,
+      'result'
+    );
+  };
+
+  const handleApplyScaleToSheetSet = (nextScale: SheetScalePreset) => {
+    const trimmed = nextScale.trim();
+    if (!trimmed || parseScaleRatio(trimmed) === null) return;
+    const nextSheets = sheets.map((s) => {
+      const nextVps = s.viewports.map((v) =>
+        isDrawingViewport(v.kind) ? { ...v, scale: trimmed } : v
+      );
+      return {
+        ...s,
+        viewports: nextVps,
+        scaleLabel: computeSummaryScaleLabel(nextVps) === 'N.T.S.' ? trimmed : trimmed,
+      };
+    });
+    updateSheets(
+      nextSheets,
+      activeSheet.id,
+      `Set Sheet Set Scale to ${trimmed}`
+    );
+    onLog(
+      `Applied scale ${trimmed} across all ${sheets.length} sheets in the sheet set.`,
+      'result'
+    );
+  };
+
+  const handleApplyScaleToViewport = (vpId: string, nextScale: SheetScalePreset) => {
+    const trimmed = nextScale.trim();
+    if (!trimmed) return;
+    updateActiveSheet((s) => {
+      const nextVps = s.viewports.map((v) =>
+        v.id === vpId ? { ...v, scale: trimmed } : v
+      );
+      return {
+        ...s,
+        viewports: nextVps,
+        scaleLabel: computeSummaryScaleLabel(nextVps),
+      };
+    }, `Set Viewport Scale to ${trimmed}`);
+  };
+
   const handleAddSheet = (size: SheetSize) => {
     const nextNum = `A10${sheets.length + 1}`;
     const today = new Date().toISOString().slice(0, 10);
+    const dims = getSheetDimensionsMm(size);
+    const vpW = Math.max(120, Math.round((dims.widthMm - 36) * 0.62));
+    const vpH = Math.max(90, Math.round((dims.heightMm - 36) * 0.68));
     const newSheet: SheetDefinition = {
       id: `sheet-${Date.now()}`,
       sheetNumber: nextNum,
       title: `Architectural Sheet ${sheets.length + 1}`,
       size,
       date: today,
-      scaleLabel: '1/4" = 1\'-0"',
+      scaleLabel: defaultScaleForUnits,
       drawnBy: 'ARCHIFORMA BIM',
       checkedBy: 'Principal Architect',
       viewports: [
@@ -130,11 +315,11 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
           kind: 'plan',
           title: `${levels[0]?.name || 'Level 1'} — Floor Plan`,
           levelId: levels[0]?.id || 'level-1',
-          scale: '1/4" = 1\'-0"',
+          scale: defaultScaleForUnits,
           x: 18,
           y: 18,
-          width: size === 'A1' ? 460 : 230,
-          height: size === 'A1' ? 340 : 175,
+          width: vpW,
+          height: vpH,
         },
       ],
     };
@@ -157,13 +342,6 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
       sheetId === activeSheet.id ? remaining[0].id : activeSheet.id;
     updateSheets(remaining, nextActive, 'Delete Sheet');
     onLog('Deleted sheet.', 'info');
-  };
-
-  const computeSummaryScaleLabel = (vps: SheetViewport[]): string => {
-    const plans = vps.filter((v) => isDrawingViewport(v.kind));
-    if (plans.length === 0) return 'N.T.S.';
-    const unique = Array.from(new Set(plans.map((v) => v.scale)));
-    return unique.length === 1 ? unique[0] : 'As Noted';
   };
 
   const handlePlaceViewportOnSheet = (
@@ -350,12 +528,15 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-mono font-bold text-xs">
                         {s.sheetNumber}
                       </span>
                       <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-stone-500/15">
-                        {s.size}
+                        {s.size === 'Tabloid' ? 'ANSI B' : s.size}
+                      </span>
+                      <span className="text-[10px] font-mono text-stone-500 dark:text-stone-400 truncate">
+                        {s.scaleLabel}
                       </span>
                     </div>
                     <div className="text-xs truncate opacity-90">{s.title}</div>
@@ -382,25 +563,25 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
           <div className="flex items-center gap-1.5">
             <select
               aria-label="New Sheet Size"
-              value={newSheetSize}
+              data-testid="new-sheet-size-select"
+              value={normalizeSelectSize(newSheetSize)}
               onChange={(e) => setNewSheetSize(e.target.value as SheetSize)}
-              className={`px-2 py-1.5 rounded-md border text-xs font-mono ${
+              className={`min-w-0 flex-1 px-2 py-1.5 rounded-md border text-xs font-mono ${
                 darkMode
                   ? 'bg-stone-950 border-stone-700 text-stone-100'
                   : 'bg-stone-50 border-stone-200 text-stone-800'
               }`}
             >
-              <option value="A3">A3 (420×297mm)</option>
-              <option value="Tabloid">Tabloid (17"×11")</option>
-              <option value="A1">A1 (841×594mm)</option>
+              {renderSheetSizeOptions()}
             </select>
             <button
               type="button"
+              data-testid="new-sheet-add-btn"
               onClick={() => handleAddSheet(newSheetSize)}
-              className="flex-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white flex items-center justify-center gap-1 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white flex items-center justify-center gap-1 shrink-0 cursor-pointer"
             >
               <FilePlus2 className="w-3.5 h-3.5" />
-              <span>New Sheet</span>
+              <span>New</span>
             </button>
           </div>
         </div>
@@ -673,27 +854,35 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] text-stone-500 mb-0.5">
-                  Paper Size
-                </label>
+                <div className="flex items-center justify-between mb-0.5">
+                  <label className="block text-[11px] text-stone-500">
+                    Paper Size
+                  </label>
+                  {sheets.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleApplySizeToSheetSet(activeSheet.size)}
+                      title="Apply this paper size to every sheet in the sheet set"
+                      className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                    >
+                      All Sheets
+                    </button>
+                  )}
+                </div>
                 <select
-                  value={activeSheet.size}
-                  onChange={(e) => {
-                    const sz = e.target.value as SheetSize;
-                    updateActiveSheet(
-                      (s) => ({ ...s, size: sz }),
-                      `Change Sheet Size to ${sz}`
-                    );
-                  }}
+                  aria-label="Paper Size"
+                  data-testid="sidebar-sheet-size-select"
+                  value={normalizeSelectSize(activeSheet.size)}
+                  onChange={(e) =>
+                    handleChangeActiveSheetSize(e.target.value as SheetSize)
+                  }
                   className={`w-full px-2 py-1.5 rounded border font-mono text-xs ${
                     darkMode
                       ? 'bg-stone-950 border-stone-700 text-stone-100'
                       : 'bg-stone-50 border-stone-200 text-stone-900'
                   }`}
                 >
-                  <option value="A3">A3</option>
-                  <option value="Tabloid">Tabloid</option>
-                  <option value="A1">A1</option>
+                  {renderSheetSizeOptions()}
                 </select>
               </div>
             </div>
@@ -744,20 +933,87 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] text-stone-500 mb-0.5">
-                  Sheet Scale
-                </label>
-                <input
-                  type="text"
-                  value={activeSheet.scaleLabel}
+                <div className="flex items-center justify-between mb-0.5">
+                  <label className="block text-[11px] text-stone-500">
+                    Sheet Scale
+                  </label>
+                  {sheets.length > 1 && parseScaleRatio(activeSheet.scaleLabel) !== null && (
+                    <button
+                      type="button"
+                      onClick={() => handleApplyScaleToSheetSet(activeSheet.scaleLabel)}
+                      title="Apply this scale to all drawing viewports across every sheet"
+                      className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                    >
+                      All Sheets
+                    </button>
+                  )}
+                </div>
+                <select
+                  aria-label="Sheet Scale Preset"
+                  data-testid="sidebar-sheet-scale-select"
+                  value={
+                    parseScaleRatio(activeSheet.scaleLabel) !== null
+                      ? activeSheet.scaleLabel
+                      : MIXED_SCALE_SENTINEL
+                  }
                   onChange={(e) => {
                     const val = e.target.value;
-                    updateActiveSheet(
-                      (s) => ({ ...s, scaleLabel: val }),
-                      'Edit Sheet Scale'
-                    );
+                    if (val === MIXED_SCALE_SENTINEL) return;
+                    if (val === CUSTOM_SCALE_SENTINEL) {
+                      setCustomSheetScaleInput(
+                        parseScaleRatio(activeSheet.scaleLabel) !== null
+                          ? activeSheet.scaleLabel
+                          : defaultScaleForUnits
+                      );
+                      setCustomSheetScaleError(null);
+                      setCustomSheetScaleOpen(true);
+                      return;
+                    }
+                    handleApplyScaleToActiveSheet(val);
                   }}
                   className={`w-full px-2 py-1.5 rounded border font-mono text-xs ${
+                    darkMode
+                      ? 'bg-stone-950 border-stone-700 text-stone-100'
+                      : 'bg-stone-50 border-stone-200 text-stone-900'
+                  }`}
+                >
+                  {renderScaleOptions(
+                    parseScaleRatio(activeSheet.scaleLabel) !== null
+                      ? activeSheet.scaleLabel
+                      : undefined,
+                    {
+                      includeMixed: parseScaleRatio(activeSheet.scaleLabel) === null,
+                      includeCustom: true,
+                    }
+                  )}
+                </select>
+              </div>
+            </div>
+
+            {/* Editable Title Block Scale Label / Custom Scale Input */}
+            <div>
+              <label className="block text-[11px] text-stone-500 mb-0.5">
+                Title Block Scale / Custom Ratio
+              </label>
+              <div className="flex gap-1">
+                <input
+                  type="text"
+                  aria-label="Title Block Scale Text"
+                  data-testid="sidebar-sheet-scale-input"
+                  value={activeSheet.scaleLabel}
+                  placeholder={`e.g. 3/8" = 1'-0" or 1:75`}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (parseScaleRatio(val) !== null) {
+                      handleApplyScaleToActiveSheet(val);
+                    } else {
+                      updateActiveSheet(
+                        (s) => ({ ...s, scaleLabel: val }),
+                        'Edit Sheet Scale Label'
+                      );
+                    }
+                  }}
+                  className={`min-w-0 flex-1 px-2 py-1.5 rounded border font-mono text-xs ${
                     darkMode
                       ? 'bg-stone-950 border-stone-700 text-stone-100'
                       : 'bg-stone-50 border-stone-200 text-stone-900'
@@ -805,26 +1061,40 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] text-stone-500 mb-0.5">
-                  Viewport Scale
-                </label>
+                <div className="flex items-center justify-between mb-0.5">
+                  <label className="block text-[11px] text-stone-500">
+                    Viewport Scale
+                  </label>
+                  {isDrawingViewport(selectedViewport.kind) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fit = findFittingScale(model, selectedViewport);
+                        if (fit) {
+                          handleApplyScaleToViewport(selectedViewport.id, fit);
+                          onLog(`Auto-fit "${selectedViewport.title}" to ${fit}.`, 'result');
+                        }
+                      }}
+                      className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                    >
+                      Auto-Fit
+                    </button>
+                  )}
+                </div>
                 <select
                   aria-label="Viewport Scale"
+                  data-testid="viewport-scale-select"
                   value={selectedViewport.scale}
                   onChange={(e) => {
-                    const nextScale = e.target.value as SheetScalePreset;
-                    updateActiveSheet((s) => {
-                      const nextVps = s.viewports.map((v) =>
-                        v.id === selectedViewport.id
-                          ? { ...v, scale: nextScale }
-                          : v
-                      );
-                      return {
-                        ...s,
-                        viewports: nextVps,
-                        scaleLabel: computeSummaryScaleLabel(nextVps),
-                      };
-                    }, `Set Viewport Scale to ${nextScale}`);
+                    const val = e.target.value;
+                    if (val === CUSTOM_SCALE_SENTINEL) {
+                      setCustomVpScaleInput(selectedViewport.scale);
+                      setCustomVpScaleError(null);
+                      setCustomVpScaleOpen(true);
+                      return;
+                    }
+                    setCustomVpScaleOpen(false);
+                    handleApplyScaleToViewport(selectedViewport.id, val as SheetScalePreset);
                   }}
                   className={`w-full px-2 py-1.5 rounded border font-mono text-xs ${
                     darkMode
@@ -832,12 +1102,61 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
                       : 'bg-white border-stone-200 text-stone-900'
                   }`}
                 >
-                  {SCALE_PRESETS.map((sc) => (
-                    <option key={sc} value={sc}>
-                      {sc}
-                    </option>
-                  ))}
+                  {renderScaleOptions(selectedViewport.scale, { includeCustom: true })}
                 </select>
+
+                {customVpScaleOpen && (
+                  <div className="mt-1.5 space-y-1">
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        aria-label="Custom Viewport Scale"
+                        data-testid="viewport-custom-scale-input"
+                        value={customVpScaleInput}
+                        onChange={(e) => {
+                          setCustomVpScaleInput(e.target.value);
+                          setCustomVpScaleError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (parseScaleRatio(customVpScaleInput) === null) {
+                              setCustomVpScaleError('Use format like 3/8" = 1\'-0", 1" = 15\'-0", or 1:75');
+                              return;
+                            }
+                            handleApplyScaleToViewport(selectedViewport.id, customVpScaleInput.trim());
+                            setCustomVpScaleOpen(false);
+                          }
+                        }}
+                        placeholder={`e.g. 3/8" = 1'-0" or 1:75`}
+                        className={`min-w-0 flex-1 px-2 py-1 rounded border font-mono text-xs ${
+                          darkMode
+                            ? 'bg-stone-900 border-stone-700 text-stone-100'
+                            : 'bg-white border-stone-300 text-stone-900'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        data-testid="viewport-custom-scale-apply"
+                        onClick={() => {
+                          if (parseScaleRatio(customVpScaleInput) === null) {
+                            setCustomVpScaleError('Use format like 3/8" = 1\'-0", 1" = 15\'-0", or 1:75');
+                            return;
+                          }
+                          handleApplyScaleToViewport(selectedViewport.id, customVpScaleInput.trim());
+                          setCustomVpScaleOpen(false);
+                        }}
+                        className="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer"
+                      >
+                        Set
+                      </button>
+                    </div>
+                    {customVpScaleError && (
+                      <p className="text-[10px] text-red-500">{customVpScaleError}</p>
+                    )}
+                  </div>
+                )}
+
                 {isDrawingViewport(selectedViewport.kind) &&
                   (() => {
                     const t = getPlanViewportTransform(model, selectedViewport);
@@ -859,12 +1178,7 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
                           <button
                             type="button"
                             className="mt-1 px-2 py-0.5 rounded bg-red-700 text-white font-semibold hover:bg-red-800 cursor-pointer"
-                            onClick={() =>
-                              updateActiveSheet((s) => {
-                                const nextVps = s.viewports.map((v) => (v.id === selectedViewport.id ? { ...v, scale: fit } : v));
-                                return { ...s, viewports: nextVps, scaleLabel: computeSummaryScaleLabel(nextVps) };
-                              }, `Fit Viewport Scale (${fit})`)
-                            }
+                            onClick={() => handleApplyScaleToViewport(selectedViewport.id, fit)}
                           >
                             Use {fit}
                           </button>
@@ -880,32 +1194,193 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
 
       {/* Main Sheet Preview & Layout Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Top Sheet Action Bar */}
+        {/* Top Sheet Set Action Bar — direct Paper Size & Scale editing */}
         <div
-          className={`px-6 py-3 border-b flex items-center justify-between gap-4 shrink-0 ${
+          className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2.5 shrink-0 ${
             darkMode
               ? 'bg-stone-900/90 border-stone-800'
               : 'bg-white border-stone-200'
           }`}
         >
-          <div className="flex items-center gap-3">
-            <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-mono text-xs font-bold">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-mono text-xs font-bold shrink-0">
               {activeSheet.sheetNumber}
             </span>
-            <h2 className="text-sm font-bold">{activeSheet.title}</h2>
-            <span className="text-xs text-stone-400 font-mono">
-              ({sheetDims.label} — Scale: {activeSheet.scaleLabel})
-            </span>
+            <h2 className="text-sm font-bold truncate max-w-[200px]">
+              {activeSheet.title}
+            </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={handleExportMultiPagePdf}
-            className="px-4 py-2 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
-          >
-            <FileDown className="w-4 h-4" />
-            <span>Export Multi-Page PDF ({sheets.length} {sheets.length === 1 ? 'Sheet' : 'Sheets'})</span>
-          </button>
+          {/* Inline Sheet Set Paper Size + Scale Editors */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Sheet Paper Size */}
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] font-mono text-stone-400">Size:</span>
+              <select
+                aria-label="Sheet Set Paper Size"
+                data-testid="sheet-set-size-select"
+                value={normalizeSelectSize(activeSheet.size)}
+                onChange={(e) =>
+                  handleChangeActiveSheetSize(e.target.value as SheetSize)
+                }
+                className={`px-2 py-1 rounded border font-mono text-xs ${
+                  darkMode
+                    ? 'bg-stone-950 border-stone-700 text-stone-100'
+                    : 'bg-stone-50 border-stone-300 text-stone-900'
+                }`}
+              >
+                {renderSheetSizeOptions()}
+              </select>
+              {sheets.length > 1 && (
+                <button
+                  type="button"
+                  data-testid="apply-size-all-sheets-btn"
+                  onClick={() => handleApplySizeToSheetSet(activeSheet.size)}
+                  title="Apply this sheet size to all sheets in the sheet set"
+                  className={`px-1.5 py-1 rounded border text-[11px] font-semibold cursor-pointer ${
+                    darkMode
+                      ? 'border-stone-700 text-stone-300 hover:bg-stone-800'
+                      : 'border-stone-300 text-stone-700 hover:bg-stone-100'
+                  }`}
+                >
+                  All
+                </button>
+              )}
+            </div>
+
+            <div className="h-4 w-px bg-stone-300 dark:bg-stone-700" />
+
+            {/* Sheet Set Scale Editor */}
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] font-mono text-stone-400">Scale:</span>
+              <select
+                aria-label="Sheet Set Scale"
+                data-testid="sheet-set-scale-select"
+                value={
+                  parseScaleRatio(activeSheet.scaleLabel) !== null
+                    ? activeSheet.scaleLabel
+                    : MIXED_SCALE_SENTINEL
+                }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === MIXED_SCALE_SENTINEL) return;
+                  if (val === CUSTOM_SCALE_SENTINEL) {
+                    setCustomSheetScaleInput(
+                      parseScaleRatio(activeSheet.scaleLabel) !== null
+                        ? activeSheet.scaleLabel
+                        : defaultScaleForUnits
+                    );
+                    setCustomSheetScaleError(null);
+                    setCustomSheetScaleOpen(true);
+                    return;
+                  }
+                  setCustomSheetScaleOpen(false);
+                  handleApplyScaleToActiveSheet(val);
+                }}
+                className={`px-2 py-1 rounded border font-mono text-xs ${
+                  darkMode
+                    ? 'bg-stone-950 border-stone-700 text-stone-100'
+                    : 'bg-stone-50 border-stone-300 text-stone-900'
+                }`}
+              >
+                {renderScaleOptions(
+                  parseScaleRatio(activeSheet.scaleLabel) !== null
+                    ? activeSheet.scaleLabel
+                    : undefined,
+                  {
+                    includeMixed: parseScaleRatio(activeSheet.scaleLabel) === null,
+                    includeCustom: true,
+                  }
+                )}
+              </select>
+
+              {customSheetScaleOpen && (
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    aria-label="Custom Sheet Scale"
+                    data-testid="sheet-set-custom-scale-input"
+                    value={customSheetScaleInput}
+                    onChange={(e) => {
+                      setCustomSheetScaleInput(e.target.value);
+                      setCustomSheetScaleError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (parseScaleRatio(customSheetScaleInput) === null) {
+                          setCustomSheetScaleError('Invalid scale');
+                          return;
+                        }
+                        handleApplyScaleToActiveSheet(customSheetScaleInput.trim());
+                        setCustomSheetScaleOpen(false);
+                      } else if (e.key === 'Escape') {
+                        setCustomSheetScaleOpen(false);
+                      }
+                    }}
+                    placeholder={`3/8" = 1'-0" or 1:75`}
+                    className={`w-32 px-2 py-1 rounded border font-mono text-xs ${
+                      customSheetScaleError
+                        ? 'border-red-500'
+                        : darkMode
+                        ? 'bg-stone-950 border-amber-600 text-stone-100'
+                        : 'bg-white border-amber-500 text-stone-900'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    data-testid="sheet-set-custom-scale-apply"
+                    onClick={() => {
+                      if (parseScaleRatio(customSheetScaleInput) === null) {
+                        setCustomSheetScaleError('Invalid scale');
+                        return;
+                      }
+                      handleApplyScaleToActiveSheet(customSheetScaleInput.trim());
+                      setCustomSheetScaleOpen(false);
+                    }}
+                    className="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Apply
+                  </button>
+                </div>
+              )}
+
+              {sheets.length > 1 && (
+                <button
+                  type="button"
+                  data-testid="apply-scale-all-sheets-btn"
+                  onClick={() => {
+                    const target =
+                      customSheetScaleOpen && parseScaleRatio(customSheetScaleInput) !== null
+                        ? customSheetScaleInput.trim()
+                        : parseScaleRatio(activeSheet.scaleLabel) !== null
+                        ? activeSheet.scaleLabel
+                        : activeSheet.viewports.find((v) => isDrawingViewport(v.kind))?.scale ||
+                          defaultScaleForUnits;
+                    handleApplyScaleToSheetSet(target);
+                    setCustomSheetScaleOpen(false);
+                  }}
+                  title="Apply this scale to all drawing viewports across every sheet in the sheet set"
+                  className={`px-1.5 py-1 rounded border text-[11px] font-semibold cursor-pointer ${
+                    darkMode
+                      ? 'border-stone-700 text-stone-300 hover:bg-stone-800'
+                      : 'border-stone-300 text-stone-700 hover:bg-stone-100'
+                  }`}
+                >
+                  All Sheets
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleExportMultiPagePdf}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>Export PDF ({sheets.length})</span>
+            </button>
+          </div>
         </div>
 
         {/* Interactive Sheet Paper Canvas */}
@@ -1084,12 +1559,7 @@ export const SheetsView: React.FC<SheetsViewProps> = ({
 
               {/* Architectural Title Block in Bottom-Right Corner */}
               {(() => {
-                const W = sheetDims.widthMm;
-                const H = sheetDims.heightMm;
-                const tbW = Math.min(145, W * 0.35);
-                const tbH = 52;
-                const tbX = W - 11.5 - tbW;
-                const tbY = H - 11.5 - tbH;
+                const { x: tbX, y: tbY, w: tbW, h: tbH } = getTitleBlockRect(activeSheet.size);
                 const numBoxW = 36;
 
                 return (

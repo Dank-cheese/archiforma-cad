@@ -1149,16 +1149,68 @@ export interface ProjectSettings {
   edgeMode?: 'extend' | 'noextend'; // Implied intersections setting in Standard mode
 }
 
-export type SheetSize = 'A3' | 'Tabloid' | 'A1';
+export type SheetSize =
+  // Architectural (US ARCH — Revit & AutoCAD standard)
+  | 'ARCH A'
+  | 'ARCH B'
+  | 'ARCH C'
+  | 'ARCH D'
+  | 'ARCH E1'
+  | 'ARCH E'
+  // ANSI (US Engineering — AutoCAD & Revit standard)
+  | 'ANSI A'
+  | 'ANSI B'
+  | 'ANSI C'
+  | 'ANSI D'
+  | 'ANSI E'
+  // Legacy alias kept for saved models (identical to ANSI B 17" × 11")
+  | 'Tabloid'
+  // ISO A Series (Metric — AutoCAD & Revit Metric standard)
+  | 'A4'
+  | 'A3'
+  | 'A2'
+  | 'A1'
+  | 'A0';
 
-export type SheetScalePreset =
-  | '1/4" = 1\'-0"'
-  | '1/8" = 1\'-0"'
-  | '3/16" = 1\'-0"'
+export type StandardSheetScale =
+  // Imperial Architectural (Revit & AutoCAD)
+  | '3" = 1\'-0"'
+  | '1-1/2" = 1\'-0"'
+  | '1" = 1\'-0"'
+  | '3/4" = 1\'-0"'
   | '1/2" = 1\'-0"'
+  | '3/8" = 1\'-0"'
+  | '1/4" = 1\'-0"'
+  | '3/16" = 1\'-0"'
+  | '1/8" = 1\'-0"'
+  | '3/32" = 1\'-0"'
+  | '1/16" = 1\'-0"'
+  | '1/32" = 1\'-0"'
+  // Imperial Civil / Site (AutoCAD & Revit)
+  | '1" = 10\'-0"'
+  | '1" = 20\'-0"'
+  | '1" = 30\'-0"'
+  | '1" = 40\'-0"'
+  | '1" = 50\'-0"'
+  | '1" = 100\'-0"'
+  // Metric ISO (Revit & AutoCAD)
+  | '1:1'
+  | '1:2'
+  | '1:5'
+  | '1:10'
+  | '1:20'
+  | '1:25'
   | '1:50'
+  | '1:75'
   | '1:100'
-  | '1:200';
+  | '1:125'
+  | '1:150'
+  | '1:200'
+  | '1:250'
+  | '1:500';
+
+/** Standard AutoCAD/Revit scale or custom scale string (e.g. '1/4" = 1\'-0"', '1:75', '1" = 15\'-0"'). */
+export type SheetScalePreset = StandardSheetScale | (string & {});
 
 export type SheetViewportKind =
   | 'plan'
@@ -1185,7 +1237,7 @@ export interface SheetViewport {
   elevationDir?: ElevationDirection; // for 'elevation' viewports
   sectionId?: string;      // for 'section' viewports
   cameraId?: string;       // for 'camera' viewports (rendered perspective image)
-  scale: SheetScalePreset; // e.g. '1/4" = 1\'-0"' or '1:50'
+  scale: SheetScalePreset; // e.g. '1/4" = 1\'-0"' or '1:50' or custom ratio
   x: number;               // position in sheet mm from top-left
   y: number;               // position in sheet mm from top-left
   width: number;           // width in sheet mm
@@ -1196,7 +1248,7 @@ export interface SheetDefinition {
   id: string;
   sheetNumber: string;     // e.g. 'A101', 'A102'
   title: string;           // e.g. 'Floor Plans & Schedules'
-  size: SheetSize;         // 'A3' | 'Tabloid' | 'A1'
+  size: SheetSize;         // AutoCAD / Revit ARCH, ANSI, or ISO A sheet size
   date: string;            // e.g. '2025-05-15'
   scaleLabel: string;      // e.g. '1/4" = 1\'-0"' or 'As Noted'
   drawnBy?: string;
