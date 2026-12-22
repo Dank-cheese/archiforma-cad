@@ -32,7 +32,18 @@ import {
   listAvailableWorkPlanes,
   resolveActiveWorkPlane,
 } from '../engine/refPlanes';
+import {
+  isKnownStaticOnlyHost,
+  isStaticHostApiResponse,
+  synthesizeLocalCustomBim,
+  synthesizeLocalFloorPlan,
+} from '../engine/localAiFallback';
 import { formatLength } from '../engine/geometry';
+
+const AI_API_BASE = (
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+    ?.VITE_AI_API_BASE_URL || ''
+).replace(/\/$/, '');
 
 type AiHelperTab = 'floorplan' | 'custom-bim';
 
@@ -272,21 +283,48 @@ export const AiFloorPlanDrawer: React.FC<AiFloorPlanDrawerProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/ai/floorplan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: trimmed,
-          style,
-          targetSqFt,
-          units: model.settings.units,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data?.error || `Server error (${res.status})`);
+      let spec: AiFloorPlanSpec | null = null;
+      let res: Response | null = null;
+      if (!AI_API_BASE && isKnownStaticOnlyHost()) {
+        spec = synthesizeLocalFloorPlan(trimmed, style, targetSqFt);
+      } else {
+        try {
+          res = await fetch(`${AI_API_BASE}/api/ai/floorplan`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              prompt: trimmed,
+              style,
+              targetSqFt,
+              units: model.settings.units,
+            }),
+          });
+        } catch {
+          spec = synthesizeLocalFloorPlan(trimmed, style, targetSqFt);
+        }
       }
-      const spec = data.plan as AiFloorPlanSpec;
+
+      if (!spec && res) {
+        const contentType = res.headers.get('content-type');
+        if (isStaticHostApiResponse(res.status, contentType)) {
+          spec = synthesizeLocalFloorPlan(trimmed, style, targetSqFt);
+        } else {
+          const data = await res.json().catch(() => null);
+          if (!res.ok) {
+            throw new Error(data?.error || `Server error (${res.status})`);
+          }
+          if (!data?.plan) {
+            spec = synthesizeLocalFloorPlan(trimmed, style, targetSqFt);
+          } else {
+            spec = data.plan as AiFloorPlanSpec;
+          }
+        }
+      }
+
+      if (!spec) {
+        spec = synthesizeLocalFloorPlan(trimmed, style, targetSqFt);
+      }
+
       const latestModel = modelRef.current;
       const targetLevelId = latestModel.activeLevelId || 'level-1';
       const built = buildModelFromAiFloorPlan(latestModel, spec, {
@@ -319,20 +357,48 @@ export const AiFloorPlanDrawer: React.FC<AiFloorPlanDrawerProps> = ({
     setBimLoading(true);
     setBimError(null);
     try {
-      const res = await fetch('/api/ai/custom-bim', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: trimmed,
-          categoryHint: bimCategory === 'auto' ? undefined : bimCategory,
-          units: model.settings.units,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data?.error || `Server error (${res.status})`);
+      let spec: AiCustomBimSpec | null = null;
+      let res: Response | null = null;
+      const categoryHint = bimCategory === 'auto' ? undefined : bimCategory;
+      if (!AI_API_BASE && isKnownStaticOnlyHost()) {
+        spec = synthesizeLocalCustomBim(trimmed, categoryHint);
+      } else {
+        try {
+          res = await fetch(`${AI_API_BASE}/api/ai/custom-bim`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              prompt: trimmed,
+              categoryHint,
+              units: model.settings.units,
+            }),
+          });
+        } catch {
+          spec = synthesizeLocalCustomBim(trimmed, categoryHint);
+        }
       }
-      const spec = data.bim as AiCustomBimSpec;
+
+      if (!spec && res) {
+        const contentType = res.headers.get('content-type');
+        if (isStaticHostApiResponse(res.status, contentType)) {
+          spec = synthesizeLocalCustomBim(trimmed, categoryHint);
+        } else {
+          const data = await res.json().catch(() => null);
+          if (!res.ok) {
+            throw new Error(data?.error || `Server error (${res.status})`);
+          }
+          if (!data?.bim) {
+            spec = synthesizeLocalCustomBim(trimmed, categoryHint);
+          } else {
+            spec = data.bim as AiCustomBimSpec;
+          }
+        }
+      }
+
+      if (!spec) {
+        spec = synthesizeLocalCustomBim(trimmed, categoryHint);
+      }
+
       if (bimCategory !== 'auto') {
         spec.category = bimCategory;
       }
