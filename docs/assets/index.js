@@ -11786,6 +11786,131 @@ function applyCameraGrip(c, grip, p) {
 	};
 	return c;
 }
+var WALK_SPEED_IN_PER_SEC = {
+	slow: 36,
+	normal: 72,
+	fast: 144
+};
+var MAX_PITCH_RAD = 80 * Math.PI / 180;
+/**
+* Pure, frame-rate-independent first-person WASD walkthrough camera step.
+* Coordinates use Three.js convention (x = plan X east, y = up, z = plan Y south).
+*/
+function stepFirstPersonCamera(eye, look, input, dtSec, opts = {}) {
+	const dt = Math.max(0, Math.min(.1, Number.isFinite(dtSec) ? dtSec : 0));
+	const speed = (opts.speedInPerSec ?? WALK_SPEED_IN_PER_SEC.normal) * (input.sprint ? opts.sprintMultiplier ?? 2.2 : 1);
+	const vSpeed = (opts.verticalSpeedInPerSec ?? 48) * (input.sprint ? 1.6 : 1);
+	const minY = opts.minEyeY ?? -240;
+	const maxY = opts.maxEyeY ?? 2400;
+	const dx = look.x - eye.x;
+	const dy = look.y - eye.y;
+	const dz = look.z - eye.z;
+	const horiz = Math.hypot(dx, dz);
+	const dist = Math.max(24, Math.hypot(dx, dy, dz));
+	let yaw = horiz > 1e-6 ? Math.atan2(dx, -dz) : 0;
+	let pitch = Math.atan2(dy, Math.max(1e-6, horiz));
+	yaw += input.yawDeltaRad ?? 0;
+	pitch = clamp$3(pitch + (input.pitchDeltaRad ?? 0), -MAX_PITCH_RAD, MAX_PITCH_RAD);
+	const fwdX = Math.sin(yaw);
+	const fwdZ = -Math.cos(yaw);
+	const rightX = Math.cos(yaw);
+	const rightZ = Math.sin(yaw);
+	let moveF = input.forward || 0;
+	let moveR = input.right || 0;
+	const mag = Math.hypot(moveF, moveR);
+	if (mag > 1) {
+		moveF /= mag;
+		moveR /= mag;
+	}
+	const stepHoriz = speed * dt;
+	const nx = eye.x + (fwdX * moveF + rightX * moveR) * stepHoriz;
+	const nz = eye.z + (fwdZ * moveF + rightZ * moveR) * stepHoriz;
+	const ny = clamp$3(eye.y + (input.up || 0) * vSpeed * dt, minY, maxY);
+	const cosPitch = Math.cos(pitch);
+	const lookDirX = Math.sin(yaw) * cosPitch;
+	const lookDirY = Math.sin(pitch);
+	const lookDirZ = -Math.cos(yaw) * cosPitch;
+	const headingDeg = (yaw / DEG % 360 + 360) % 360;
+	const pitchDeg = pitch / DEG;
+	return {
+		eye: {
+			x: nx,
+			y: ny,
+			z: nz
+		},
+		look: {
+			x: nx + lookDirX * dist,
+			y: ny + lookDirY * dist,
+			z: nz + lookDirZ * dist
+		},
+		headingDeg,
+		pitchDeg
+	};
+}
+/**
+* Formats compass heading degrees into short cardinal readout (e.g. "NE 42°").
+*/
+function formatCompassHeading(deg) {
+	const norm = (Math.round(deg) % 360 + 360) % 360;
+	return `${[
+		"N",
+		"NE",
+		"E",
+		"SE",
+		"S",
+		"SW",
+		"W",
+		"NW"
+	][Math.round(norm / 45) % 8]} ${norm}°`;
+}
+/**
+* Creates a smart starting eye-level Walkthrough camera for a model when the user clicks
+* "Walk (WASD)" and no camera exists yet. Places the viewer at eye height looking into the plan.
+*/
+function createQuickWalkthroughCamera(model, levelId) {
+	const baseZ = groundElevationAt(model, {
+		x: 0,
+		y: 0
+	}, levelId);
+	let minX = Infinity;
+	let maxX = -Infinity;
+	let minY = Infinity;
+	let maxY = -Infinity;
+	for (const e of model.entities) if (e.type === "wall") {
+		minX = Math.min(minX, e.start.x, e.end.x);
+		maxX = Math.max(maxX, e.start.x, e.end.x);
+		minY = Math.min(minY, e.start.y, e.end.y);
+		maxY = Math.max(maxY, e.start.y, e.end.y);
+	} else if (e.type === "floor" && e.polygon.length >= 3) for (const p of e.polygon) {
+		minX = Math.min(minX, p.x);
+		maxX = Math.max(maxX, p.x);
+		minY = Math.min(minY, p.y);
+		maxY = Math.max(maxY, p.y);
+	}
+	const hasGeom = Number.isFinite(minX) && Number.isFinite(maxX) && Number.isFinite(minY) && Number.isFinite(maxY);
+	const cx = hasGeom ? (minX + maxX) / 2 : 168;
+	const cy = hasGeom ? (minY + maxY) / 2 : 108;
+	const spanY = hasGeom ? Math.max(120, maxY - minY) : 216;
+	const approachDist = Math.max(210, Math.min(340, spanY * 1.15));
+	const position = {
+		x: cx - spanY * .42,
+		y: (hasGeom ? maxY : 216) + approachDist
+	};
+	const target = {
+		x: cx,
+		y: cy
+	};
+	return makeCamera({
+		id: `cam-${Date.now()}`,
+		name: nextCameraName(model.entities),
+		levelId,
+		position,
+		target,
+		fov: 68,
+		baseZ,
+		eyeHeight: 64
+	});
+}
 // src/engine/trimExtend.ts
 /** Normalizes an angle into [0, 360) degrees */
 function normalizeAngleDeg(deg) {
@@ -62354,6 +62479,7 @@ function computeElevation(model, dir, opts) {
 	const hatches = opts.hatches !== false;
 	const items = [];
 	const hits = [];
+	const levelDatums = [];
 	const visibleLayer = (ref) => {
 		const l = model.layers.find((x) => x.id === ref) || model.layers.find((x) => x.name === ref);
 		return l ? l.visible !== false : true;
@@ -63190,6 +63316,8 @@ function computeElevation(model, dir, opts) {
 				dash: [3, 1.5]
 			});
 			const r = paper(1.6);
+			const elevText = `${lvl.elevation >= 0 ? "+" : ""}${formatLength(lvl.elevation, model.settings.units)}`;
+			const textX = x1 + 2 * r + paper(1.2);
 			prims.push({
 				k: "circle",
 				c: {
@@ -63217,7 +63345,7 @@ function computeElevation(model, dir, opts) {
 			prims.push({
 				k: "text",
 				p: {
-					x: x1 + 2 * r + paper(1.2),
+					x: textX,
 					y: y - paper(1.6)
 				},
 				text: lvl.name,
@@ -63230,14 +63358,34 @@ function computeElevation(model, dir, opts) {
 			prims.push({
 				k: "text",
 				p: {
-					x: x1 + 2 * r + paper(1.2),
+					x: textX,
 					y: y + paper(1.6)
 				},
-				text: `${lvl.elevation >= 0 ? "+" : ""}${formatLength(lvl.elevation, model.settings.units)}`,
+				text: elevText,
 				size: 1.9,
 				align: "left",
 				rot: 0,
 				color: "#1e3a8a"
+			});
+			const nameEm = 2.2 / .72 / Math.max(1e-6, opts.mmPerIn);
+			const elevEm = 1.9 / .72 / Math.max(1e-6, opts.mmPerIn);
+			const textW = Math.max(paper(14), nameEm * .65 * Math.max(lvl.name.length, 4), elevEm * .65 * Math.max(elevText.length, 4));
+			const padV = Math.max(r + paper(.8), paper(3.2));
+			levelDatums.push({
+				id: lvl.id,
+				name: lvl.name,
+				elevation: lvl.elevation,
+				y,
+				x0,
+				x1,
+				bubbleCx: x1 + r,
+				bubbleR: r,
+				headBox: {
+					minX: x1 - paper(.8),
+					maxX: textX + textW + paper(1.6),
+					minY: y - padV,
+					maxY: y + padV
+				}
 			});
 		}
 		const refPlanes = (model.referencePlanes || []).filter((rp) => rp.visible !== false);
@@ -63462,6 +63610,7 @@ function computeElevation(model, dir, opts) {
 	return {
 		prims,
 		hits,
+		levelDatums,
 		bounds: {
 			minX,
 			minY,
@@ -63469,6 +63618,78 @@ function computeElevation(model, dir, opts) {
 			maxY
 		},
 		project
+	};
+}
+/**
+* Updates a building level's elevation (and optionally shifts levels above by the same delta),
+* synchronizing wall `.height` values for walls constrained via `topLevelId` so elevations,
+* 3D views, sections, and schedules stay in lockstep.
+*/
+function updateLevelElevationInModel(model, levelId, newElevation, options) {
+	const levels = model.levels || [];
+	const target = levels.find((l) => l.id === levelId);
+	if (!target || !Number.isFinite(newElevation)) return {
+		nextModel: model,
+		delta: 0,
+		updatedWallCount: 0
+	};
+	const delta = newElevation - target.elevation;
+	const trimmedName = options?.newName?.trim();
+	const affectedIds = /* @__PURE__ */ new Set([levelId]);
+	const nextLevels = levels.map((lvl) => {
+		if (lvl.id === levelId) return {
+			...lvl,
+			elevation: newElevation,
+			...trimmedName ? { name: trimmedName } : {}
+		};
+		if (options?.shiftAbove && lvl.elevation > target.elevation) {
+			affectedIds.add(lvl.id);
+			return {
+				...lvl,
+				elevation: lvl.elevation + delta
+			};
+		}
+		return lvl;
+	});
+	let updatedWallCount = 0;
+	const oldElevById = /* @__PURE__ */ new Map();
+	for (const l of levels) oldElevById.set(l.id, l.elevation);
+	const nextEntities = model.entities.map((ent) => {
+		if (ent.type === "wall") {
+			const baseId = ent.levelId || "level-1";
+			if (ent.topLevelId && (affectedIds.has(ent.topLevelId) || affectedIds.has(baseId))) {
+				const nextHeight = effectiveWallHeight({ levels: nextLevels }, ent);
+				if (Math.abs(nextHeight - ent.height) > 1e-4) {
+					updatedWallCount++;
+					return {
+						...ent,
+						height: nextHeight
+					};
+				}
+			}
+			return ent;
+		}
+		if (ent.type === "roof") {
+			const roofLevelId = ent.levelId || "level-1";
+			if (!affectedIds.has(roofLevelId)) {
+				const oldPlateZ = (oldElevById.get(roofLevelId) ?? 0) + (ent.baseOffset ?? 0);
+				if (Math.abs(oldPlateZ - target.elevation) <= 1) return {
+					...ent,
+					baseOffset: (ent.baseOffset ?? 0) + delta
+				};
+			}
+			return ent;
+		}
+		return ent;
+	});
+	return {
+		nextModel: {
+			...model,
+			levels: nextLevels,
+			entities: nextEntities
+		},
+		delta,
+		updatedWallCount
 	};
 }
 /** A dimension in elevation coordinates (u, z) → primitives. */
@@ -69538,6 +69759,30 @@ var FolderOpen = createLucideIcon("folder-open", [["path", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Footprints = createLucideIcon("footprints", [
+	["path", {
+		d: "M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z",
+		key: "1dudjm"
+	}],
+	["path", {
+		d: "M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z",
+		key: "l2t8xc"
+	}],
+	["path", {
+		d: "M16 17h4",
+		key: "1dejxt"
+	}],
+	["path", {
+		d: "M4 13h4",
+		key: "1bwh8b"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Frame = createLucideIcon("frame", [
 	["line", {
 		x1: "22",
@@ -70444,6 +70689,30 @@ var Redo2 = createLucideIcon("redo-2", [["path", {
 	d: "M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13",
 	key: "6uklza"
 }]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var RefreshCw = createLucideIcon("refresh-cw", [
+	["path", {
+		d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8",
+		key: "v9h5vc"
+	}],
+	["path", {
+		d: "M21 3v5h-5",
+		key: "1q7to0"
+	}],
+	["path", {
+		d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16",
+		key: "3uifl3"
+	}],
+	["path", {
+		d: "M8 16H3v5",
+		key: "1cv678"
+	}]
+]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -76637,12 +76906,12 @@ var CameraProperties = ({ cam, units, darkMode, onUpdate, onOpen }) => {
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 flex items-center gap-1",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Camera$1, { className: "w-3.5 h-3.5" }), " Camera"]
-				}), onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				}), onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					"aria-label": "Open this camera view",
-					className: "px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold cursor-pointer",
+					className: "px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold cursor-pointer inline-flex items-center gap-1",
 					onClick: () => onOpen(cam.id),
-					children: "Open view"
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Footprints, { className: "w-3 h-3" }), " Open & Walk"]
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
@@ -76850,7 +77119,7 @@ var CameraProperties = ({ cam, units, darkMode, onUpdate, onOpen }) => {
 * VIEWS list (right panel): every camera with its thumbnail. Click = open, double-click = rename,
 * trash = delete. Walkthrough plays (or records) a fly-through through the cameras in this order.
 */
-var CameraViewsList = ({ cameras, thumbs, activeCameraId, darkMode, onOpen, onRename, onDelete, onPlayWalkthrough, onNewCamera }) => {
+var CameraViewsList = ({ cameras, thumbs, activeCameraId, darkMode, onOpen, onRename, onDelete, onPlayWalkthrough, onNewCamera, onStartWasdWalk }) => {
 	const [editing, setEditing] = (0, import_react.useState)(null);
 	const [open, setOpen] = (0, import_react.useState)(true);
 	const clickTimer = (0, import_react.useRef)(0);
@@ -76877,6 +77146,14 @@ var CameraViewsList = ({ cameras, thumbs, activeCameraId, darkMode, onOpen, onRe
 		}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "px-3 pb-3 space-y-1.5",
 			children: [
+				onStartWasdWalk && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					"data-testid": "views-wasd-walk-btn",
+					onClick: onStartWasdWalk,
+					className: "w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer transition-colors",
+					title: "Walk through the plan in 3D using W/A/S/D keys and mouse-look",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Footprints, { className: "w-3.5 h-3.5" }), "Walk Through Plan (WASD)"]
+				}),
 				cameras.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "text-[11px] text-stone-500 px-1",
 					children: [
@@ -76889,7 +77166,7 @@ var CameraViewsList = ({ cameras, thumbs, activeCameraId, darkMode, onOpen, onRe
 							children: "Place one (CAM)"
 						}),
 						" ",
-						"in plan to save a 3D perspective view."
+						"in plan or click Walk Through Plan above."
 					]
 				}),
 				cameras.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -108926,6 +109203,92 @@ var CapsuleGeometry = class CapsuleGeometry extends BufferGeometry {
 	}
 };
 /**
+* A simple shape of Euclidean geometry. It is constructed from a
+* number of triangular segments that are oriented around a central point and
+* extend as far out as a given radius. It is built counter-clockwise from a
+* start angle and a given central angle. It can also be used to create
+* regular polygons, where the number of segments determines the number of
+* sides.
+*
+* ```js
+* const geometry = new THREE.CircleGeometry( 5, 32 );
+* const material = new THREE.MeshBasicMaterial( { color: 0xffff00 } );
+* const circle = new THREE.Mesh( geometry, material );
+* scene.add( circle )
+* ```
+*
+* @augments BufferGeometry
+* @demo scenes/geometry-browser.html#CircleGeometry
+*/
+var CircleGeometry = class CircleGeometry extends BufferGeometry {
+	/**
+	* Constructs a new circle geometry.
+	*
+	* @param {number} [radius=1] - Radius of the circle.
+	* @param {number} [segments=32] - Number of segments (triangles), minimum = `3`.
+	* @param {number} [thetaStart=0] - Start angle for first segment in radians.
+	* @param {number} [thetaLength=Math.PI*2] - The central angle, often called theta,
+	* of the circular sector in radians. The default value results in a complete circle.
+	*/
+	constructor(radius = 1, segments = 32, thetaStart = 0, thetaLength = Math.PI * 2) {
+		super();
+		this.type = "CircleGeometry";
+		/**
+		* Holds the constructor parameters that have been
+		* used to generate the geometry. Any modification
+		* after instantiation does not change the geometry.
+		*
+		* @type {Object}
+		*/
+		this.parameters = {
+			radius,
+			segments,
+			thetaStart,
+			thetaLength
+		};
+		segments = Math.max(3, segments);
+		const indices = [];
+		const vertices = [];
+		const normals = [];
+		const uvs = [];
+		const vertex = new Vector3();
+		const uv = new Vector2();
+		vertices.push(0, 0, 0);
+		normals.push(0, 0, 1);
+		uvs.push(.5, .5);
+		for (let s = 0, i = 3; s <= segments; s++, i += 3) {
+			const segment = thetaStart + s / segments * thetaLength;
+			vertex.x = radius * Math.cos(segment);
+			vertex.y = radius * Math.sin(segment);
+			vertices.push(vertex.x, vertex.y, vertex.z);
+			normals.push(0, 0, 1);
+			uv.x = (vertices[i] / radius + 1) / 2;
+			uv.y = (vertices[i + 1] / radius + 1) / 2;
+			uvs.push(uv.x, uv.y);
+		}
+		for (let i = 1; i <= segments; i++) indices.push(i, i + 1, 0);
+		this.setIndex(indices);
+		this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+		this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+		this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+	}
+	copy(source) {
+		super.copy(source);
+		this.parameters = Object.assign({}, source.parameters);
+		return this;
+	}
+	/**
+	* Factory method for creating an instance of this class from the given
+	* JSON object.
+	*
+	* @param {Object} data - A JSON object representing the serialized geometry.
+	* @return {CircleGeometry} A new instance.
+	*/
+	static fromJSON(data) {
+		return new CircleGeometry(data.radius, data.segments, data.thetaStart, data.thetaLength);
+	}
+};
+/**
 * A geometry class for representing a cylinder.
 *
 * ```js
@@ -129780,6 +130143,673 @@ var WebGLRenderer = class {
 		gl.unpackColorSpace = ColorManagement._getUnpackColorSpace();
 	}
 };
+// src/engine/realisticRender3d.ts
+var DEFAULT_REALISTIC_SETTINGS = {
+	enabled: false,
+	mood: "daylight",
+	timeOfDay: 14.5,
+	sunAzimuth: 142,
+	exposure: 1.12,
+	interiorGlow: 1,
+	hideDrafting: true,
+	clouds: .42
+};
+var REALISTIC_MOOD_PROFILES = {
+	daylight: {
+		id: "daylight",
+		label: "Clear Daylight",
+		shortLabel: "Daylight",
+		defaultTimeOfDay: 14.5,
+		defaultAzimuth: 142,
+		defaultExposure: 1.04,
+		defaultClouds: .36,
+		zenithColor: 3108277,
+		horizonColor: 14084344,
+		groundColor: 9347976,
+		sunColor: 16775920,
+		sunHaloColor: 16773074,
+		cloudTint: 16777215,
+		fogColor: 13820914,
+		fogDensity: 18e-5,
+		keyColor: 16774885,
+		keyIntensity: 2.05,
+		hemiSky: 13164794,
+		hemiGround: 7039070,
+		hemiIntensity: .72,
+		rimColor: 9684477,
+		rimIntensity: .38,
+		envIntensity: .88,
+		interiorLightIntensity: .35,
+		interiorLightColor: 16770232
+	},
+	golden: {
+		id: "golden",
+		label: "Golden Hour",
+		shortLabel: "Golden",
+		defaultTimeOfDay: 17.6,
+		defaultAzimuth: 242,
+		defaultExposure: 1.06,
+		defaultClouds: .44,
+		zenithColor: 2969216,
+		horizonColor: 15714204,
+		groundColor: 9206886,
+		sunColor: 16769190,
+		sunHaloColor: 16035442,
+		cloudTint: 16770244,
+		fogColor: 14664870,
+		fogDensity: 22e-5,
+		keyColor: 16760952,
+		keyIntensity: 2.15,
+		hemiSky: 16638142,
+		hemiGround: 5721152,
+		hemiIntensity: .62,
+		rimColor: 9684477,
+		rimIntensity: .42,
+		envIntensity: .76,
+		interiorLightIntensity: 1.15,
+		interiorLightColor: 16764808
+	},
+	twilight: {
+		id: "twilight",
+		label: "Blue Hour Twilight",
+		shortLabel: "Twilight",
+		defaultTimeOfDay: 19.6,
+		defaultAzimuth: 268,
+		defaultExposure: 1.1,
+		defaultClouds: .32,
+		zenithColor: 1055802,
+		horizonColor: 4940694,
+		groundColor: 2766157,
+		sunColor: 16754800,
+		sunHaloColor: 13136990,
+		cloudTint: 9083842,
+		fogColor: 2899299,
+		fogDensity: 24e-5,
+		keyColor: 9352432,
+		keyIntensity: .78,
+		hemiSky: 6785735,
+		hemiGround: 2042167,
+		hemiIntensity: .52,
+		rimColor: 16096779,
+		rimIntensity: .38,
+		envIntensity: .48,
+		interiorLightIntensity: 2.4,
+		interiorLightColor: 16760427
+	},
+	overcast: {
+		id: "overcast",
+		label: "Soft Overcast",
+		shortLabel: "Overcast",
+		defaultTimeOfDay: 12.5,
+		defaultAzimuth: 165,
+		defaultExposure: 1.02,
+		defaultClouds: .82,
+		zenithColor: 9873080,
+		horizonColor: 14936560,
+		groundColor: 10134426,
+		sunColor: 16317180,
+		sunHaloColor: 14870768,
+		cloudTint: 15857145,
+		fogColor: 14542060,
+		fogDensity: 22e-5,
+		keyColor: 16317180,
+		keyIntensity: 1.25,
+		hemiSky: 14870768,
+		hemiGround: 7039846,
+		hemiIntensity: .96,
+		rimColor: 13358561,
+		rimIntensity: .38,
+		envIntensity: .85,
+		interiorLightIntensity: .75,
+		interiorLightColor: 16771266
+	},
+	studio: {
+		id: "studio",
+		label: "Architectural Studio",
+		shortLabel: "Studio",
+		defaultTimeOfDay: 13.5,
+		defaultAzimuth: 135,
+		defaultExposure: 1,
+		defaultClouds: .05,
+		zenithColor: 14213096,
+		horizonColor: 16053751,
+		groundColor: 14473683,
+		sunColor: 16777215,
+		sunHaloColor: 16317180,
+		cloudTint: 16777215,
+		fogColor: 15593458,
+		fogDensity: 15e-5,
+		keyColor: 16776437,
+		keyIntensity: 1.75,
+		hemiSky: 15857145,
+		hemiGround: 10262160,
+		hemiIntensity: .88,
+		rimColor: 14412542,
+		rimIntensity: .42,
+		envIntensity: .85,
+		interiorLightIntensity: .35,
+		interiorLightColor: 16773332
+	}
+};
+function getMoodProfile(mood) {
+	return REALISTIC_MOOD_PROFILES[mood] ?? REALISTIC_MOOD_PROFILES.daylight;
+}
+/**
+* Computes a normalized Three.js sun direction vector (toward sun) and elevation angle
+* from a solar time of day (5.5 .. 20.5) and compass azimuth (0 = North/-Z, 90 = East/+X, 180 = South/+Z).
+*/
+function sunDirFromTimeAndAzimuth(timeOfDay, azimuthDeg) {
+	const dayFrac = (Math.max(5, Math.min(21, Number.isFinite(timeOfDay) ? timeOfDay : 14.5)) - 6) / 14;
+	const sinArc = Math.sin(Math.max(0, Math.min(1, dayFrac)) * Math.PI);
+	const altitudeDeg = Math.max(3, Math.min(68, 3 + sinArc * 61));
+	const altRad = altitudeDeg * Math.PI / 180;
+	const azRad = (Number.isFinite(azimuthDeg) ? azimuthDeg : 142) % 360 * Math.PI / 180;
+	const cosAlt = Math.cos(altRad);
+	return {
+		dir: new Vector3(Math.sin(azRad) * cosAlt, Math.sin(altRad), -Math.cos(azRad) * cosAlt).normalize(),
+		altitudeDeg
+	};
+}
+function formatHour12(hour) {
+	const h = Math.floor(hour);
+	const m = Math.round((hour - h) * 60);
+	const hh = (m === 60 ? h + 1 : h) % 24;
+	const mm = m === 60 ? 0 : m;
+	const ap = hh < 12 ? "AM" : "PM";
+	return `${(hh + 11) % 12 + 1}:${String(mm).padStart(2, "0")} ${ap}`;
+}
+var SKY_VERTEX_SHADER = `
+  varying vec3 vWorldDir;
+  void main() {
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vWorldDir = normalize(position);
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+var SKY_FRAGMENT_SHADER = `
+  precision mediump float;
+  varying vec3 vWorldDir;
+
+  uniform vec3 uSunDir;
+  uniform vec3 uZenithColor;
+  uniform vec3 uHorizonColor;
+  uniform vec3 uGroundColor;
+  uniform vec3 uSunColor;
+  uniform vec3 uSunHaloColor;
+  uniform vec3 uCloudTint;
+  uniform float uCloudiness;
+  uniform float uSunVisibility;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+
+  float fbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+      v += a * noise2(p);
+      p = p * 2.04 + vec2(17.1, 31.7);
+      a *= 0.5;
+    }
+    return v;
+  }
+
+  void main() {
+    vec3 dir = normalize(vWorldDir);
+    float y = dir.y + 0.03;
+
+    // Upper hemisphere sky gradient with Rayleigh curve + soft atmospheric mist
+    float hFactor = pow(clamp(1.0 - max(y, 0.0), 0.0, 1.0), 1.85);
+    vec3 sky = mix(uZenithColor, uHorizonColor, hFactor);
+
+    // Lower hemisphere soft atmospheric haze blend (matches distance fog cleanly)
+    if (y < 0.0) {
+      float gFactor = pow(clamp(-y, 0.0, 1.0), 0.72);
+      sky = mix(uHorizonColor, uGroundColor, gFactor);
+    }
+
+    // Mie atmospheric solar halo + crisp sun disc
+    vec3 sunDir = normalize(uSunDir);
+    float sunDot = max(dot(dir, sunDir), 0.0);
+    float wideGlow = pow(sunDot, 5.0) * 0.26 * uSunVisibility;
+    float tightHalo = pow(sunDot, 48.0) * 0.45 * uSunVisibility;
+    float sunDisc = smoothstep(0.9991, 0.9997, sunDot) * 1.9 * uSunVisibility;
+    float horizonWarmth = pow(1.0 - abs(y), 5.0) * pow(sunDot, 2.0) * 0.2 * uSunVisibility;
+
+    sky += uSunHaloColor * (wideGlow + horizonWarmth);
+    sky += uSunColor * (tightHalo + sunDisc);
+
+    // Procedural architectural cloud wisps in upper sky dome
+    if (y > 0.025 && uCloudiness > 0.02) {
+      vec2 cloudUv = dir.xz / (y + 0.18) * 1.45;
+      float n = fbm(cloudUv + vec2(2.4, -1.7));
+      float detail = fbm(cloudUv * 2.6 - vec2(4.2, 3.1));
+      float cloudField = n * 0.72 + detail * 0.28;
+      float thresh = mix(0.68, 0.34, clamp(uCloudiness, 0.0, 1.0));
+      float cloudMask = smoothstep(thresh, thresh + 0.24, cloudField);
+      float horizonFade = smoothstep(0.025, 0.22, y);
+      vec3 litCloud = mix(uCloudTint * 0.88, uCloudTint + uSunHaloColor * 0.18, pow(sunDot, 2.0));
+      sky = mix(sky, litCloud, cloudMask * horizonFade * clamp(uCloudiness * 0.85, 0.0, 0.8));
+    }
+
+    gl_FragColor = vec4(sky, 1.0);
+  }
+`;
+function createRealisticSkyDome() {
+	const uniforms = {
+		uSunDir: { value: new Vector3(.5, .65, .45).normalize() },
+		uZenithColor: { value: new Color(3108277) },
+		uHorizonColor: { value: new Color(14084344) },
+		uGroundColor: { value: new Color(9347976) },
+		uSunColor: { value: new Color(16775920) },
+		uSunHaloColor: { value: new Color(16773074) },
+		uCloudTint: { value: new Color(16777215) },
+		uCloudiness: { value: .36 },
+		uSunVisibility: { value: 1 }
+	};
+	const geo = new SphereGeometry(4200, 32, 20);
+	const mat = new ShaderMaterial({
+		vertexShader: SKY_VERTEX_SHADER,
+		fragmentShader: SKY_FRAGMENT_SHADER,
+		uniforms,
+		side: 1,
+		depthWrite: false,
+		fog: false
+	});
+	const mesh = new Mesh(geo, mat);
+	mesh.name = "__realistic_sky_dome";
+	mesh.frustumCulled = false;
+	mesh.renderOrder = -100;
+	mesh.visible = false;
+	return {
+		mesh,
+		uniforms,
+		dispose: () => {
+			geo.dispose();
+			mat.dispose();
+		}
+	};
+}
+function updateRealisticSkyDome(sky, settings, sunDir) {
+	const profile = getMoodProfile(settings.mood);
+	sky.uniforms.uSunDir.value.copy(sunDir).normalize();
+	sky.uniforms.uZenithColor.value.setHex(profile.zenithColor);
+	sky.uniforms.uHorizonColor.value.setHex(profile.horizonColor);
+	sky.uniforms.uGroundColor.value.setHex(profile.groundColor);
+	sky.uniforms.uSunColor.value.setHex(profile.sunColor);
+	sky.uniforms.uSunHaloColor.value.setHex(profile.sunHaloColor);
+	sky.uniforms.uCloudTint.value.setHex(profile.cloudTint);
+	sky.uniforms.uCloudiness.value = settings.clouds;
+	sky.uniforms.uSunVisibility.value = settings.mood === "overcast" ? .25 : settings.mood === "studio" ? .35 : 1;
+}
+var realisticGrassPair = null;
+function seededRng$1(seed) {
+	let s = seed >>> 0 || 1;
+	return () => {
+		s = s * 1664525 + 1013904223 >>> 0;
+		return s / 4294967296;
+	};
+}
+/**
+* Generates a realistic architectural lawn & natural landscape surround texture pair (albedo + bump)
+* used when Realistic Render mode is enabled.
+*/
+function getRealisticGroundTextures(maxAnisotropy = 4) {
+	if (typeof document === "undefined") return null;
+	if (realisticGrassPair) return realisticGrassPair;
+	const S = 512;
+	const colorCv = document.createElement("canvas");
+	colorCv.width = S;
+	colorCv.height = S;
+	const cg = colorCv.getContext("2d");
+	const bumpCv = document.createElement("canvas");
+	bumpCv.width = S;
+	bumpCv.height = S;
+	const bg = bumpCv.getContext("2d");
+	if (!cg || !bg) return null;
+	const r = seededRng$1(70491);
+	cg.fillStyle = "#5c734d";
+	cg.fillRect(0, 0, S, S);
+	bg.fillStyle = "#808080";
+	bg.fillRect(0, 0, S, S);
+	for (let i = 0; i < 60; i++) {
+		const cx = r() * S;
+		const cy = r() * S;
+		const rad = 28 + r() * 78;
+		const grad = cg.createRadialGradient(cx, cy, 4, cx, cy, rad);
+		const warm = r() > .45;
+		grad.addColorStop(0, warm ? "rgba(112, 130, 82, 0.22)" : "rgba(66, 86, 56, 0.22)");
+		grad.addColorStop(1, "rgba(92, 115, 77, 0)");
+		cg.fillStyle = grad;
+		cg.fillRect(0, 0, S, S);
+	}
+	for (let i = 0; i < 14e3; i++) {
+		const px = Math.floor(r() * S);
+		const py = Math.floor(r() * S);
+		const tone = r();
+		if (tone > .65) {
+			cg.fillStyle = "rgba(138, 156, 102, 0.22)";
+			bg.fillStyle = "rgba(220, 220, 220, 0.24)";
+		} else if (tone < .3) {
+			cg.fillStyle = "rgba(54, 70, 44, 0.26)";
+			bg.fillStyle = "rgba(48, 48, 48, 0.26)";
+		} else {
+			cg.fillStyle = "rgba(104, 114, 76, 0.18)";
+			bg.fillStyle = "rgba(148, 148, 148, 0.18)";
+		}
+		cg.fillRect(px, py, 2, 3);
+		bg.fillRect(px, py, 2, 3);
+	}
+	const map = new CanvasTexture(colorCv);
+	map.wrapS = RepeatWrapping;
+	map.wrapT = RepeatWrapping;
+	map.repeat.set(44, 44);
+	map.colorSpace = SRGBColorSpace;
+	map.anisotropy = Math.max(1, maxAnisotropy);
+	map.needsUpdate = true;
+	const bumpMap = new CanvasTexture(bumpCv);
+	bumpMap.wrapS = RepeatWrapping;
+	bumpMap.wrapT = RepeatWrapping;
+	bumpMap.repeat.set(44, 44);
+	bumpMap.anisotropy = Math.max(1, maxAnisotropy);
+	bumpMap.needsUpdate = true;
+	realisticGrassPair = {
+		map,
+		bumpMap
+	};
+	return realisticGrassPair;
+}
+/**
+* Computes up to 3 warm architectural interior light positions from rooms (or building extents).
+* Placed near ceiling height so rooms feel warmly lit during WASD interior walkthroughs
+* and glow naturally through windows during Golden Hour and Twilight renders.
+*/
+function computeInteriorLightPositions(model) {
+	const levels = new Map((model.levels ?? []).map((l) => [l.id, l]));
+	const elevOf = (levelId) => levels.get(levelId || "level-1")?.elevation ?? 0;
+	const rooms = model.entities.filter((e) => e.type === "room" && e.polygon.length >= 3);
+	const out = [];
+	if (rooms.length > 0) {
+		const ranked = rooms.map((rm) => {
+			let sx = 0;
+			let sy = 0;
+			let minX = Infinity;
+			let maxX = -Infinity;
+			let minY = Infinity;
+			let maxY = -Infinity;
+			for (const p of rm.polygon) {
+				sx += p.x;
+				sy += p.y;
+				if (p.x < minX) minX = p.x;
+				if (p.x > maxX) maxX = p.x;
+				if (p.y < minY) minY = p.y;
+				if (p.y > maxY) maxY = p.y;
+			}
+			const n = rm.polygon.length;
+			return {
+				x: sx / n,
+				z: sy / n,
+				y: elevOf(rm.levelId) + 86,
+				area: (maxX - minX) * (maxY - minY)
+			};
+		}).sort((a, b) => b.area - a.area);
+		for (const r of ranked) {
+			if (out.length >= 3) break;
+			if (!out.some((o) => Math.hypot(o.x - r.x, o.z - r.z, o.y - r.y) < 110)) out.push({
+				x: r.x,
+				y: r.y,
+				z: r.z
+			});
+		}
+	}
+	if (out.length === 0) {
+		let minX = Infinity;
+		let maxX = -Infinity;
+		let minY = Infinity;
+		let maxY = -Infinity;
+		for (const e of model.entities) if (e.type === "wall") {
+			minX = Math.min(minX, e.start.x, e.end.x);
+			maxX = Math.max(maxX, e.start.x, e.end.x);
+			minY = Math.min(minY, e.start.y, e.end.y);
+			maxY = Math.max(maxY, e.start.y, e.end.y);
+		}
+		if (Number.isFinite(minX) && Number.isFinite(maxX)) out.push({
+			x: (minX + maxX) / 2,
+			y: 86,
+			z: (minY + maxY) / 2
+		});
+		else out.push({
+			x: 168,
+			y: 86,
+			z: 108
+		});
+	}
+	return out;
+}
+/**
+* Enhances PBR material response across the BIM group when Realistic Mode is active,
+* storing original values in userData so toggling off restores the drafting appearance cleanly.
+*/
+function applyRealisticMaterialPass(root, enabled, hideDrafting) {
+	root.traverse((obj) => {
+		if ((obj.isLine || obj.isLineSegments || obj.userData?.isDraftingOverlay === true) && !obj.userData?.isSectionCap) {
+			if (obj.userData.__origVisible === void 0) obj.userData.__origVisible = obj.visible;
+			obj.visible = enabled && hideDrafting ? false : Boolean(obj.userData.__origVisible);
+			return;
+		}
+		const mesh = obj;
+		if (!mesh.isMesh || !mesh.material) return;
+		const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+		for (const m of mats) {
+			const std = m;
+			if (!std.isMeshStandardMaterial && !m.isMeshPhysicalMaterial) continue;
+			if (std.userData.__realOrig === void 0) std.userData.__realOrig = {
+				envMapIntensity: std.envMapIntensity ?? 1,
+				roughness: std.roughness,
+				bumpScale: std.bumpScale ?? 1
+			};
+			const orig = std.userData.__realOrig;
+			if (enabled) {
+				if (std.transparent && std.opacity < .72) {
+					std.envMapIntensity = Math.max(orig.envMapIntensity, 1.85);
+					std.roughness = Math.min(orig.roughness, .07);
+				} else {
+					std.envMapIntensity = Math.max(orig.envMapIntensity, 1.15);
+					if (std.bumpMap) std.bumpScale = Math.max(orig.bumpScale, 1.35);
+				}
+			} else {
+				std.envMapIntensity = orig.envMapIntensity;
+				std.roughness = orig.roughness;
+				if (std.bumpMap) std.bumpScale = orig.bumpScale;
+			}
+		}
+	});
+}
+/**
+* Applies a subtle architectural filmic polish (gentle contrast, highlight bloom warmth,
+* subtle lens vignette) onto an offscreen 2D canvas from a captured WebGL data URL.
+*/
+function postProcessRenderCanvas(sourceCanvas, mood, options) {
+	const w = sourceCanvas.width;
+	const h = sourceCanvas.height;
+	const out = document.createElement("canvas");
+	out.width = w;
+	out.height = h;
+	const ctx = out.getContext("2d");
+	if (!ctx) return sourceCanvas.toDataURL("image/png");
+	ctx.filter = {
+		daylight: "contrast(1.05) saturate(1.07)",
+		golden: "contrast(1.07) saturate(1.12)",
+		twilight: "contrast(1.08) saturate(1.10)",
+		overcast: "contrast(1.04) saturate(1.02)",
+		studio: "contrast(1.04) saturate(1.03)"
+	}[mood] || "contrast(1.04) saturate(1.05)";
+	ctx.drawImage(sourceCanvas, 0, 0, w, h);
+	ctx.filter = "none";
+	if (options?.vignette !== false) {
+		const cx = w / 2;
+		const cy = h / 2;
+		const rInner = Math.min(w, h) * .44;
+		const rOuter = Math.hypot(cx, cy) * 1.05;
+		const vig = ctx.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
+		vig.addColorStop(0, "rgba(0,0,0,0)");
+		vig.addColorStop(.75, "rgba(0,0,0,0.04)");
+		vig.addColorStop(1, "rgba(10,12,18,0.22)");
+		ctx.fillStyle = vig;
+		ctx.fillRect(0, 0, w, h);
+	}
+	if (options?.watermark) {
+		const pad = Math.max(14, Math.round(w * .015));
+		ctx.font = `600 ${Math.max(11, Math.round(h * .016))}px Inter, system-ui, -apple-system, sans-serif`;
+		ctx.textAlign = "right";
+		ctx.textBaseline = "bottom";
+		ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+		ctx.fillText(options.watermark, w - pad + 1, h - pad + 1);
+		ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+		ctx.fillText(options.watermark, w - pad, h - pad);
+	}
+	return out.toDataURL("image/png");
+}
+// src/components/RealisticRenderModal.tsx
+var RealisticRenderModal = ({ renderInfo, busy, scale, vignette, darkMode, projectName, onChangeScale, onToggleVignette, onRerender, onClose }) => {
+	(0, import_react.useEffect)(() => {
+		if (!renderInfo) return;
+		const onKey = (e) => {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				onClose();
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [renderInfo, onClose]);
+	if (!renderInfo) return null;
+	const profile = getMoodProfile(renderInfo.mood);
+	const filename = `${(projectName || "archiforma").replace(/[^a-z0-9-_]+/gi, "_").toLowerCase()}_${renderInfo.mood}_${renderInfo.width}x${renderInfo.height}.png`;
+	const handleDownload = () => {
+		const a = document.createElement("a");
+		a.href = renderInfo.dataUrl;
+		a.download = filename;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		"data-testid": "realistic-render-modal",
+		className: "fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80",
+		onClick: (e) => {
+			if (e.target === e.currentTarget) onClose();
+		},
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: `w-full max-w-5xl max-h-[92vh] flex flex-col rounded-xl border shadow-2xl overflow-hidden ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-white border-stone-300 text-stone-900"}`,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: `flex items-center justify-between gap-3 px-4 py-3 border-b ${darkMode ? "border-stone-800 bg-stone-900" : "border-stone-200 bg-stone-50"}`,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-2.5 min-w-0",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-600 text-white shrink-0",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-4 h-4" })
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "min-w-0",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "text-sm font-semibold truncate",
+							children: "Realistic 3D Architectural Render"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: `text-[11px] truncate ${darkMode ? "text-stone-400" : "text-stone-500"}`,
+							children: [
+								renderInfo.cameraLabel,
+								" · ",
+								profile.label,
+								" · ",
+								renderInfo.width,
+								" × ",
+								renderInfo.height,
+								" px"
+							]
+						})]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-2 shrink-0",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: `flex items-center rounded-md border p-0.5 text-[11px] ${darkMode ? "border-stone-700 bg-stone-950" : "border-stone-300 bg-white"}`,
+							children: [
+								[1, "1× HD"],
+								[2, "2× 2K"],
+								[3, "3× 4K"]
+							].map(([s, lbl]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								disabled: busy,
+								onClick: () => {
+									onChangeScale(s);
+									onRerender(s, vignette);
+								},
+								className: `px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${scale === s ? "bg-amber-600 text-white" : darkMode ? "text-stone-300 hover:bg-stone-800" : "text-stone-700 hover:bg-stone-100"}`,
+								children: lbl
+							}, s))
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							disabled: busy,
+							onClick: () => {
+								const nextV = !vignette;
+								onToggleVignette();
+								onRerender(scale, nextV);
+							},
+							className: `px-2.5 py-1.5 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${vignette ? "bg-amber-600/15 border-amber-500/60 text-amber-500" : darkMode ? "border-stone-700 text-stone-300 hover:bg-stone-800" : "border-stone-300 text-stone-700 hover:bg-stone-100"}`,
+							title: "Subtle architectural lens vignette",
+							children: "Vignette"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							disabled: busy,
+							onClick: () => onRerender(scale, vignette),
+							className: `inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${darkMode ? "border-stone-700 text-stone-200 hover:bg-stone-800" : "border-stone-300 text-stone-700 hover:bg-stone-100"}`,
+							title: "Re-capture with current settings",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, { className: `w-3.5 h-3.5 ${busy ? "animate-spin" : ""}` }), "Re-render"]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							"data-testid": "download-realistic-render-btn",
+							onClick: handleDownload,
+							className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors cursor-pointer",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, { className: "w-3.5 h-3.5" }), "Download PNG"]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: onClose,
+							"aria-label": "Close render preview",
+							className: `p-1.5 rounded-md transition-colors cursor-pointer ${darkMode ? "text-stone-400 hover:text-stone-100 hover:bg-stone-800" : "text-stone-500 hover:text-stone-900 hover:bg-stone-200"}`,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-4 h-4" })
+						})
+					]
+				})]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: `flex-1 min-h-0 flex items-center justify-center p-4 overflow-auto ${darkMode ? "bg-stone-950" : "bg-stone-900"}`,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+					src: renderInfo.dataUrl,
+					alt: "Realistic 3D Architectural Render",
+					"data-testid": "realistic-render-preview-img",
+					className: "max-w-full max-h-[76vh] object-contain rounded-lg shadow-2xl border border-stone-700/80"
+				})
+			})]
+		})
+	});
+};
 // node_modules/three/examples/jsm/controls/OrbitControls.js
 /**
 * Fires when the camera has been transformed by the controls.
@@ -135635,7 +136665,7 @@ function getEntityCategory3D(ent) {
 		default: return "lines";
 	}
 }
-var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, darkMode, tempHiddenIds = [], tempIsolatedIds = [], onResetTempHideIsolate, paintMode, onPaintWall, discipline = "combined", viewRebar = false, analytical = false, onToggleViewRebar, onToggleAnalytical, cameraView = null, preview = false, onSaveCameraView, onCameraChange, onCloseCameraView, onLog, ground = DEFAULT_GROUND_STATE, onGroundChange, sectionBox = false, onToggleSectionBox, viewCube = true, viewRequest = null }, ref) => {
+var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, darkMode, tempHiddenIds = [], tempIsolatedIds = [], onResetTempHideIsolate, paintMode, onPaintWall, discipline = "combined", viewRebar = false, analytical = false, onToggleViewRebar, onToggleAnalytical, cameraView = null, preview = false, onSaveCameraView, onCameraChange, onCloseCameraView, onStartWalkthrough, onLog, ground = DEFAULT_GROUND_STATE, onGroundChange, sectionBox = false, onToggleSectionBox, viewCube = true, viewRequest = null }, ref) => {
 	const [cubeSettings, setCubeSettings] = (0, import_react.useState)(() => loadViewCubeSettings());
 	const cubeSettingsRef = (0, import_react.useRef)(cubeSettings);
 	cubeSettingsRef.current = cubeSettings;
@@ -135695,6 +136725,24 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 	const [twoFinger3dMode, setTwoFinger3dMode] = (0, import_react.useState)("dolly-pan");
 	const [twoFinger3dActive, setTwoFinger3dActive] = (0, import_react.useState)(null);
 	const setTwoFingerControlsRef = (0, import_react.useRef)(() => {});
+	const [realistic, setRealistic] = (0, import_react.useState)(DEFAULT_REALISTIC_SETTINGS);
+	const realisticRef = (0, import_react.useRef)(realistic);
+	realisticRef.current = realistic;
+	const [renderStudioOpen, setRenderStudioOpen] = (0, import_react.useState)(false);
+	const [renderModalInfo, setRenderModalInfo] = (0, import_react.useState)(null);
+	const [renderBusy, setRenderBusy] = (0, import_react.useState)(false);
+	const [renderScale, setRenderScale] = (0, import_react.useState)(2);
+	const [renderVignette, setRenderVignette] = (0, import_react.useState)(true);
+	const captureRealisticRef = (0, import_react.useRef)(() => null);
+	const [wasdWalkMode, setWasdWalkMode] = (0, import_react.useState)(!!cameraView);
+	const wasdWalkRef = (0, import_react.useRef)(wasdWalkMode);
+	wasdWalkRef.current = wasdWalkMode;
+	const [walkSpeed, setWalkSpeed] = (0, import_react.useState)("normal");
+	const walkSpeedRef = (0, import_react.useRef)(walkSpeed);
+	walkSpeedRef.current = walkSpeed;
+	const walkHudRef = (0, import_react.useRef)(null);
+	const resetWalkEyeLevelRef = (0, import_react.useRef)(() => {});
+	const enterFreeWalkPoseRef = (0, import_react.useRef)(() => {});
 	const effectiveCam = cameraView ? sunDraft ? {
 		...cameraView,
 		sun: sunDraft
@@ -135766,7 +136814,8 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 		})();
 		const renderer = new WebGLRenderer({
 			antialias: !isSoftwareGl,
-			powerPreference: "high-performance"
+			powerPreference: "high-performance",
+			preserveDrawingBuffer: true
 		});
 		renderer.outputColorSpace = SRGBColorSpace;
 		renderer.toneMapping = 4;
@@ -135867,12 +136916,21 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 		const rimLight = new DirectionalLight(12248829, .48);
 		rimLight.position.set(-460, 340, -380);
 		scene.add(rimLight);
+		const skyDome = createRealisticSkyDome();
+		scene.add(skyDome.mesh);
+		const interiorLights = Array.from({ length: 3 }, () => {
+			const pl = new PointLight(16769202, 0, 360, 2);
+			pl.castShadow = false;
+			pl.visible = false;
+			scene.add(pl);
+			return pl;
+		});
 		const clayOverrideMat = new MeshStandardMaterial({
 			color: 15197668,
 			roughness: .86,
 			metalness: .02
 		});
-		const groundGeo = new PlaneGeometry(2800, 2800);
+		const groundGeo = new CircleGeometry(7200, 64);
 		groundGeo.rotateX(-Math.PI / 2);
 		const studioGroundMap = getStudioGroundTexture(darkModeRef.current, maxAnisotropy);
 		const groundMat = new MeshStandardMaterial({
@@ -136082,6 +137140,7 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 		controls.addEventListener("change", requestRender);
 		/** Hide everything that must not paint the cut caps (ground, grid, lines, see-through meshes). */
 		function renderFrame() {
+			if (skyDome.mesh.visible) skyDome.mesh.position.copy(camera.position);
 			if (!sbox) {
 				renderer.clippingPlanes = [];
 				renderer.render(scene, viewCam());
@@ -136161,30 +137220,42 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 					}
 				}
 			}
+			const wh = walkHudRef.current;
+			if (wh && (camViewRef.current || wasdWalkRef.current)) {
+				const dx = controls.target.x - camera.position.x;
+				const dz = controls.target.z - camera.position.z;
+				const yawDeg = (Math.atan2(dx, -dz) * 180 / Math.PI % 360 + 360) % 360;
+				const baseZ = camViewRef.current?.baseZ ?? 0;
+				wh.textContent = `Eye ${formatElevation(camera.position.y - baseZ, unitsRef.current)} · ${formatCompassHeading(yawDeg)}`;
+			}
 		}
 		/** Ground / grid / grade line / badge for the current eye height (material changes only). */
 		let lastGroundKey = "";
 		applyNavRef.current = () => {
 			const inCam = !!camViewRef.current;
 			const g = navRef.current.ground;
+			const realAbove = realisticRef.current.enabled && camera.position.y >= 0 && !g.hidden && !g.xray;
 			const app = groundAppearance(camera.position.y, g, hasFoundations);
-			groundMesh.visible = app.visible;
-			contactShadowMesh.visible = app.visible && !app.below && !hasFoundations;
-			if (siteContextGroup) siteContextGroup.visible = siteContextOnRef.current && app.visible && !app.below && !hasFoundations;
-			const transparent = app.opacity < .999;
-			const key = `${transparent}|${app.doubleSided}`;
-			groundMat.opacity = app.opacity;
+			groundMesh.visible = realAbove ? true : app.visible;
+			contactShadowMesh.visible = realAbove ? true : app.visible && !app.below && !hasFoundations;
+			if (siteContextGroup) siteContextGroup.visible = siteContextOnRef.current && (realAbove || app.visible && !app.below && !hasFoundations);
+			const effOpacity = realAbove ? 1 : app.opacity;
+			const transparent = effOpacity < .999;
+			const doubleSided = realAbove ? false : app.doubleSided;
+			const key = `${transparent}|${doubleSided}`;
+			groundMat.opacity = effOpacity;
 			if (key !== lastGroundKey) {
 				lastGroundKey = key;
 				groundMat.transparent = transparent;
 				groundMat.depthWrite = !transparent;
-				groundMat.side = app.doubleSided ? 2 : 0;
+				groundMat.side = doubleSided ? 2 : 0;
 				groundMat.needsUpdate = true;
 			}
 			gridHelper.material.opacity = app.gridOpacity;
-			gridHelper.visible = !inCam && !g.hidden;
-			gradeGroup.visible = app.below && !inCam;
-			if (app.below && !inCam) {
+			const hideDraftingReal = realisticRef.current.enabled && realisticRef.current.hideDrafting;
+			gridHelper.visible = !inCam && !g.hidden && !hideDraftingReal;
+			gradeGroup.visible = app.below && !inCam && !hideDraftingReal;
+			if (app.below && !inCam && !hideDraftingReal) {
 				const dist = camera.position.distanceTo(gradeLabel.position);
 				const k = Math.max(.4, dist / 900);
 				gradeLabel.scale.set(64 * k, 16 * k, 1);
@@ -136313,10 +137384,117 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 				mesh.receiveShadow = true;
 			});
 		}
-		/** Sun for camera views OR Studio PBR lighting presets (Daylight / Golden / Blue Hour / Clay). */
+		/** Sun for camera views, Realistic Architectural Render mode, OR Studio PBR lighting presets. */
 		applyLightingRef.current = () => {
 			const c = camViewRef.current;
 			const sun = c?.sun?.enabled ? c.sun : null;
+			const rs = realisticRef.current;
+			if (rs.enabled) {
+				const profile = getMoodProfile(rs.mood);
+				scene.overrideMaterial = null;
+				const ext = extentsNoCameras(modelRef.current);
+				const cx = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? (ext.minX + ext.maxX) / 2 : 168;
+				const cz = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? (ext.minY + ext.maxY) / 2 : 108;
+				const span = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? Math.max(360, ext.maxX - ext.minX, ext.maxY - ext.minY) : 400;
+				const R = span * 2.2 + 950;
+				let sunVec;
+				let altitudeDeg;
+				if (sun) {
+					const sp = sunPosition(sun.latitude, dayOfYear(sun.month, sun.day), sun.hour);
+					sunVec = new Vector3(sp.dir.x, Math.max(.05, sp.dir.y), sp.dir.z).normalize();
+					altitudeDeg = sp.altitude;
+				} else {
+					const calc = sunDirFromTimeAndAzimuth(rs.timeOfDay, rs.sunAzimuth);
+					sunVec = calc.dir;
+					altitudeDeg = calc.altitudeDeg;
+				}
+				skyDome.mesh.visible = true;
+				updateRealisticSkyDome(skyDome, rs, sunVec);
+				scene.background = new Color(profile.horizonColor);
+				scene.fog = new FogExp2(profile.fogColor, profile.fogDensity);
+				scene.environmentIntensity = profile.envIntensity;
+				renderer.toneMappingExposure = rs.exposure;
+				dirLight.position.set(cx + sunVec.x * R, Math.max(40, sunVec.y * R), cz + sunVec.z * R);
+				dirLight.target.position.set(cx, 0, cz);
+				dirLight.target.updateMatrixWorld();
+				const altScale = Math.max(.35, Math.min(1.12, Math.sqrt(Math.max(.06, sunVec.y)) * 1.12));
+				dirLight.color.setHex(profile.keyColor);
+				dirLight.intensity = profile.keyIntensity * (rs.mood === "twilight" ? 1 : altScale);
+				hemiLight.color.setHex(profile.hemiSky);
+				hemiLight.groundColor.setHex(profile.hemiGround);
+				hemiLight.intensity = profile.hemiIntensity;
+				rimLight.color.setHex(profile.rimColor);
+				rimLight.intensity = profile.rimIntensity;
+				rimLight.position.set(cx - sunVec.x * R * .7, Math.max(220, sunVec.y * R * .6), cz - sunVec.z * R * .7);
+				const shadowHalf = Math.max(d, span * .95 + 220);
+				const sc = dirLight.shadow.camera;
+				sc.left = -shadowHalf;
+				sc.right = shadowHalf;
+				sc.top = shadowHalf;
+				sc.bottom = -shadowHalf;
+				sc.near = 10;
+				sc.far = R * 2.2 + span;
+				sc.updateProjectionMatrix();
+				if (!isSoftwareGl && dirLight.shadow.mapSize.x < 2048) {
+					dirLight.shadow.mapSize.set(2048, 2048);
+					dirLight.shadow.map?.dispose();
+					dirLight.shadow.map = null;
+				}
+				ensureShadows(!isSoftwareGl && altitudeDeg > -2);
+				const lightPositions = computeInteriorLightPositions(modelRef.current);
+				const interiorPower = profile.interiorLightIntensity * rs.interiorGlow;
+				for (let i = 0; i < interiorLights.length; i++) {
+					const pl = interiorLights[i];
+					if (i < lightPositions.length && interiorPower > .01) {
+						const p = lightPositions[i];
+						pl.position.set(p.x, p.y, p.z);
+						pl.color.setHex(profile.interiorLightColor);
+						pl.intensity = interiorPower * 55;
+						pl.distance = Math.max(320, span * .95);
+						pl.visible = true;
+					} else {
+						pl.intensity = 0;
+						pl.visible = false;
+					}
+				}
+				if (rs.mood !== "studio") {
+					const realGround = getRealisticGroundTextures(maxAnisotropy);
+					if (realGround && groundMat.map !== realGround.map) {
+						groundMat.map = realGround.map;
+						groundMat.bumpMap = realGround.bumpMap;
+						groundMat.bumpScale = 1.6;
+						groundMat.roughness = .96;
+						groundMat.color.setHex(16777215);
+						groundMat.needsUpdate = true;
+					}
+				} else {
+					const studioTex = getStudioGroundTexture(false, maxAnisotropy);
+					if (groundMat.map !== studioTex || groundMat.bumpMap !== null) {
+						groundMat.map = studioTex;
+						groundMat.bumpMap = null;
+						groundMat.roughness = .88;
+						groundMat.color.setHex(15987439);
+						groundMat.needsUpdate = true;
+					}
+				}
+				applyRealisticMaterialPass(bimGroup, true, rs.hideDrafting);
+				requestRender();
+				return;
+			}
+			skyDome.mesh.visible = false;
+			for (const pl of interiorLights) {
+				pl.intensity = 0;
+				pl.visible = false;
+			}
+			const nextStudioGroundTex = getStudioGroundTexture(darkModeRef.current, maxAnisotropy);
+			if (groundMat.map !== nextStudioGroundTex || groundMat.bumpMap !== null) {
+				groundMat.map = nextStudioGroundTex;
+				groundMat.bumpMap = null;
+				groundMat.roughness = .94;
+				groundMat.color.setHex(nextStudioGroundTex ? 16777215 : darkModeRef.current ? 1841431 : 14078929);
+				groundMat.needsUpdate = true;
+			}
+			applyRealisticMaterialPass(bimGroup, false, false);
 			if (sun) {
 				scene.overrideMaterial = null;
 				const sp = sunPosition(sun.latitude, dayOfYear(sun.month, sun.day), sun.hour);
@@ -137961,6 +139139,84 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 			}
 			return url;
 		};
+		captureRealisticRef.current = (scale, vignette) => {
+			const gl = renderer.getContext();
+			const maxDim = Math.min(renderer.capabilities.maxTextureSize || 4096, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096, (gl.getParameter(gl.MAX_VIEWPORT_DIMS) || [4096])[0], isSoftwareGl ? 1600 : 3840);
+			const curSize = renderer.getSize(new Vector2());
+			const baseW = Math.max(800, Math.round(curSize.x));
+			const baseH = Math.max(450, Math.round(curSize.y));
+			const desiredW = baseW * scale;
+			const desiredH = baseH * scale;
+			const k = Math.min(1, maxDim / Math.max(desiredW, desiredH));
+			const w = Math.max(320, Math.floor(desiredW * k));
+			const h = Math.max(240, Math.floor(desiredH * k));
+			const prevPr = renderer.getPixelRatio();
+			const prevStyle = {
+				left: renderer.domElement.style.left,
+				top: renderer.domElement.style.top
+			};
+			const prevGrid = gridHelper.visible;
+			const prevGrade = gradeGroup.visible;
+			const prevSbVis = sbGroup.visible;
+			const prevReal = realisticRef.current;
+			const prevShadows = shadowsOn;
+			try {
+				if (!prevReal.enabled) {
+					realisticRef.current = {
+						...prevReal,
+						enabled: true
+					};
+					applyLightingRef.current();
+				}
+				applyNavRef.current();
+				ensureShadows(true);
+				gridHelper.visible = false;
+				gradeGroup.visible = false;
+				sbGroup.visible = false;
+				renderer.setPixelRatio(1);
+				renderer.setSize(w, h, false);
+				camera.aspect = w / h;
+				if (camViewRef.current) {
+					camera.fov = horizontalToVerticalFov(camViewRef.current.fov, camera.aspect);
+					applyCameraProjection(camViewRef.current);
+				} else camera.updateProjectionMatrix();
+				if (skyDome.mesh.visible) skyDome.mesh.position.copy(camera.position);
+				renderFrame();
+				const activeMood = realisticRef.current.mood;
+				const profile = getMoodProfile(activeMood);
+				const camLabel = camViewRef.current ? camViewRef.current.name : "3D Perspective";
+				return {
+					dataUrl: postProcessRenderCanvas(renderer.domElement, activeMood, {
+						vignette,
+						watermark: `${modelRef.current.projectName || "ARCHIFORMA"} · ${profile.shortLabel}`
+					}),
+					width: w,
+					height: h,
+					mood: activeMood,
+					scale,
+					cameraLabel: camLabel,
+					timestamp: (/* @__PURE__ */ new Date()).toLocaleTimeString()
+				};
+			} catch {
+				return null;
+			} finally {
+				realisticRef.current = prevReal;
+				ensureShadows(prevShadows);
+				gridHelper.visible = prevGrid;
+				gradeGroup.visible = prevGrade;
+				sbGroup.visible = prevSbVis;
+				renderer.setPixelRatio(prevPr);
+				renderer.setSize(curSize.x, curSize.y);
+				renderer.domElement.style.left = prevStyle.left;
+				renderer.domElement.style.top = prevStyle.top;
+				camera.aspect = curSize.x / Math.max(1, curSize.y);
+				if (camViewRef.current) camera.fov = horizontalToVerticalFov(camViewRef.current.fov, camera.aspect);
+				camera.updateProjectionMatrix();
+				applyLightingRef.current();
+				applyNavRef.current();
+				requestRender();
+			}
+		};
 		let stopWalk = null;
 		stopWalkRef.current = () => stopWalk?.();
 		walkRef.current = (cams, opts = {}) => new Promise((resolve) => {
@@ -138238,6 +139494,19 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 					renderer.domElement.style.cursor = "grabbing";
 					return;
 				}
+				if (e.target === renderer.domElement && (camViewRef.current || wasdWalkRef.current) && wasdWalkRef.current && !paintRef.current.on && !boxSelectMode3DRef.current && !walking) {
+					e.stopImmediatePropagation();
+					e.preventDefault();
+					drag = {
+						kind: "fps-look",
+						lastX: e.clientX,
+						lastY: e.clientY,
+						moved: false
+					};
+					controls.enabled = false;
+					renderer.domElement.style.cursor = "grabbing";
+					return;
+				}
 				if (e.target === renderer.domElement && !camViewRef.current && !paintRef.current.on && !spacePan && (boxSelectMode3DRef.current || e.shiftKey)) {
 					e.stopImmediatePropagation();
 					e.preventDefault();
@@ -138278,6 +139547,29 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 					sbox = dragSectionBoxFace(sbox, drag.face, v);
 					applySectionBoxRef.current();
 				}
+			} else if (drag.kind === "fps-look") {
+				const dx = e.clientX - drag.lastX;
+				const dy = e.clientY - drag.lastY;
+				drag.lastX = e.clientX;
+				drag.lastY = e.clientY;
+				if (Math.abs(dx) + Math.abs(dy) > 1) drag.moved = true;
+				const sens = .0045;
+				const next = stepFirstPersonCamera(camera.position, controls.target, {
+					forward: 0,
+					right: 0,
+					up: 0,
+					yawDeltaRad: -dx * sens,
+					pitchDeltaRad: -dy * sens
+				}, 0);
+				applyingPose = true;
+				camera.position.set(next.eye.x, next.eye.y, next.eye.z);
+				controls.target.set(next.look.x, next.look.y, next.look.z);
+				camera.lookAt(controls.target);
+				camera.updateMatrixWorld();
+				applyingPose = false;
+				if (camViewRef.current) camDirtyRef.current(true);
+				updateOverlayDom();
+				requestRender();
 			} else if (drag.kind === "vertical") {
 				const dy = e.clientY - drag.lastY;
 				drag.lastY = e.clientY;
@@ -138299,6 +139591,11 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 			drag = null;
 			controls.enabled = !previewRef.current;
 			renderer.domElement.style.cursor = hotHandle ? "grab" : boxSelectMode3DRef.current ? "crosshair" : "";
+			if (finished.kind === "fps-look") {
+				if (finished.moved) suppressClick = true;
+				window.setTimeout(() => suppressClick = false, 0);
+				return;
+			}
 			if (finished.kind === "marquee") {
 				hideMarquee3D();
 				if (finished.moved) {
@@ -138474,44 +139771,190 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 			}
 		});
 		resizeObserver.observe(container);
-		const onWalkKey = (e) => {
-			if (!camViewRef.current || previewRef.current || walking) return;
+		const heldWalkKeys = /* @__PURE__ */ new Set();
+		let walkLoopActive = false;
+		let walkLoopHandle = 0;
+		let walkLastTs = 0;
+		const WALK_KEY_CODES = /* @__PURE__ */ new Set([
+			"KeyW",
+			"KeyA",
+			"KeyS",
+			"KeyD",
+			"KeyQ",
+			"KeyE",
+			"ArrowUp",
+			"ArrowDown",
+			"ArrowLeft",
+			"ArrowRight",
+			"PageUp",
+			"PageDown"
+		]);
+		const applyWalkStep = (dtSec) => {
+			const sprint = heldWalkKeys.has("ShiftLeft") || heldWalkKeys.has("ShiftRight");
+			let forward = 0;
+			let right = 0;
+			let up = 0;
+			let yawDeltaRad = 0;
+			if (heldWalkKeys.has("KeyW") || heldWalkKeys.has("ArrowUp")) forward += 1;
+			if (heldWalkKeys.has("KeyS") || heldWalkKeys.has("ArrowDown")) forward -= 1;
+			if (heldWalkKeys.has("KeyD")) right += 1;
+			if (heldWalkKeys.has("KeyA")) right -= 1;
+			if (heldWalkKeys.has("KeyE") || heldWalkKeys.has("PageUp")) up += 1;
+			if (heldWalkKeys.has("KeyQ") || heldWalkKeys.has("PageDown")) up -= 1;
+			if (heldWalkKeys.has("ArrowLeft")) {
+				if (sprint) right -= 1;
+				else yawDeltaRad -= 1.45 * dtSec;
+			}
+			if (heldWalkKeys.has("ArrowRight")) {
+				if (sprint) right += 1;
+				else yawDeltaRad += 1.45 * dtSec;
+			}
+			if (forward === 0 && right === 0 && up === 0 && yawDeltaRad === 0) return false;
+			const next = stepFirstPersonCamera(camera.position, controls.target, {
+				forward,
+				right,
+				up,
+				yawDeltaRad,
+				sprint
+			}, dtSec, { speedInPerSec: WALK_SPEED_IN_PER_SEC[walkSpeedRef.current] });
+			applyingPose = true;
+			camera.position.set(next.eye.x, next.eye.y, next.eye.z);
+			controls.target.set(next.look.x, next.look.y, next.look.z);
+			controls.update();
+			applyingPose = false;
+			if (camViewRef.current) camDirtyRef.current(true);
+			requestRender();
+			return true;
+		};
+		const stopWalkKeysLoop = () => {
+			walkLoopActive = false;
+			cancelAnimationFrame(walkLoopHandle);
+			clearTimeout(walkLoopHandle);
+			walkLoopHandle = 0;
+		};
+		const hasMovementHeld = () => {
+			for (const code of heldWalkKeys) if (WALK_KEY_CODES.has(code)) return true;
+			return false;
+		};
+		const startWalkKeysLoop = () => {
+			if (walkLoopActive) return;
+			walkLoopActive = true;
+			walkLastTs = performance.now();
+			const tick = () => {
+				if (!walkLoopActive || previewRef.current || walking || !camViewRef.current && !wasdWalkRef.current) {
+					stopWalkKeysLoop();
+					return;
+				}
+				if (!hasMovementHeld()) {
+					stopWalkKeysLoop();
+					return;
+				}
+				const now = performance.now();
+				const dt = Math.min(.05, Math.max(.008, (now - walkLastTs) / 1e3));
+				walkLastTs = now;
+				applyWalkStep(dt);
+				if (isSoftwareGl) afterDraw(tick);
+				else walkLoopHandle = requestAnimationFrame(tick);
+			};
+			if (isSoftwareGl) walkLoopHandle = window.setTimeout(tick, 40);
+			else walkLoopHandle = requestAnimationFrame(tick);
+		};
+		const onWalkKeyDown = (e) => {
+			if (!((!!camViewRef.current || wasdWalkRef.current) && !previewRef.current && !walking)) return;
+			if (e.ctrlKey || e.metaKey || e.altKey) return;
 			const t = e.target;
 			if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
-			if (![
-				"ArrowUp",
-				"ArrowDown",
-				"ArrowLeft",
-				"ArrowRight",
-				"PageUp",
-				"PageDown"
-			].includes(e.key)) return;
+			if (e.code === "Escape" && !camViewRef.current && wasdWalkRef.current) {
+				e.preventDefault();
+				heldWalkKeys.clear();
+				stopWalkKeysLoop();
+				setWasdWalkMode(false);
+				return;
+			}
+			if (e.code === "KeyR") {
+				e.preventDefault();
+				e.stopPropagation();
+				applyingPose = true;
+				controls.target.y = camera.position.y;
+				controls.update();
+				applyingPose = false;
+				if (camViewRef.current) camDirtyRef.current(true);
+				requestRender();
+				return;
+			}
+			if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+				heldWalkKeys.add(e.code);
+				return;
+			}
+			if (!WALK_KEY_CODES.has(e.code)) return;
 			e.preventDefault();
 			e.stopPropagation();
-			const stepLen = e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key.startsWith("Page")) ? 48 : 12;
-			const fwd = new Vector3(controls.target.x - camera.position.x, 0, controls.target.z - camera.position.z);
-			if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
-			fwd.normalize();
-			const right = new Vector3(-fwd.z, 0, fwd.x);
-			const move = new Vector3();
-			if (e.key === "ArrowUp") move.copy(fwd).multiplyScalar(stepLen);
-			if (e.key === "ArrowDown") move.copy(fwd).multiplyScalar(-stepLen);
-			if (e.key === "PageUp") move.set(0, stepLen / 2, 0);
-			if (e.key === "PageDown") move.set(0, -stepLen / 2, 0);
-			if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && e.shiftKey) move.copy(right).multiplyScalar(e.key === "ArrowRight" ? 12 : -12);
-			if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.shiftKey) {
-				const a = (e.key === "ArrowLeft" ? -5 : 5) * DEG3;
-				const off = new Vector3().subVectors(controls.target, camera.position);
-				off.applyAxisAngle(new Vector3(0, 1, 0), -a);
-				controls.target.copy(camera.position).add(off);
+			const isFirstPress = !heldWalkKeys.has(e.code);
+			heldWalkKeys.add(e.code);
+			if (e.shiftKey) heldWalkKeys.add("ShiftLeft");
+			if (isFirstPress) applyWalkStep(.065);
+			startWalkKeysLoop();
+		};
+		const onWalkKeyUp = (e) => {
+			if (heldWalkKeys.delete(e.code)) {
+				if (!hasMovementHeld()) stopWalkKeysLoop();
 			}
-			camera.position.add(move);
-			controls.target.add(move);
+		};
+		const onWalkBlur = () => {
+			heldWalkKeys.clear();
+			stopWalkKeysLoop();
+		};
+		const onWalkWheel = (e) => {
+			if (!(camViewRef.current || wasdWalkRef.current) || !wasdWalkRef.current || previewRef.current || walking) return;
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			const dir = e.deltaY < 0 ? 1 : -1;
+			const next = stepFirstPersonCamera(camera.position, controls.target, {
+				forward: dir,
+				right: 0,
+				up: 0,
+				sprint: e.shiftKey
+			}, .18, { speedInPerSec: WALK_SPEED_IN_PER_SEC[walkSpeedRef.current] });
+			applyingPose = true;
+			camera.position.set(next.eye.x, next.eye.y, next.eye.z);
+			controls.target.set(next.look.x, next.look.y, next.look.z);
 			controls.update();
-			camDirtyRef.current(true);
+			applyingPose = false;
+			if (camViewRef.current) camDirtyRef.current(true);
 			requestRender();
 		};
-		window.addEventListener("keydown", onWalkKey, true);
+		resetWalkEyeLevelRef.current = () => {
+			const eyeY = (camViewRef.current?.baseZ ?? 0) + 64;
+			applyingPose = true;
+			camera.position.y = eyeY;
+			controls.target.y = eyeY;
+			controls.update();
+			applyingPose = false;
+			if (camViewRef.current) camDirtyRef.current(true);
+			requestRender();
+		};
+		enterFreeWalkPoseRef.current = () => {
+			const ext = extentsNoCameras(modelRef.current);
+			const cx = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? (ext.minX + ext.maxX) / 2 : 168;
+			const cz = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? (ext.minY + ext.maxY) / 2 : 108;
+			const spanZ = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? Math.max(120, ext.maxY - ext.minY) : 216;
+			const startZ = (Number.isFinite(ext.maxY) ? ext.maxY : 216) + Math.min(180, spanZ * .6);
+			applyingPose = true;
+			camera.fov = 62;
+			camera.updateProjectionMatrix();
+			camera.position.set(cx - spanZ * .2, 64, startZ);
+			controls.target.set(cx, 64, cz);
+			controls.update();
+			applyingPose = false;
+			requestRender();
+		};
+		window.addEventListener("keydown", onWalkKeyDown, true);
+		window.addEventListener("keyup", onWalkKeyUp, true);
+		window.addEventListener("blur", onWalkBlur);
+		renderer.domElement.addEventListener("wheel", onWalkWheel, {
+			passive: false,
+			capture: true
+		});
 		const onContextLost = (e) => {
 			e.preventDefault();
 		};
@@ -138524,7 +139967,11 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 		return () => {
 			renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
 			renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
-			window.removeEventListener("keydown", onWalkKey, true);
+			window.removeEventListener("keydown", onWalkKeyDown, true);
+			window.removeEventListener("keyup", onWalkKeyUp, true);
+			window.removeEventListener("blur", onWalkBlur);
+			renderer.domElement.removeEventListener("wheel", onWalkWheel, true);
+			stopWalkKeysLoop();
 			stopWalk?.();
 			resizeObserver.disconnect();
 			cancelAnimationFrame(frameId);
@@ -138546,6 +139993,9 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 				disposeGroupTree(siteContextGroup);
 				siteContextGroup = null;
 			}
+			scene.remove(skyDome.mesh);
+			skyDome.dispose();
+			for (const pl of interiorLights) scene.remove(pl);
 			contactShadowGeo.dispose();
 			contactShadowMat.dispose();
 			clayOverrideMat.dispose();
@@ -138569,10 +140019,15 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 	]);
 	(0, import_react.useEffect)(() => {
 		applyLightingRef.current();
-	}, [studioPreset, darkMode]);
+	}, [
+		studioPreset,
+		darkMode,
+		realistic
+	]);
 	const poseSig = camPoseSig(cameraView);
 	(0, import_react.useEffect)(() => {
 		applyCamRef.current(camViewRef.current);
+		setWasdWalkMode(!!camViewRef.current);
 	}, [poseSig]);
 	const liveSunSig = sunSig(effectiveCam);
 	(0, import_react.useEffect)(() => {
@@ -138649,6 +140104,35 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 		img.onload = () => onLog?.(`Exported ${cameraView.name} as PNG (${img.width} × ${img.height} px, ${scale}×).`, "result");
 		img.src = url;
 	};
+	const runRealisticCapture = (scale = renderScale, vignette = renderVignette) => {
+		setRenderBusy(true);
+		if (!realistic.enabled) setRealistic((prev) => ({
+			...prev,
+			enabled: true
+		}));
+		window.requestAnimationFrame(() => {
+			const info = captureRealisticRef.current(scale, vignette);
+			setRenderBusy(false);
+			if (!info) {
+				onLog?.("Realistic render capture failed on this graphics context.", "error");
+				return;
+			}
+			setRenderModalInfo(info);
+			onLog?.(`Rendered realistic ${getMoodProfile(info.mood).label} image (${info.width} × ${info.height} px).`, "result");
+		});
+	};
+	const selectRealisticMood = (mood) => {
+		const prof = getMoodProfile(mood);
+		setRealistic((prev) => ({
+			...prev,
+			enabled: true,
+			mood,
+			timeOfDay: prof.defaultTimeOfDay,
+			sunAzimuth: prof.defaultAzimuth,
+			exposure: prof.defaultExposure,
+			clouds: prof.defaultClouds
+		}));
+	};
 	if (preview) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "relative w-full h-full overflow-hidden select-none bg-stone-900",
 		"data-testid": "camera-preview-3d",
@@ -138660,6 +140144,7 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 	const btn = `px-2 py-1 rounded text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 ${darkMode ? "bg-stone-800 hover:bg-stone-700 text-stone-100" : "bg-stone-100 hover:bg-stone-200 text-stone-800"}`;
 	const panel = darkMode ? "bg-stone-900/95 border-stone-700 text-stone-100" : "bg-white/95 border-stone-200 text-stone-800";
 	const sp = effectiveCam?.sun?.enabled ? sunPosition(sun.latitude, dayOfYear(sun.month, sun.day), sun.hour) : null;
+	const activeWalkHud = !!cameraView || wasdWalkMode;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: `relative w-full h-full overflow-hidden select-none ${cameraView ? "bg-stone-800" : ""}`,
 		children: [
@@ -138690,6 +140175,52 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
+							"data-testid": "camera-walk-toggle-btn",
+							"aria-pressed": wasdWalkMode,
+							className: `${btn} ${wasdWalkMode ? "!bg-emerald-600 !text-white" : ""}`,
+							title: "WASD Walkthrough mode: W/A/S/D walk, Q/E height, Shift sprint, click-drag look around",
+							onClick: () => {
+								const next = !wasdWalkMode;
+								setWasdWalkMode(next);
+								onLog?.(next ? "WASD Walkthrough enabled: use W/A/S/D to walk, Q/E for height, Shift to sprint, and drag to look around." : "Orbit look mode enabled (WASD keys still walk through the plan).", "info");
+							},
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Footprints, { className: "w-3.5 h-3.5" }),
+								" ",
+								wasdWalkMode ? "Walk (WASD)" : "Orbit"
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+							"aria-label": "Walk speed",
+							"data-testid": "camera-walk-speed-select",
+							value: walkSpeed,
+							onChange: (e) => setWalkSpeed(e.target.value),
+							className: `px-1.5 py-1 rounded text-[11px] font-semibold border cursor-pointer ${darkMode ? "bg-stone-800 border-stone-700 text-stone-100" : "bg-stone-100 border-stone-300 text-stone-800"}`,
+							title: "Walking speed",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "slow",
+									children: "Slow"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "normal",
+									children: "Walk"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: "fast",
+									children: "Fast"
+								})
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: btn,
+							title: "Reset eye height to 5'-4\" and level horizon (R)",
+							onClick: () => resetWalkEyeLevelRef.current(),
+							children: "Eye 5'-4\""
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
 							className: btn,
 							"aria-label": "Save camera view",
 							title: "Store the current position and direction in this camera",
@@ -138713,6 +140244,23 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 							"aria-pressed": !!effectiveCam?.sun?.enabled,
 							onClick: () => setSunOpen((v) => !v),
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sun, { className: "w-3.5 h-3.5" }), " Sun"]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							"data-testid": "camera-render-btn",
+							"aria-pressed": realistic.enabled,
+							className: `${btn} ${realistic.enabled ? "!bg-amber-600 !text-white" : ""}`,
+							title: "Toggle Realistic 3D Rendering & open Render Studio",
+							onClick: () => {
+								if (!realistic.enabled) {
+									setRealistic((prev) => ({
+										...prev,
+										enabled: true
+									}));
+									setRenderStudioOpen(true);
+								} else setRenderStudioOpen((v) => !v);
+							},
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-3.5 h-3.5" }), " Realistic"]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "relative",
@@ -138992,10 +140540,219 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 					})
 				})]
 			}),
-			cameraView && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: `absolute bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg border shadow-md text-[11px] whitespace-nowrap z-10 ${panel}`,
+			activeWalkHud && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: `absolute ${cameraView ? "bottom-4" : "bottom-16"} left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg border shadow-md text-[11px] whitespace-nowrap z-20 flex items-center gap-2.5 ${panel}`,
 				"data-testid": "camera-walk-hint",
-				children: ["Drag = look around · ↑ ↓ walk · ← → turn · Shift+← → sidestep · PgUp / PgDn height · then ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Save view" })]
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Footprints, { className: "w-3.5 h-3.5" }), "WASD Walk"]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						ref: walkHudRef,
+						"data-testid": "walk-hud-readout",
+						className: "font-mono text-[11px] font-semibold",
+						children: "Eye 5'-4\""
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "text-stone-500 hidden md:inline",
+						children: "W/A/S/D move · Drag look · Q/E height · Shift sprint · R level"
+					}),
+					!cameraView && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: () => setWasdWalkMode(false),
+						className: "px-2 py-0.5 rounded bg-stone-700 hover:bg-stone-600 text-white text-[10px] font-semibold cursor-pointer",
+						children: "Exit Walk (Esc)"
+					})
+				]
+			}),
+			renderStudioOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				"data-testid": "realistic-render-studio",
+				className: `absolute top-14 right-3 z-30 w-72 rounded-xl border shadow-xl p-3 text-xs space-y-3 ${panel}`,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-between gap-2 pb-1.5 border-b border-stone-200 dark:border-stone-800",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-1.5 font-bold",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-4 h-4 text-amber-500" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Realistic 3D Render" })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-1.5",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								"data-testid": "realistic-mode-toggle",
+								"aria-pressed": realistic.enabled,
+								onClick: () => setRealistic((prev) => ({
+									...prev,
+									enabled: !prev.enabled
+								})),
+								className: `px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide cursor-pointer ${realistic.enabled ? "bg-amber-600 text-white" : darkMode ? "bg-stone-800 text-stone-300" : "bg-stone-200 text-stone-700"}`,
+								children: realistic.enabled ? "On" : "Off"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								"aria-label": "Close Realistic Render Studio",
+								onClick: () => setRenderStudioOpen(false),
+								className: "p-0.5 rounded hover:bg-stone-200 dark:hover:bg-stone-800 cursor-pointer",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-3.5 h-3.5" })
+							})]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "text-[10px] font-bold uppercase tracking-wider text-stone-500",
+							children: "Lighting Mood & Sky"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "grid grid-cols-3 gap-1",
+							children: Object.keys(REALISTIC_MOOD_PROFILES).map((m) => {
+								const prof = REALISTIC_MOOD_PROFILES[m];
+								const active = realistic.enabled && realistic.mood === m;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									"data-testid": `realistic-mood-${m}`,
+									onClick: () => selectRealisticMood(m),
+									className: `px-2 py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${active ? "bg-amber-600 text-white" : darkMode ? "bg-stone-800 text-stone-200 hover:bg-stone-700" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}`,
+									children: prof.shortLabel
+								}, m);
+							})
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex justify-between text-[11px]",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Sun Time" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
+								className: "font-mono",
+								children: formatHour12(realistic.timeOfDay)
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "range",
+							"aria-label": "Realistic sun time of day",
+							min: 5.5,
+							max: 20.5,
+							step: .25,
+							value: realistic.timeOfDay,
+							onChange: (e) => setRealistic((prev) => ({
+								...prev,
+								enabled: true,
+								timeOfDay: Number(e.target.value)
+							})),
+							className: "w-full accent-amber-500"
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex justify-between text-[11px]",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Sun Direction" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", {
+								className: "font-mono",
+								children: [Math.round(realistic.sunAzimuth), "°"]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "range",
+							"aria-label": "Realistic sun azimuth",
+							min: 0,
+							max: 360,
+							step: 5,
+							value: realistic.sunAzimuth,
+							onChange: (e) => setRealistic((prev) => ({
+								...prev,
+								enabled: true,
+								sunAzimuth: Number(e.target.value)
+							})),
+							className: "w-full accent-amber-500"
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "grid grid-cols-2 gap-2.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "space-y-1",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex justify-between text-[11px]",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Exposure" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
+									className: "font-mono",
+									children: realistic.exposure.toFixed(2)
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "range",
+								"aria-label": "Render exposure",
+								min: .75,
+								max: 1.6,
+								step: .04,
+								value: realistic.exposure,
+								onChange: (e) => setRealistic((prev) => ({
+									...prev,
+									enabled: true,
+									exposure: Number(e.target.value)
+								})),
+								className: "w-full accent-amber-500"
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "space-y-1",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex justify-between text-[11px]",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Interior Glow" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", {
+									className: "font-mono",
+									children: [Math.round(realistic.interiorGlow * 100), "%"]
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "range",
+								"aria-label": "Interior warm light glow",
+								min: 0,
+								max: 2,
+								step: .1,
+								value: realistic.interiorGlow,
+								onChange: (e) => setRealistic((prev) => ({
+									...prev,
+									enabled: true,
+									interiorGlow: Number(e.target.value)
+								})),
+								className: "w-full accent-amber-500"
+							})]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex justify-between text-[11px]",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Sky Clouds" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", {
+								className: "font-mono",
+								children: [Math.round(realistic.clouds * 100), "%"]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "range",
+							"aria-label": "Sky cloud cover",
+							min: 0,
+							max: 1,
+							step: .05,
+							value: realistic.clouds,
+							onChange: (e) => setRealistic((prev) => ({
+								...prev,
+								enabled: true,
+								clouds: Number(e.target.value)
+							})),
+							className: "w-full accent-amber-500"
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "flex items-center gap-2 text-[11px] cursor-pointer",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: realistic.hideDrafting,
+							onChange: (e) => setRealistic((prev) => ({
+								...prev,
+								hideDrafting: e.target.checked
+							}))
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Hide drafting grid & reference lines" })]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						"data-testid": "capture-realistic-render-btn",
+						disabled: renderBusy,
+						onClick: () => runRealisticCapture(renderScale, renderVignette),
+						className: "w-full py-2 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-3.5 h-3.5" }), renderBusy ? "Rendering…" : "Render Photoreal Image"]
+					})
+				]
 			}),
 			!cameraView && dockCollapsed && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 				type: "button",
@@ -139053,6 +140810,53 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 						title: "Click-drag over the 3D structure to select all (Left→Right = Window, Right→Left = Crossing). Tip: Shift+Drag also works anytime in Orbit mode.",
 						className: `px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${boxSelectMode3D ? "bg-blue-600 text-white" : darkMode ? "bg-stone-800 text-stone-200 hover:bg-stone-700" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}`,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SquareDashed, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Box Select" })]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-px h-5 bg-stone-300 dark:bg-stone-700 mx-0.5" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						"data-testid": "realistic-render-btn",
+						"aria-pressed": realistic.enabled,
+						"aria-label": "Realistic 3D Render",
+						onClick: () => {
+							setGroundOpen(false);
+							setIssuesOpen(false);
+							setLightingOpen(false);
+							if (!realistic.enabled) {
+								setRealistic((prev) => ({
+									...prev,
+									enabled: true
+								}));
+								setRenderStudioOpen(true);
+								onLog?.("Realistic 3D Render mode enabled: atmospheric sky, warm interior lighting, and realistic materials active.", "info");
+							} else setRenderStudioOpen((v) => !v);
+						},
+						title: "Enable realistic 3D architectural rendering with physical sky, sun & high-res image capture",
+						className: `px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${realistic.enabled ? "bg-amber-600 text-white" : darkMode ? "bg-stone-800 text-amber-300 hover:bg-stone-700" : "bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100"}`,
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-3.5 h-3.5" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Realistic" }),
+							realistic.enabled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlidersHorizontal, { className: "w-3 h-3 opacity-80" })
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						"data-testid": "start-wasd-walk-btn",
+						"aria-pressed": wasdWalkMode,
+						"aria-label": "Walkthrough with WASD controls",
+						onClick: () => {
+							if (onStartWalkthrough) onStartWalkthrough();
+							else {
+								const next = !wasdWalkMode;
+								setWasdWalkMode(next);
+								if (next) {
+									enterFreeWalkPoseRef.current();
+									onLog?.("WASD Walkthrough active: use W/A/S/D to walk, Q/E for eye height, Shift to sprint, and drag to look around.", "info");
+								}
+							}
+						},
+						title: "Walk through the floor plan in first-person with W/A/S/D keys and mouse-look",
+						className: `px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${wasdWalkMode ? "bg-emerald-600 text-white" : darkMode ? "bg-stone-800 text-stone-200 hover:bg-stone-700" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}`,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Footprints, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Walk" })]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-px h-5 bg-stone-300 dark:bg-stone-700 mx-0.5" }),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -139326,12 +141130,25 @@ var Canvas3D = (0, import_react.forwardRef)(({ model, selectedIds, onSelectIds, 
 							setGroundOpen(false);
 							setIssuesOpen(false);
 							setLightingOpen(false);
+							setRenderStudioOpen(false);
 							setDockCollapsed(true);
 						},
 						className: `ml-0.5 p-1 rounded cursor-pointer ${darkMode ? "hover:bg-stone-800 text-stone-400 hover:text-stone-100" : "hover:bg-stone-100 text-stone-500 hover:text-stone-800"}`,
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { className: "w-3.5 h-3.5" })
 					})
 				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RealisticRenderModal, {
+				renderInfo: renderModalInfo,
+				busy: renderBusy,
+				scale: renderScale,
+				vignette: renderVignette,
+				darkMode,
+				projectName: model.projectName,
+				onChangeScale: setRenderScale,
+				onToggleVignette: () => setRenderVignette((v) => !v),
+				onRerender: (s, v) => runRealisticCapture(s, v),
+				onClose: () => setRenderModalInfo(null)
 			})
 		]
 	});
@@ -147469,10 +149286,12 @@ var CYCLE = {
 	door: "window",
 	window: "glass"
 };
-/** Live orthographic elevation (N/S/E/W) with paint, split face, curtain-wall cells, tags and dimensions. */
+var INCH_PER_MM = 1 / 25.4;
+/** Live orthographic elevation (N/S/E/W) with paint, split face, curtain-wall cells, interactive level datums, tags and dimensions. */
 var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool, facadeTool, selectedIds, onSelectIds, onLog, darkMode }) => {
 	const wrapRef = (0, import_react.useRef)(null);
 	const svgRef = (0, import_react.useRef)(null);
+	const levelInputRef = (0, import_react.useRef)(null);
 	const [view, setView] = (0, import_react.useState)({
 		zoom: 1.8,
 		panX: 120,
@@ -147486,8 +149305,18 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 	const panRef = (0, import_react.useRef)(null);
 	/** Height grip drag on a selected door / window / wall opening (top = head, bottom = sill). */
 	const [hDrag, setHDrag] = (0, import_react.useState)(null);
+	/** Interactive hover / inline edit / vertical drag state for building level datums (Level 1, Level 2, Roof, ...). */
+	const [hoveredLevelId, setHoveredLevelId] = (0, import_react.useState)(null);
+	const [editingLevelId, setEditingLevelId] = (0, import_react.useState)(null);
+	const [editLevelInput, setEditLevelInput] = (0, import_react.useState)("");
+	const [editLevelError, setEditLevelError] = (0, import_react.useState)(null);
+	const [shiftLevelsAbove, setShiftLevelsAbove] = (0, import_react.useState)(false);
+	const [levelDrag, setLevelDrag] = (0, import_react.useState)(null);
 	const skipClickRef = (0, import_react.useRef)(false);
 	const fittedFor = (0, import_react.useRef)("");
+	const units = model.settings.units;
+	const levelLineInteractive = activeTool === "select";
+	const levelHeadInteractive = activeTool !== "dimension" && activeTool !== "dli";
 	view.zoom / SCREEN_PX_PER_MM;
 	const zoomKey = Math.round(Math.log(view.zoom) * 8);
 	const drawing = (0, import_react.useMemo)(() => computeElevation(model, dir, {
@@ -147518,6 +149347,9 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 	(0, import_react.useEffect)(() => {
 		if (fittedFor.current !== dir) {
 			fittedFor.current = dir;
+			setEditingLevelId(null);
+			setHoveredLevelId(null);
+			setLevelDrag(null);
 			requestAnimationFrame(fit);
 		}
 	}, [dir, fit]);
@@ -147528,6 +149360,12 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 			"tag"
 		].includes(activeTool)) setDimStart(null);
 	}, [activeTool]);
+	(0, import_react.useEffect)(() => {
+		if (editingLevelId) requestAnimationFrame(() => {
+			levelInputRef.current?.focus();
+			levelInputRef.current?.select();
+		});
+	}, [editingLevelId]);
 	const toWorld = (cx, cy) => {
 		const r = svgRef.current.getBoundingClientRect();
 		return {
@@ -147535,6 +149373,61 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 			y: (cy - r.top - view.panY) / view.zoom
 		};
 	};
+	const openLevelEditor = (0, import_react.useCallback)((datum) => {
+		setEditingLevelId(datum.id);
+		setEditLevelInput(formatLength(datum.elevation, units));
+		setEditLevelError(null);
+		setShiftLevelsAbove(false);
+	}, [units]);
+	const commitLevelElevation = (0, import_react.useCallback)((levelId, newElevation, shiftAbove) => {
+		const target = (model.levels || []).find((l) => l.id === levelId);
+		if (!target) return;
+		if (Math.abs(newElevation - target.elevation) < 1e-4) {
+			setEditingLevelId(null);
+			return;
+		}
+		const { nextModel, delta, updatedWallCount } = updateLevelElevationInModel(model, levelId, newElevation, { shiftAbove });
+		const formatted = formatLength(newElevation, units);
+		const deltaFmt = `${delta >= 0 ? "+" : "-"}${formatLength(Math.abs(delta), units)}`;
+		onUpdateModel(nextModel, `Set ${target.name} Height to ${formatted}`);
+		onLog(`${target.name} elevation changed to ${formatted} (Δ ${deltaFmt})${updatedWallCount > 0 ? ` · ${updatedWallCount} wall${updatedWallCount === 1 ? "" : "s"} updated` : ""}${shiftAbove ? " · shifted levels above" : ""}.`, "result");
+		setEditingLevelId(null);
+		setEditLevelError(null);
+	}, [
+		model,
+		onLog,
+		onUpdateModel,
+		units
+	]);
+	const handleApplyLevelInput = (0, import_react.useCallback)(() => {
+		if (!editingLevelId) return;
+		const parsed = parseLengthInput(editLevelInput, units);
+		if (parsed === null || !Number.isFinite(parsed)) {
+			setEditLevelError(units === "metric" ? "Enter a valid height (e.g. 3000mm, 3.2m, or 2743)" : "Enter a valid height (e.g. 10'-0\", 120\", or 10' 6\")");
+			return;
+		}
+		commitLevelElevation(editingLevelId, parsed, shiftLevelsAbove);
+	}, [
+		commitLevelElevation,
+		editLevelInput,
+		editingLevelId,
+		shiftLevelsAbove,
+		units
+	]);
+	const nudgeEditLevel = (0, import_react.useCallback)((deltaInches) => {
+		const parsed = parseLengthInput(editLevelInput, units);
+		const curDatum = drawing.levelDatums.find((d) => d.id === editingLevelId);
+		const base = parsed !== null && Number.isFinite(parsed) ? parsed : curDatum?.elevation ?? 0;
+		const next = Math.round((base + deltaInches) * 1e3) / 1e3;
+		setEditLevelInput(formatLength(next, units));
+		setEditLevelError(null);
+		requestAnimationFrame(() => levelInputRef.current?.focus());
+	}, [
+		drawing.levelDatums,
+		editLevelInput,
+		editingLevelId,
+		units
+	]);
 	const setWall = (wallId, fn, label) => {
 		onUpdateModel({
 			...model,
@@ -147551,6 +149444,10 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 		if (skipClickRef.current) {
 			skipClickRef.current = false;
 			return;
+		}
+		if (editingLevelId) {
+			setEditingLevelId(null);
+			setEditLevelError(null);
 		}
 		const p = toWorld(e.clientX, e.clientY);
 		const hit = hitTestElevation(drawing, p);
@@ -147638,8 +149535,8 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 				onLog("SPLIT FACE: too close to an existing split or the wall edge.", "error");
 				return;
 			}
-			setWall(t.wallId, () => next, `Split Face at ${formatLength(h, model.settings.units)}`);
-			onLog(`SPLIT FACE: split at ${formatLength(h, model.settings.units)}. Use PAINT (PT) to give each part its own finish.`, "result");
+			setWall(t.wallId, () => next, `Split Face at ${formatLength(h, units)}`);
+			onLog(`SPLIT FACE: split at ${formatLength(h, units)}. Use PAINT (PT) to give each part its own finish.`, "result");
 			return;
 		}
 		if (t.kind === "cw-cell") {
@@ -147693,7 +149590,6 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 		const dz = Math.round(-(hDrag.cur - hDrag.y0));
 		setHDrag(null);
 		if (Math.abs(dz) < .5) return;
-		const units = model.settings.units;
 		const next = model.entities.map((x) => {
 			if (x.id !== hDrag.id) return x;
 			if (x.type === "door") return hDrag.edge === "top" ? {
@@ -147720,6 +149616,49 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 		}, hDrag.edge === "top" ? "Change Opening Height (grip)" : "Change Sill Height (grip)");
 		onLog(`${hDrag.edge === "top" ? "Head" : "Sill"} moved ${dz > 0 ? "up" : "down"} ${formatLength(Math.abs(dz), units)}.`, "result");
 	};
+	const editingDatum = (0, import_react.useMemo)(() => editingLevelId ? drawing.levelDatums.find((d) => d.id === editingLevelId) || null : null, [drawing.levelDatums, editingLevelId]);
+	const parsedEditElev = (0, import_react.useMemo)(() => {
+		if (!editingLevelId) return null;
+		const v = parseLengthInput(editLevelInput, units);
+		return v !== null && Number.isFinite(v) ? v : null;
+	}, [
+		editLevelInput,
+		editingLevelId,
+		units
+	]);
+	const hoveredDatum = (0, import_react.useMemo)(() => hoveredLevelId ? drawing.levelDatums.find((d) => d.id === hoveredLevelId) || null : null, [drawing.levelDatums, hoveredLevelId]);
+	const levelBelowEditing = (0, import_react.useMemo)(() => {
+		if (!editingDatum) return null;
+		const sorted = [...drawing.levelDatums].sort((a, b) => a.elevation - b.elevation);
+		const idx = sorted.findIndex((d) => d.id === editingDatum.id);
+		return idx > 0 ? sorted[idx - 1] : null;
+	}, [drawing.levelDatums, editingDatum]);
+	const hasLevelsAboveEditing = (0, import_react.useMemo)(() => {
+		if (!editingDatum) return false;
+		return drawing.levelDatums.some((d) => d.elevation > editingDatum.elevation);
+	}, [drawing.levelDatums, editingDatum]);
+	const editorScreenPos = (0, import_react.useMemo)(() => {
+		if (!editingDatum) return null;
+		const wrap = wrapRef.current;
+		const svg = svgRef.current;
+		const w = wrap?.clientWidth || 1e3;
+		const h = wrap?.clientHeight || 600;
+		const topOffset = svg && wrap ? svg.getBoundingClientRect().top - wrap.getBoundingClientRect().top : 36;
+		const popW = 264;
+		const popH = hasLevelsAboveEditing ? 218 : 192;
+		const anchorX = view.panX + editingDatum.headBox.minX * view.zoom;
+		const anchorY = topOffset + view.panY + editingDatum.y * view.zoom;
+		return {
+			left: anchorX + 16 + popW <= w - 12 ? Math.max(12, anchorX + 12) : Math.max(12, Math.min(w - popW - 12, anchorX - popW - 12)),
+			top: Math.max(topOffset + 8, Math.min(h - popH - 12, anchorY - 44))
+		};
+	}, [
+		editingDatum,
+		hasLevelsAboveEditing,
+		view.panX,
+		view.panY,
+		view.zoom
+	]);
 	const exportPng = () => {
 		const b = drawing.bounds;
 		const z = 3;
@@ -147749,8 +149688,23 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 		};
 		img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 	};
-	const hint = activeTool === "paint" ? `PAINT (PT): click a wall face to apply ${finishDef(facadeTool.finish).label}` : activeTool === "splitface" ? "SPLIT FACE (SF): click a wall face at the height where the finish should change" : activeTool === "tag" ? "TAG (TG): click a wall face to tag its finish" : activeTool === "dimension" || activeTool === "dli" ? dimStart ? "DIMENSION: click the second point" : "DIMENSION: click the first point" : "Click to select · curtain-wall cells cycle Glass → Solid → Door → Window · wheel = zoom, drag = pan";
+	const hint = activeTool === "paint" ? `PAINT (PT): click a wall face to apply ${finishDef(facadeTool.finish).label}` : activeTool === "splitface" ? "SPLIT FACE (SF): click a wall face at the height where the finish should change" : activeTool === "tag" ? "TAG (TG): click a wall face to tag its finish" : activeTool === "dimension" || activeTool === "dli" ? dimStart ? "DIMENSION: click the second point" : "DIMENSION: click the first point" : "Click a level to edit height (or drag vertically) · click walls/openings to select · wheel = zoom";
 	const btn = (on) => `px-2 py-1 rounded text-xs font-semibold border cursor-pointer flex items-center gap-1 ${on ? "bg-amber-600 border-amber-600 text-white" : darkMode ? "border-stone-700 text-stone-300 hover:bg-stone-800" : "border-stone-300 text-stone-700 hover:bg-stone-100"}`;
+	const previewLevelOverlay = levelDrag?.moved ? {
+		id: levelDrag.id,
+		name: levelDrag.name,
+		origElev: levelDrag.origElev,
+		nextElev: levelDrag.curElev,
+		x0: drawing.levelDatums.find((d) => d.id === levelDrag.id)?.x0 ?? drawing.bounds.minX,
+		x1: drawing.levelDatums.find((d) => d.id === levelDrag.id)?.x1 ?? drawing.bounds.maxX
+	} : editingDatum && parsedEditElev !== null && Math.abs(parsedEditElev - editingDatum.elevation) > .01 ? {
+		id: editingDatum.id,
+		name: editingDatum.name,
+		origElev: editingDatum.elevation,
+		nextElev: parsedEditElev,
+		x0: editingDatum.x0,
+		x1: editingDatum.x1
+	} : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		ref: wrapRef,
 		className: `flex-1 h-full relative flex flex-col ${darkMode ? "bg-stone-950" : "bg-white"}`,
@@ -147815,7 +149769,7 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
 				ref: svgRef,
 				className: "flex-1 w-full select-none",
-				style: { cursor: activeTool === "paint" ? "cell" : activeTool === "splitface" ? "row-resize" : "default" },
+				style: { cursor: levelDrag?.moved ? "ns-resize" : activeTool === "paint" ? "cell" : activeTool === "splitface" ? "row-resize" : "default" },
 				"aria-label": `${dir} elevation`,
 				onWheel: (e) => {
 					const r = svgRef.current.getBoundingClientRect();
@@ -147843,6 +149797,27 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 					}
 				},
 				onPointerMove: (e) => {
+					if (levelDrag) {
+						const dyPx = Math.abs(e.clientY - levelDrag.startClientY);
+						if (!(levelDrag.moved || dyPx >= 4)) return;
+						const p = toWorld(e.clientX, e.clientY);
+						const rawElev = -p.y;
+						let snapped;
+						if (units === "metric") {
+							const stepMm = e.shiftKey ? 10 : 50;
+							snapped = Math.round(rawElev / INCH_PER_MM / stepMm) * stepMm * INCH_PER_MM;
+						} else {
+							const stepIn = e.shiftKey ? 6 : 1;
+							snapped = Math.round(rawElev / stepIn) * stepIn;
+						}
+						setLevelDrag({
+							...levelDrag,
+							curElev: snapped,
+							moved: true
+						});
+						setCursor(p);
+						return;
+					}
 					if (hDrag) {
 						const p = toWorld(e.clientX, e.clientY);
 						setHDrag({
@@ -147862,12 +149837,29 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 					}
 					const p = toWorld(e.clientX, e.clientY);
 					setCursor(p);
-					setHover(hitTestElevation(drawing, p));
+					setHover(hoveredLevelId ? null : hitTestElevation(drawing, p));
 				},
 				onPointerUp: () => {
 					panRef.current = null;
+					if (levelDrag) {
+						const drag = levelDrag;
+						setLevelDrag(null);
+						skipClickRef.current = true;
+						setTimeout(() => {
+							skipClickRef.current = false;
+						}, 0);
+						if (drag.moved) commitLevelElevation(drag.id, drag.curElev, false);
+						else {
+							const datum = drawing.levelDatums.find((d) => d.id === drag.id);
+							if (datum) openLevelEditor(datum);
+						}
+						return;
+					}
 					if (hDrag) {
 						skipClickRef.current = true;
+						setTimeout(() => {
+							skipClickRef.current = false;
+						}, 0);
 						commitHeightDrag();
 					}
 				},
@@ -147892,7 +149884,7 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 							strokeWidth: 2 / view.zoom,
 							pointerEvents: "none"
 						}, `sel-${i}`)),
-						hover && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polygon", {
+						hover && !hoveredLevelId && !levelDrag && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polygon", {
 							points: hover.poly.map((q) => `${q.x},${q.y}`).join(" "),
 							fill: activeTool === "paint" ? `${finishDef(facadeTool.finish).color}66` : "rgba(34,197,94,0.08)",
 							stroke: activeTool === "paint" || activeTool === "splitface" ? "#16a34a" : "#22C55E",
@@ -147909,6 +149901,141 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 							strokeDasharray: `${6 / view.zoom} ${4 / view.zoom}`,
 							pointerEvents: "none"
 						}),
+						levelHeadInteractive && drawing.levelDatums.map((datum) => {
+							const isHovered = hoveredLevelId === datum.id;
+							const isEditing = editingLevelId === datum.id;
+							const isDragging = levelDrag?.id === datum.id;
+							const active = isHovered || isEditing || isDragging;
+							const accent = isEditing || isDragging ? "#d97706" : "#0284c7";
+							const fillAccent = isEditing || isDragging ? "rgba(245,158,11,0.14)" : "rgba(14,165,233,0.12)";
+							const hitLineStroke = Math.max(10 / view.zoom, 3);
+							const hb = datum.headBox;
+							const padX = 2 / view.zoom;
+							const padY = 2 / view.zoom;
+							const startLevelPointer = (e) => {
+								if (e.button !== 0 || e.altKey) return;
+								e.stopPropagation();
+								svgRef.current?.setPointerCapture?.(e.pointerId);
+								setLevelDrag({
+									id: datum.id,
+									name: datum.name,
+									origElev: datum.elevation,
+									curElev: datum.elevation,
+									startClientY: e.clientY,
+									moved: false
+								});
+							};
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+								"data-testid": `elevation-level-${datum.id}`,
+								children: [
+									active && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+										pointerEvents: "none",
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
+												x1: datum.x0,
+												y1: datum.y,
+												x2: datum.x1,
+												y2: datum.y,
+												stroke: accent,
+												strokeWidth: 2.2 / view.zoom,
+												strokeDasharray: `${7 / view.zoom} ${3.5 / view.zoom}`
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+												cx: datum.bubbleCx,
+												cy: datum.y,
+												r: datum.bubbleR * 1.2,
+												fill: fillAccent,
+												stroke: accent,
+												strokeWidth: 2 / view.zoom
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+												x: hb.minX - padX,
+												y: hb.minY - padY,
+												width: hb.maxX - hb.minX + padX * 2,
+												height: hb.maxY - hb.minY + padY * 2,
+												rx: 3 / view.zoom,
+												fill: fillAccent,
+												stroke: accent,
+												strokeWidth: 1.4 / view.zoom
+											})
+										]
+									}),
+									levelLineInteractive && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+										"data-testid": `elevation-level-line-${datum.id}`,
+										x: datum.x0,
+										y: datum.y - hitLineStroke / 2,
+										width: Math.max(1, datum.x1 - datum.x0),
+										height: hitLineStroke,
+										fill: "transparent",
+										style: { cursor: "ns-resize" },
+										onPointerEnter: () => {
+											setHoveredLevelId(datum.id);
+											setHover(null);
+										},
+										onPointerLeave: () => {
+											setHoveredLevelId((prev) => prev === datum.id ? null : prev);
+										},
+										onPointerDown: startLevelPointer,
+										onClick: (e) => e.stopPropagation(),
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("title", { children: `${datum.name} (${formatLength(datum.elevation, units)}) — Click to edit height or drag vertically` })
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+										"data-testid": `elevation-level-head-${datum.id}`,
+										x: hb.minX - padX,
+										y: hb.minY - padY,
+										width: hb.maxX - hb.minX + padX * 2,
+										height: hb.maxY - hb.minY + padY * 2,
+										fill: "transparent",
+										style: { cursor: "pointer" },
+										onPointerEnter: () => {
+											setHoveredLevelId(datum.id);
+											setHover(null);
+										},
+										onPointerLeave: () => {
+											setHoveredLevelId((prev) => prev === datum.id ? null : prev);
+										},
+										onPointerDown: startLevelPointer,
+										onClick: (e) => e.stopPropagation(),
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("title", { children: `${datum.name} (${formatLength(datum.elevation, units)}) — Click to edit height or drag vertically` })
+									})
+								]
+							}, `lvl-int-${datum.id}`);
+						}),
+						previewLevelOverlay && (() => {
+							const yNew = -previewLevelOverlay.nextElev;
+							const delta = previewLevelOverlay.nextElev - previewLevelOverlay.origElev;
+							const deltaLabel = `${delta >= 0 ? "↑" : "↓"} ${formatLength(Math.abs(delta), units)}`;
+							const elevLabel = `${previewLevelOverlay.nextElev >= 0 ? "+" : ""}${formatLength(previewLevelOverlay.nextElev, units)}`;
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+								pointerEvents: "none",
+								"data-testid": "elevation-level-preview",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
+									x1: previewLevelOverlay.x0,
+									y1: yNew,
+									x2: previewLevelOverlay.x1 + 14 / view.zoom,
+									y2: yNew,
+									stroke: "#d97706",
+									strokeWidth: 2 / view.zoom,
+									strokeDasharray: `${6 / view.zoom} ${3 / view.zoom}`
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("text", {
+									x: previewLevelOverlay.x1 + 18 / view.zoom,
+									y: yNew,
+									fontSize: 11 / view.zoom,
+									fill: "#b45309",
+									dominantBaseline: "central",
+									fontFamily: "JetBrains Mono, monospace",
+									fontWeight: 700,
+									children: [
+										previewLevelOverlay.name,
+										": ",
+										elevLabel,
+										" (",
+										deltaLabel,
+										")"
+									]
+								})]
+							});
+						})(),
 						gripOpening && (() => {
 							const g = gripOpening;
 							const sz = 7 / view.zoom;
@@ -147934,7 +150061,7 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 									fontWeight: 700,
 									pointerEvents: "none",
 									children: [
-										formatLength(Math.abs(hDrag.cur - hDrag.y0), model.settings.units),
+										formatLength(Math.abs(hDrag.cur - hDrag.y0), units),
 										" ",
 										hDrag.cur < hDrag.y0 ? "↑" : "↓"
 									]
@@ -147978,9 +150105,155 @@ var FacadeElevationView = ({ model, dir, onChangeDir, onUpdateModel, activeTool,
 					]
 				})
 			}),
+			editingDatum && editorScreenPos && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				"data-testid": "level-elevation-editor",
+				style: {
+					left: editorScreenPos.left,
+					top: editorScreenPos.top
+				},
+				onPointerDown: (e) => e.stopPropagation(),
+				onClick: (e) => e.stopPropagation(),
+				className: `absolute z-30 w-66 rounded-lg border shadow-xl p-3 text-xs ${darkMode ? "bg-stone-900 border-stone-700 text-stone-100" : "bg-white border-stone-300 text-stone-900"}`,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-between gap-2 mb-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-1.5 font-semibold text-amber-600",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Layers$1, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [editingDatum.name, " Height"] })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => {
+								setEditingLevelId(null);
+								setEditLevelError(null);
+							},
+							className: `p-0.5 rounded cursor-pointer ${darkMode ? "hover:bg-stone-800 text-stone-400" : "hover:bg-stone-100 text-stone-500"}`,
+							title: "Close (Esc)",
+							"aria-label": "Close level editor",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-3.5 h-3.5" })
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: `block text-[11px] font-medium mb-1 ${darkMode ? "text-stone-400" : "text-stone-600"}`,
+						children: [
+							"Elevation (",
+							units === "metric" ? "mm / m" : "ft-in / in",
+							")"
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						ref: levelInputRef,
+						"data-testid": "level-elevation-input",
+						type: "text",
+						value: editLevelInput,
+						onChange: (e) => {
+							setEditLevelInput(e.target.value);
+							setEditLevelError(null);
+						},
+						onKeyDown: (e) => {
+							if (e.key === "Enter") {
+								e.preventDefault();
+								handleApplyLevelInput();
+							} else if (e.key === "Escape") {
+								e.preventDefault();
+								setEditingLevelId(null);
+								setEditLevelError(null);
+							}
+						},
+						placeholder: units === "metric" ? "e.g. 3000mm or 3.2m" : `e.g. 10'-0" or 120"`,
+						className: `w-full px-2 py-1.5 rounded border font-mono text-xs focus:outline-none focus:ring-2 focus:ring-amber-500 ${darkMode ? "bg-stone-950 border-stone-700 text-stone-100" : "bg-stone-50 border-stone-300 text-stone-900"}`
+					}),
+					editLevelError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "mt-1 text-[11px] text-red-500",
+						children: editLevelError
+					}) : levelBelowEditing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: `mt-1 text-[11px] font-mono ${darkMode ? "text-stone-400" : "text-stone-500"}`,
+						children: [
+							"Story height above ",
+							levelBelowEditing.name,
+							":",
+							" ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "font-semibold",
+								children: formatLength((parsedEditElev ?? editingDatum.elevation) - levelBelowEditing.elevation, units)
+							})
+						]
+					}) : null,
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "grid grid-cols-4 gap-1 mt-2",
+						children: (units === "metric" ? [
+							{
+								label: "-300",
+								delta: -300 * INCH_PER_MM
+							},
+							{
+								label: "-100",
+								delta: -100 * INCH_PER_MM
+							},
+							{
+								label: "+100",
+								delta: 100 * INCH_PER_MM
+							},
+							{
+								label: "+300",
+								delta: 300 * INCH_PER_MM
+							}
+						] : [
+							{
+								label: "-1'",
+								delta: -12
+							},
+							{
+								label: "-6\"",
+								delta: -6
+							},
+							{
+								label: "+6\"",
+								delta: 6
+							},
+							{
+								label: "+1'",
+								delta: 12
+							}
+						]).map((step) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => nudgeEditLevel(step.delta),
+							className: `py-1 rounded border text-[11px] font-mono font-medium cursor-pointer ${darkMode ? "border-stone-700 hover:bg-stone-800 text-stone-200" : "border-stone-300 hover:bg-stone-100 text-stone-700"}`,
+							children: step.label
+						}, step.label))
+					}),
+					hasLevelsAboveEditing && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: `flex items-center gap-1.5 mt-2 text-[11px] cursor-pointer select-none ${darkMode ? "text-stone-300" : "text-stone-700"}`,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							"data-testid": "level-shift-above-checkbox",
+							type: "checkbox",
+							checked: shiftLevelsAbove,
+							onChange: (e) => setShiftLevelsAbove(e.target.checked),
+							className: "accent-amber-600 rounded"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Also shift levels above by same Δ" })]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-end gap-1.5 mt-3",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => {
+								setEditingLevelId(null);
+								setEditLevelError(null);
+							},
+							className: `px-2.5 py-1 rounded text-xs border cursor-pointer ${darkMode ? "border-stone-700 text-stone-300 hover:bg-stone-800" : "border-stone-300 text-stone-700 hover:bg-stone-100"}`,
+							children: "Cancel"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							"data-testid": "level-elevation-apply",
+							onClick: handleApplyLevelInput,
+							className: "px-2.5 py-1 rounded text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white cursor-pointer",
+							children: "Apply"
+						})]
+					})
+				]
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: `absolute bottom-2 left-3 text-[11px] font-mono px-2 py-0.5 rounded ${darkMode ? "bg-stone-900/80 text-stone-300" : "bg-white/80 text-stone-600"}`,
-				children: [hover ? hover.target.kind === "wall" ? `Wall ${hover.target.exterior ? "exterior" : "interior"} face${hover.target.band !== null ? ` · band ${hover.target.band + 1}` : ""}` : hover.target.kind === "cw-cell" ? `Curtain panel ${hover.target.col + 1},${hover.target.row + 1}` : hover.target.kind : `${dir.toUpperCase()} ELEVATION`, cursor ? `  ·  z = ${formatLength(-cursor.y, model.settings.units)}` : ""]
+				children: [levelDrag?.moved ? `${levelDrag.name} → ${formatLength(levelDrag.curElev, units)} (release to apply)` : hoveredDatum ? `${hoveredDatum.name} (${formatLength(hoveredDatum.elevation, units)}) · Click to edit height · Drag vertically to move` : hover ? hover.target.kind === "wall" ? `Wall ${hover.target.exterior ? "exterior" : "interior"} face${hover.target.band !== null ? ` · band ${hover.target.band + 1}` : ""}` : hover.target.kind === "cw-cell" ? `Curtain panel ${hover.target.col + 1},${hover.target.row + 1}` : hover.target.kind : `${dir.toUpperCase()} ELEVATION`, cursor && !hoveredDatum && !levelDrag?.moved ? `  ·  z = ${formatLength(-cursor.y, units)}` : ""]
 			})
 		]
 	});
@@ -155755,8 +158028,38 @@ function App() {
 		setSelectedIds([id]);
 		setActiveCameraId(id);
 		setViewMode("3d");
-		logMessage(`Opened ${cam.name} (${fovLabel(cam.fov)}). Drag to look around, arrow keys to walk, then Save view.`, "info");
+		logMessage(`Opened ${cam.name} (${fovLabel(cam.fov)}). Use W/A/S/D to walk, Q/E for height, drag to look around, then Save view.`, "info");
 	}, [logMessage, model.entities]);
+	const startWasdWalkthrough = (0, import_react.useCallback)(() => {
+		setDrawingPoints([]);
+		setActiveTool("select");
+		if (activeCamera) {
+			setViewMode("3d");
+			logMessage(`WASD Walkthrough active in ${activeCamera.name}: W/A/S/D walk, Q/E height, Shift sprint, drag to look.`, "info");
+			return;
+		}
+		if (cameras.length > 0) {
+			const first = cameras[0];
+			setSelectedIds([first.id]);
+			setActiveCameraId(first.id);
+			setViewMode("3d");
+			logMessage(`WASD Walkthrough active in ${first.name}: W/A/S/D walk, Q/E height, Shift sprint, drag to look.`, "info");
+			return;
+		}
+		const quickCam = createQuickWalkthroughCamera(model, activeLevelId);
+		updateEntities([...model.entities, quickCam], `Start WASD Walkthrough (${quickCam.name})`);
+		setSelectedIds([quickCam.id]);
+		setActiveCameraId(quickCam.id);
+		setViewMode("3d");
+		logMessage(`Started WASD Walkthrough (${quickCam.name}): use W/A/S/D to walk through the plan, Q/E for eye height, Shift to sprint, and drag to look around.`, "result");
+	}, [
+		activeCamera,
+		activeLevelId,
+		cameras,
+		logMessage,
+		model,
+		updateEntities
+	]);
 	const placeCamera = (0, import_react.useCallback)((position, target, fov) => {
 		const cam = makeCamera({
 			id: `cam-${Date.now()}`,
@@ -157096,7 +159399,8 @@ function App() {
 							},
 							onDelete: deleteCamera,
 							onPlayWalkthrough: runWalkthrough,
-							onNewCamera: () => handleActivateTool("camera")
+							onNewCamera: () => handleActivateTool("camera"),
+							onStartWasdWalk: startWasdWalkthrough
 						}),
 						selectedEntities,
 						allEntities: model.entities,
@@ -157517,6 +159821,7 @@ function App() {
 										},
 										onCameraChange: updateCamera,
 										onCloseCameraView: () => setActiveCameraId(null),
+										onStartWalkthrough: startWasdWalkthrough,
 										onLog: logMessage,
 										ground: ground3d,
 										onGroundChange: setGround3d,

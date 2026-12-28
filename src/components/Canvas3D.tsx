@@ -6,13 +6,36 @@ import {
   cameraFromEye3D,
   dayOfYear,
   DEFAULT_SUN,
+  formatCompassHeading,
   fovLabel,
   formatSunTime,
   horizontalToVerticalFov,
+  stepFirstPersonCamera,
   sunPosition,
+  WALK_SPEED_IN_PER_SEC,
   walkthroughDuration,
   walkthroughPose,
+  type WalkSpeedPreset,
 } from '../engine/camera';
+import {
+  applyRealisticMaterialPass,
+  computeInteriorLightPositions,
+  createRealisticSkyDome,
+  DEFAULT_REALISTIC_SETTINGS,
+  formatHour12,
+  getMoodProfile,
+  getRealisticGroundTextures,
+  postProcessRenderCanvas,
+  REALISTIC_MOOD_PROFILES,
+  sunDirFromTimeAndAzimuth,
+  updateRealisticSkyDome,
+  type RealisticMood,
+  type RealisticRenderSettings,
+} from '../engine/realisticRender3d';
+import {
+  RealisticRenderModal,
+  type CapturedRenderInfo,
+} from './RealisticRenderModal';
 import type { CameraEntity, CameraSun } from '../types/model';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -49,9 +72,11 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Footprints,
   Layers as LayersIcon,
   RotateCcw,
   Save,
+  SlidersHorizontal,
   Sparkles,
   Sun as SunIcon,
   Trees,
@@ -206,6 +231,8 @@ interface Canvas3DProps {
   onSaveCameraView?: (cam: CameraEntity) => void;
   onCameraChange?: (cam: CameraEntity, label: string) => void;
   onCloseCameraView?: () => void;
+  /** Opens/starts a Camera WASD walkthrough (if omitted, toggles local 3D walk mode). */
+  onStartWalkthrough?: () => void;
   onLog?: (msg: string, kind?: 'info' | 'result' | 'error') => void;
   /** BELOW GRADE: ground opacity / hide / X-ray (kept by the app across view switches) */
   ground?: GroundState;
@@ -283,6 +310,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       onSaveCameraView,
       onCameraChange,
       onCloseCameraView,
+      onStartWalkthrough,
       onLog,
       ground = DEFAULT_GROUND_STATE,
       onGroundChange,
@@ -354,6 +382,27 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
     const [twoFinger3dMode, setTwoFinger3dMode] = useState<'dolly-pan' | 'dolly-rotate'>('dolly-pan');
     const [twoFinger3dActive, setTwoFinger3dActive] = useState<string | null>(null);
     const setTwoFingerControlsRef = useRef<(mode: 'dolly-pan' | 'dolly-rotate') => void>(() => {});
+    // Realistic 3D Rendering state & Render Studio modal
+    const [realistic, setRealistic] = useState<RealisticRenderSettings>(DEFAULT_REALISTIC_SETTINGS);
+    const realisticRef = useRef<RealisticRenderSettings>(realistic);
+    realisticRef.current = realistic;
+    const [renderStudioOpen, setRenderStudioOpen] = useState(false);
+    const [renderModalInfo, setRenderModalInfo] = useState<CapturedRenderInfo | null>(null);
+    const [renderBusy, setRenderBusy] = useState(false);
+    const [renderScale, setRenderScale] = useState<1 | 2 | 3>(2);
+    const [renderVignette, setRenderVignette] = useState(true);
+    const captureRealisticRef = useRef<(scale: 1 | 2 | 3, vignette: boolean) => CapturedRenderInfo | null>(() => null);
+    // First-person WASD Walkthrough state (active by default in Camera View, toggleable in Free 3D)
+    const [wasdWalkMode, setWasdWalkMode] = useState<boolean>(!!cameraView);
+    const wasdWalkRef = useRef<boolean>(wasdWalkMode);
+    wasdWalkRef.current = wasdWalkMode;
+    const [walkSpeed, setWalkSpeed] = useState<WalkSpeedPreset>('normal');
+    const walkSpeedRef = useRef<WalkSpeedPreset>(walkSpeed);
+    walkSpeedRef.current = walkSpeed;
+    const walkHudRef = useRef<HTMLSpanElement>(null);
+    const resetWalkEyeLevelRef = useRef<() => void>(() => {});
+    const enterFreeWalkPoseRef = useRef<() => void>(() => {});
+
     const effectiveCam: CameraEntity | null = cameraView ? (sunDraft ? { ...cameraView, sun: sunDraft } : cameraView) : null;
     const camViewRef = useRef<CameraEntity | null>(effectiveCam);
     camViewRef.current = effectiveCam;
@@ -421,6 +470,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       const renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,
         powerPreference: 'high-performance',
+        preserveDrawingBuffer: true,
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -430,7 +480,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
       );
       renderer.shadowMap.enabled = !isSoftwareGl;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
 
       const width = container.clientWidth || 800;
       const height = container.clientHeight || 600;
@@ -545,14 +595,25 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       rimLight.position.set(-460, 340, -380);
       scene.add(rimLight);
 
+      // Realistic procedural atmospheric sky dome & warm architectural interior bounce lights
+      const skyDome = createRealisticSkyDome();
+      scene.add(skyDome.mesh);
+      const interiorLights: THREE.PointLight[] = Array.from({ length: 3 }, () => {
+        const pl = new THREE.PointLight(0xffe0b2, 0, 360, 2.0);
+        pl.castShadow = false;
+        pl.visible = false;
+        scene.add(pl);
+        return pl;
+      });
+
       const clayOverrideMat = new THREE.MeshStandardMaterial({
         color: 0xe7e5e4,
         roughness: 0.86,
         metalness: 0.02,
       });
 
-      // Ground reference plane + procedural studio texture + soft radial contact shadow
-      const groundGeo = new THREE.PlaneGeometry(2800, 2800);
+      // Ground reference plane (seamless large circular horizon disc) + procedural studio texture + soft radial contact shadow
+      const groundGeo = new THREE.CircleGeometry(7200, 64);
       groundGeo.rotateX(-Math.PI / 2);
       const studioGroundMap = getStudioGroundTexture(
         darkModeRef.current,
@@ -775,6 +836,9 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
 
       /** Hide everything that must not paint the cut caps (ground, grid, lines, see-through meshes). */
       function renderFrame() {
+        if (skyDome.mesh.visible) {
+          skyDome.mesh.position.copy(camera.position);
+        }
         if (!sbox) {
           renderer.clippingPlanes = [];
           renderer.render(scene, viewCam());
@@ -855,6 +919,15 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             }
           }
         }
+        const wh = walkHudRef.current;
+        if (wh && (camViewRef.current || wasdWalkRef.current)) {
+          const dx = controls.target.x - camera.position.x;
+          const dz = controls.target.z - camera.position.z;
+          const yawDeg = (((Math.atan2(dx, -dz) * 180) / Math.PI) % 360 + 360) % 360;
+          const baseZ = camViewRef.current?.baseZ ?? 0;
+          const eyeAbove = camera.position.y - baseZ;
+          wh.textContent = `Eye ${formatElevation(eyeAbove, unitsRef.current)} · ${formatCompassHeading(yawDeg)}`;
+        }
       }
 
       /** Ground / grid / grade line / badge for the current eye height (material changes only). */
@@ -862,26 +935,30 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       applyNavRef.current = () => {
         const inCam = !!camViewRef.current;
         const g = navRef.current.ground;
+        const realAbove = realisticRef.current.enabled && camera.position.y >= 0 && !g.hidden && !g.xray;
         const app = groundAppearance(camera.position.y, g, hasFoundations);
-        groundMesh.visible = app.visible;
-        contactShadowMesh.visible = app.visible && !app.below && !hasFoundations;
+        groundMesh.visible = realAbove ? true : app.visible;
+        contactShadowMesh.visible = realAbove ? true : app.visible && !app.below && !hasFoundations;
         if (siteContextGroup) {
-          siteContextGroup.visible = siteContextOnRef.current && app.visible && !app.below && !hasFoundations;
+          siteContextGroup.visible = siteContextOnRef.current && (realAbove || (app.visible && !app.below && !hasFoundations));
         }
-        const transparent = app.opacity < 0.999;
-        const key = `${transparent}|${app.doubleSided}`;
-        groundMat.opacity = app.opacity;
+        const effOpacity = realAbove ? 1 : app.opacity;
+        const transparent = effOpacity < 0.999;
+        const doubleSided = realAbove ? false : app.doubleSided;
+        const key = `${transparent}|${doubleSided}`;
+        groundMat.opacity = effOpacity;
         if (key !== lastGroundKey) {
           lastGroundKey = key;
           groundMat.transparent = transparent;
           groundMat.depthWrite = !transparent;
-          groundMat.side = app.doubleSided ? THREE.DoubleSide : THREE.FrontSide;
+          groundMat.side = doubleSided ? THREE.DoubleSide : THREE.FrontSide;
           groundMat.needsUpdate = true;
         }
         (gridHelper.material as THREE.LineBasicMaterial).opacity = app.gridOpacity;
-        gridHelper.visible = !inCam && !g.hidden;
-        gradeGroup.visible = app.below && !inCam;
-        if (app.below && !inCam) {
+        const hideDraftingReal = realisticRef.current.enabled && realisticRef.current.hideDrafting;
+        gridHelper.visible = !inCam && !g.hidden && !hideDraftingReal;
+        gradeGroup.visible = app.below && !inCam && !hideDraftingReal;
+        if (app.below && !inCam && !hideDraftingReal) {
           const dist = camera.position.distanceTo(gradeLabel.position);
           const k = Math.max(0.4, dist / 900);
           gradeLabel.scale.set(64 * k, 16 * k, 1);
@@ -946,7 +1023,13 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             h = Math.round(cw / a);
           }
         }
-        renderer.setSize(Math.max(1, w), Math.max(1, h));
+        const targetW = Math.max(1, w);
+        const targetH = Math.max(1, h);
+        const prevSize = renderer.getSize(new THREE.Vector2());
+        const sizeChanged = Math.round(prevSize.x) !== targetW || Math.round(prevSize.y) !== targetH;
+        if (sizeChanged) {
+          renderer.setSize(targetW, targetH);
+        }
         const st = renderer.domElement.style;
         st.position = 'absolute';
         st.left = `${Math.round((cw - w) / 2)}px`;
@@ -954,6 +1037,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         camera.aspect = w / Math.max(1, h);
         if (c) camera.fov = horizontalToVerticalFov(c.fov, camera.aspect);
         camera.updateProjectionMatrix();
+        return sizeChanged;
       }
 
       function setPose(c: CameraEntity) {
@@ -1018,10 +1102,134 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         }
       }
 
-      /** Sun for camera views OR Studio PBR lighting presets (Daylight / Golden / Blue Hour / Clay). */
+      /** Sun for camera views, Realistic Architectural Render mode, OR Studio PBR lighting presets. */
       applyLightingRef.current = () => {
         const c = camViewRef.current;
         const sun = c?.sun?.enabled ? c.sun : null;
+        const rs = realisticRef.current;
+
+        if (rs.enabled) {
+          const profile = getMoodProfile(rs.mood);
+          scene.overrideMaterial = null;
+
+          const ext = extentsNoCameras(modelRef.current);
+          const cx = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? (ext.minX + ext.maxX) / 2 : 168;
+          const cz = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? (ext.minY + ext.maxY) / 2 : 108;
+          const span = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX)
+            ? Math.max(360, ext.maxX - ext.minX, ext.maxY - ext.minY)
+            : 400;
+          const R = span * 2.2 + 950;
+
+          let sunVec: THREE.Vector3;
+          let altitudeDeg: number;
+          if (sun) {
+            const sp = sunPosition(sun.latitude, dayOfYear(sun.month, sun.day), sun.hour);
+            sunVec = new THREE.Vector3(sp.dir.x, Math.max(0.05, sp.dir.y), sp.dir.z).normalize();
+            altitudeDeg = sp.altitude;
+          } else {
+            const calc = sunDirFromTimeAndAzimuth(rs.timeOfDay, rs.sunAzimuth);
+            sunVec = calc.dir;
+            altitudeDeg = calc.altitudeDeg;
+          }
+
+          skyDome.mesh.visible = true;
+          updateRealisticSkyDome(skyDome, rs, sunVec);
+          scene.background = new THREE.Color(profile.horizonColor);
+          scene.fog = new THREE.FogExp2(profile.fogColor, profile.fogDensity);
+          scene.environmentIntensity = profile.envIntensity;
+          renderer.toneMappingExposure = rs.exposure;
+
+          dirLight.position.set(cx + sunVec.x * R, Math.max(40, sunVec.y * R), cz + sunVec.z * R);
+          dirLight.target.position.set(cx, 0, cz);
+          dirLight.target.updateMatrixWorld();
+
+          const altScale = Math.max(0.35, Math.min(1.12, Math.sqrt(Math.max(0.06, sunVec.y)) * 1.12));
+          dirLight.color.setHex(profile.keyColor);
+          dirLight.intensity = profile.keyIntensity * (rs.mood === 'twilight' ? 1 : altScale);
+          hemiLight.color.setHex(profile.hemiSky);
+          hemiLight.groundColor.setHex(profile.hemiGround);
+          hemiLight.intensity = profile.hemiIntensity;
+          rimLight.color.setHex(profile.rimColor);
+          rimLight.intensity = profile.rimIntensity;
+          rimLight.position.set(cx - sunVec.x * R * 0.7, Math.max(220, sunVec.y * R * 0.6), cz - sunVec.z * R * 0.7);
+
+          const shadowHalf = Math.max(d, span * 0.95 + 220);
+          const sc = dirLight.shadow.camera;
+          sc.left = -shadowHalf;
+          sc.right = shadowHalf;
+          sc.top = shadowHalf;
+          sc.bottom = -shadowHalf;
+          sc.near = 10;
+          sc.far = R * 2.2 + span;
+          sc.updateProjectionMatrix();
+          if (!isSoftwareGl && dirLight.shadow.mapSize.x < 2048) {
+            dirLight.shadow.mapSize.set(2048, 2048);
+            dirLight.shadow.map?.dispose();
+            dirLight.shadow.map = null as unknown as THREE.WebGLRenderTarget;
+          }
+          ensureShadows(!isSoftwareGl && altitudeDeg > -2);
+
+          // Warm architectural interior room lights (calibrated physical decay = 2)
+          const lightPositions = computeInteriorLightPositions(modelRef.current);
+          const interiorPower = profile.interiorLightIntensity * rs.interiorGlow;
+          for (let i = 0; i < interiorLights.length; i++) {
+            const pl = interiorLights[i];
+            if (i < lightPositions.length && interiorPower > 0.01) {
+              const p = lightPositions[i];
+              pl.position.set(p.x, p.y, p.z);
+              pl.color.setHex(profile.interiorLightColor);
+              pl.intensity = interiorPower * 55;
+              pl.distance = Math.max(320, span * 0.95);
+              pl.visible = true;
+            } else {
+              pl.intensity = 0;
+              pl.visible = false;
+            }
+          }
+
+          // Upgrade ground texture to realistic landscape lawn (except studio cyclorama)
+          if (rs.mood !== 'studio') {
+            const realGround = getRealisticGroundTextures(maxAnisotropy);
+            if (realGround && groundMat.map !== realGround.map) {
+              groundMat.map = realGround.map;
+              groundMat.bumpMap = realGround.bumpMap;
+              groundMat.bumpScale = 1.6;
+              groundMat.roughness = 0.96;
+              groundMat.color.setHex(0xffffff);
+              groundMat.needsUpdate = true;
+            }
+          } else {
+            const studioTex = getStudioGroundTexture(false, maxAnisotropy);
+            if (groundMat.map !== studioTex || groundMat.bumpMap !== null) {
+              groundMat.map = studioTex;
+              groundMat.bumpMap = null;
+              groundMat.roughness = 0.88;
+              groundMat.color.setHex(0xf3f2ef);
+              groundMat.needsUpdate = true;
+            }
+          }
+
+          applyRealisticMaterialPass(bimGroup, true, rs.hideDrafting);
+          requestRender();
+          return;
+        }
+
+        // Standard Studio PBR / Drafting Mode: hide sky dome & interior lights, restore ground & materials
+        skyDome.mesh.visible = false;
+        for (const pl of interiorLights) {
+          pl.intensity = 0;
+          pl.visible = false;
+        }
+        const nextStudioGroundTex = getStudioGroundTexture(darkModeRef.current, maxAnisotropy);
+        if (groundMat.map !== nextStudioGroundTex || groundMat.bumpMap !== null) {
+          groundMat.map = nextStudioGroundTex;
+          groundMat.bumpMap = null;
+          groundMat.roughness = 0.94;
+          groundMat.color.setHex(nextStudioGroundTex ? 0xffffff : darkModeRef.current ? 0x1c1917 : 0xd6d3d1);
+          groundMat.needsUpdate = true;
+        }
+        applyRealisticMaterialPass(bimGroup, false, false);
+
         if (sun) {
           scene.overrideMaterial = null;
           const sp = sunPosition(sun.latitude, dayOfYear(sun.month, sun.day), sun.hour);
@@ -2717,6 +2925,95 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         return url;
       };
 
+      // High-resolution Realistic Architectural Render capture (works in Free 3D AND Camera views)
+      captureRealisticRef.current = (scale, vignette) => {
+        const gl = renderer.getContext();
+        const maxDim = Math.min(
+          renderer.capabilities.maxTextureSize || 4096,
+          (gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number) || 4096,
+          ((gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array) || [4096])[0],
+          isSoftwareGl ? 1600 : 3840
+        );
+        const curSize = renderer.getSize(new THREE.Vector2());
+        const baseW = Math.max(800, Math.round(curSize.x));
+        const baseH = Math.max(450, Math.round(curSize.y));
+        const desiredW = baseW * scale;
+        const desiredH = baseH * scale;
+        const k = Math.min(1, maxDim / Math.max(desiredW, desiredH));
+        const w = Math.max(320, Math.floor(desiredW * k));
+        const h = Math.max(240, Math.floor(desiredH * k));
+
+        const prevPr = renderer.getPixelRatio();
+        const prevStyle = { left: renderer.domElement.style.left, top: renderer.domElement.style.top };
+        const prevGrid = gridHelper.visible;
+        const prevGrade = gradeGroup.visible;
+        const prevSbVis = sbGroup.visible;
+        const prevReal = realisticRef.current;
+        const prevShadows = shadowsOn;
+
+        try {
+          if (!prevReal.enabled) {
+            realisticRef.current = { ...prevReal, enabled: true };
+            applyLightingRef.current();
+          }
+          applyNavRef.current();
+          // Enable real architectural sun shadows during the high-res render capture frame
+          ensureShadows(true);
+          gridHelper.visible = false;
+          gradeGroup.visible = false;
+          sbGroup.visible = false;
+          renderer.setPixelRatio(1);
+          renderer.setSize(w, h, false);
+          camera.aspect = w / h;
+          if (camViewRef.current) {
+            camera.fov = horizontalToVerticalFov(camViewRef.current.fov, camera.aspect);
+            applyCameraProjection(camViewRef.current);
+          } else {
+            camera.updateProjectionMatrix();
+          }
+          if (skyDome.mesh.visible) {
+            skyDome.mesh.position.copy(camera.position);
+          }
+          renderFrame();
+          const activeMood = realisticRef.current.mood;
+          const profile = getMoodProfile(activeMood);
+          const camLabel = camViewRef.current ? camViewRef.current.name : '3D Perspective';
+          const dataUrl = postProcessRenderCanvas(renderer.domElement, activeMood, {
+            vignette,
+            watermark: `${modelRef.current.projectName || 'ARCHIFORMA'} · ${profile.shortLabel}`,
+          });
+          return {
+            dataUrl,
+            width: w,
+            height: h,
+            mood: activeMood,
+            scale,
+            cameraLabel: camLabel,
+            timestamp: new Date().toLocaleTimeString(),
+          };
+        } catch {
+          return null;
+        } finally {
+          realisticRef.current = prevReal;
+          ensureShadows(prevShadows);
+          gridHelper.visible = prevGrid;
+          gradeGroup.visible = prevGrade;
+          sbGroup.visible = prevSbVis;
+          renderer.setPixelRatio(prevPr);
+          renderer.setSize(curSize.x, curSize.y);
+          renderer.domElement.style.left = prevStyle.left;
+          renderer.domElement.style.top = prevStyle.top;
+          camera.aspect = curSize.x / Math.max(1, curSize.y);
+          if (camViewRef.current) {
+            camera.fov = horizontalToVerticalFov(camViewRef.current.fov, camera.aspect);
+          }
+          camera.updateProjectionMatrix();
+          applyLightingRef.current();
+          applyNavRef.current();
+          requestRender();
+        }
+      };
+
       let stopWalk: (() => void) | null = null;
       stopWalkRef.current = () => stopWalk?.();
       walkRef.current = (cams, opts = {}) =>
@@ -3042,6 +3339,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         | null
         | { kind: 'face'; face: BoxFace }
         | { kind: 'vertical'; lastY: number }
+        | { kind: 'fps-look'; lastX: number; lastY: number; moved: boolean }
         | {
             kind: 'marquee';
             startX: number;
@@ -3063,6 +3361,22 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             suppressClick = true;
             controls.enabled = false;
             setHot(f);
+            renderer.domElement.style.cursor = 'grabbing';
+            return;
+          }
+          // First-person WASD Walkthrough mouse-look: left-drag rotates camera in place around eye
+          if (
+            e.target === renderer.domElement &&
+            (camViewRef.current || wasdWalkRef.current) &&
+            wasdWalkRef.current &&
+            !paintRef.current.on &&
+            !boxSelectMode3DRef.current &&
+            !walking
+          ) {
+            e.stopImmediatePropagation();
+            e.preventDefault();
+            drag = { kind: 'fps-look', lastX: e.clientX, lastY: e.clientY, moved: false };
+            controls.enabled = false;
             renderer.domElement.style.cursor = 'grabbing';
             return;
           }
@@ -3111,6 +3425,34 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             sbox = dragSectionBoxFace(sbox, drag.face, v);
             applySectionBoxRef.current();
           }
+        } else if (drag.kind === 'fps-look') {
+          const dx = e.clientX - drag.lastX;
+          const dy = e.clientY - drag.lastY;
+          drag.lastX = e.clientX;
+          drag.lastY = e.clientY;
+          if (Math.abs(dx) + Math.abs(dy) > 1) drag.moved = true;
+          const sens = 0.0045;
+          const next = stepFirstPersonCamera(
+            camera.position,
+            controls.target,
+            {
+              forward: 0,
+              right: 0,
+              up: 0,
+              yawDeltaRad: -dx * sens,
+              pitchDeltaRad: -dy * sens,
+            },
+            0
+          );
+          applyingPose = true;
+          camera.position.set(next.eye.x, next.eye.y, next.eye.z);
+          controls.target.set(next.look.x, next.look.y, next.look.z);
+          camera.lookAt(controls.target);
+          camera.updateMatrixWorld();
+          applyingPose = false;
+          if (camViewRef.current) camDirtyRef.current(true);
+          updateOverlayDom();
+          requestRender();
         } else if (drag.kind === 'vertical') {
           const dy = e.clientY - drag.lastY;
           drag.lastY = e.clientY;
@@ -3140,6 +3482,11 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           : boxSelectMode3DRef.current
           ? 'crosshair'
           : '';
+        if (finished.kind === 'fps-look') {
+          if (finished.moved) suppressClick = true;
+          window.setTimeout(() => (suppressClick = false), 0);
+          return;
+        }
         if (finished.kind === 'marquee') {
           hideMarquee3D();
           if (finished.moved) {
@@ -3332,46 +3679,234 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
         const w = container.clientWidth;
         const h = container.clientHeight;
         if (w > 0 && h > 0) {
-          fitCanvas();
-          requestRender();
+          const changed = fitCanvas();
+          if (changed) {
+            if (camViewRef.current) applyCameraProjection(camViewRef.current);
+            applyNavRef.current();
+            renderFrame();
+          } else {
+            requestRender();
+          }
         }
       });
       resizeObserver.observe(container);
 
-      // WALK inside a camera view: ↑/↓ forward / back, ←/→ turn, Shift+←/→ step sideways,
-      // PgUp / PgDn raise / lower the eye. Shift = bigger steps.
-      const onWalkKey = (e: KeyboardEvent) => {
-        if (!camViewRef.current || previewRef.current || walking) return;
+      // FIRST-PERSON WASD WALKTHROUGH: W/S forward/back, A/D strafe, Q/E (or PgUp/PgDn) height,
+      // Arrow keys walk/turn, Shift sprint, R level horizon, Wheel step forward/back.
+      const heldWalkKeys = new Set<string>();
+      let walkLoopActive = false;
+      let walkLoopHandle = 0;
+      let walkLastTs = 0;
+
+      const WALK_KEY_CODES = new Set([
+        'KeyW',
+        'KeyA',
+        'KeyS',
+        'KeyD',
+        'KeyQ',
+        'KeyE',
+        'ArrowUp',
+        'ArrowDown',
+        'ArrowLeft',
+        'ArrowRight',
+        'PageUp',
+        'PageDown',
+      ]);
+
+      const applyWalkStep = (dtSec: number) => {
+        const sprint = heldWalkKeys.has('ShiftLeft') || heldWalkKeys.has('ShiftRight');
+        let forward = 0;
+        let right = 0;
+        let up = 0;
+        let yawDeltaRad = 0;
+
+        if (heldWalkKeys.has('KeyW') || heldWalkKeys.has('ArrowUp')) forward += 1;
+        if (heldWalkKeys.has('KeyS') || heldWalkKeys.has('ArrowDown')) forward -= 1;
+        if (heldWalkKeys.has('KeyD')) right += 1;
+        if (heldWalkKeys.has('KeyA')) right -= 1;
+        if (heldWalkKeys.has('KeyE') || heldWalkKeys.has('PageUp')) up += 1;
+        if (heldWalkKeys.has('KeyQ') || heldWalkKeys.has('PageDown')) up -= 1;
+
+        if (heldWalkKeys.has('ArrowLeft')) {
+          if (sprint) right -= 1;
+          else yawDeltaRad -= 1.45 * dtSec;
+        }
+        if (heldWalkKeys.has('ArrowRight')) {
+          if (sprint) right += 1;
+          else yawDeltaRad += 1.45 * dtSec;
+        }
+
+        if (forward === 0 && right === 0 && up === 0 && yawDeltaRad === 0) return false;
+
+        const next = stepFirstPersonCamera(
+          camera.position,
+          controls.target,
+          { forward, right, up, yawDeltaRad, sprint },
+          dtSec,
+          { speedInPerSec: WALK_SPEED_IN_PER_SEC[walkSpeedRef.current] }
+        );
+        applyingPose = true;
+        camera.position.set(next.eye.x, next.eye.y, next.eye.z);
+        controls.target.set(next.look.x, next.look.y, next.look.z);
+        controls.update();
+        applyingPose = false;
+        if (camViewRef.current) camDirtyRef.current(true);
+        requestRender();
+        return true;
+      };
+
+      const stopWalkKeysLoop = () => {
+        walkLoopActive = false;
+        cancelAnimationFrame(walkLoopHandle);
+        clearTimeout(walkLoopHandle);
+        walkLoopHandle = 0;
+      };
+
+      const hasMovementHeld = () => {
+        for (const code of heldWalkKeys) {
+          if (WALK_KEY_CODES.has(code)) return true;
+        }
+        return false;
+      };
+
+      const startWalkKeysLoop = () => {
+        if (walkLoopActive) return;
+        walkLoopActive = true;
+        walkLastTs = performance.now();
+        const tick = () => {
+          if (!walkLoopActive || previewRef.current || walking || (!camViewRef.current && !wasdWalkRef.current)) {
+            stopWalkKeysLoop();
+            return;
+          }
+          if (!hasMovementHeld()) {
+            stopWalkKeysLoop();
+            return;
+          }
+          const now = performance.now();
+          const dt = Math.min(0.05, Math.max(0.008, (now - walkLastTs) / 1000));
+          walkLastTs = now;
+          applyWalkStep(dt);
+          if (isSoftwareGl) {
+            afterDraw(tick);
+          } else {
+            walkLoopHandle = requestAnimationFrame(tick);
+          }
+        };
+        if (isSoftwareGl) {
+          walkLoopHandle = window.setTimeout(tick, 40);
+        } else {
+          walkLoopHandle = requestAnimationFrame(tick);
+        }
+      };
+
+      const onWalkKeyDown = (e: KeyboardEvent) => {
+        const walkActive = (!!camViewRef.current || wasdWalkRef.current) && !previewRef.current && !walking;
+        if (!walkActive) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         const t = e.target as HTMLElement | null;
         if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-        const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'];
-        if (!keys.includes(e.key)) return;
+
+        if (e.code === 'Escape' && !camViewRef.current && wasdWalkRef.current) {
+          e.preventDefault();
+          heldWalkKeys.clear();
+          stopWalkKeysLoop();
+          setWasdWalkMode(false);
+          return;
+        }
+        if (e.code === 'KeyR') {
+          e.preventDefault();
+          e.stopPropagation();
+          // Level horizon (pitch = 0)
+          applyingPose = true;
+          controls.target.y = camera.position.y;
+          controls.update();
+          applyingPose = false;
+          if (camViewRef.current) camDirtyRef.current(true);
+          requestRender();
+          return;
+        }
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+          heldWalkKeys.add(e.code);
+          return;
+        }
+        if (!WALK_KEY_CODES.has(e.code)) return;
+
         e.preventDefault();
         e.stopPropagation();
-        const stepLen = e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key.startsWith('Page')) ? 48 : 12;
-        const fwd = new THREE.Vector3(controls.target.x - camera.position.x, 0, controls.target.z - camera.position.z);
-        if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
-        fwd.normalize();
-        const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-        const move = new THREE.Vector3();
-        if (e.key === 'ArrowUp') move.copy(fwd).multiplyScalar(stepLen);
-        if (e.key === 'ArrowDown') move.copy(fwd).multiplyScalar(-stepLen);
-        if (e.key === 'PageUp') move.set(0, stepLen / 2, 0);
-        if (e.key === 'PageDown') move.set(0, -stepLen / 2, 0);
-        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.shiftKey) move.copy(right).multiplyScalar(e.key === 'ArrowRight' ? 12 : -12);
-        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey) {
-          const a = (e.key === 'ArrowLeft' ? -5 : 5) * DEG3;
-          const off = new THREE.Vector3().subVectors(controls.target, camera.position);
-          off.applyAxisAngle(new THREE.Vector3(0, 1, 0), -a);
-          controls.target.copy(camera.position).add(off);
+        const isFirstPress = !heldWalkKeys.has(e.code);
+        heldWalkKeys.add(e.code);
+        if (e.shiftKey) heldWalkKeys.add('ShiftLeft');
+        if (isFirstPress) {
+          // Immediate responsive step on tap (65ms stride) so single key presses feel crisp
+          applyWalkStep(0.065);
         }
-        camera.position.add(move);
-        controls.target.add(move);
+        startWalkKeysLoop();
+      };
+
+      const onWalkKeyUp = (e: KeyboardEvent) => {
+        if (heldWalkKeys.delete(e.code)) {
+          if (!hasMovementHeld()) stopWalkKeysLoop();
+        }
+      };
+
+      const onWalkBlur = () => {
+        heldWalkKeys.clear();
+        stopWalkKeysLoop();
+      };
+
+      const onWalkWheel = (e: WheelEvent) => {
+        if (!(camViewRef.current || wasdWalkRef.current) || !wasdWalkRef.current || previewRef.current || walking) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const dir = e.deltaY < 0 ? 1 : -1;
+        const next = stepFirstPersonCamera(
+          camera.position,
+          controls.target,
+          { forward: dir, right: 0, up: 0, sprint: e.shiftKey },
+          0.18,
+          { speedInPerSec: WALK_SPEED_IN_PER_SEC[walkSpeedRef.current] }
+        );
+        applyingPose = true;
+        camera.position.set(next.eye.x, next.eye.y, next.eye.z);
+        controls.target.set(next.look.x, next.look.y, next.look.z);
         controls.update();
-        camDirtyRef.current(true);
+        applyingPose = false;
+        if (camViewRef.current) camDirtyRef.current(true);
         requestRender();
       };
-      window.addEventListener('keydown', onWalkKey, true);
+
+      resetWalkEyeLevelRef.current = () => {
+        const baseZ = camViewRef.current?.baseZ ?? 0;
+        const eyeY = baseZ + 64; // 5'-4" human eye height
+        applyingPose = true;
+        camera.position.y = eyeY;
+        controls.target.y = eyeY;
+        controls.update();
+        applyingPose = false;
+        if (camViewRef.current) camDirtyRef.current(true);
+        requestRender();
+      };
+
+      enterFreeWalkPoseRef.current = () => {
+        const ext = extentsNoCameras(modelRef.current);
+        const cx = Number.isFinite(ext.minX) && Number.isFinite(ext.maxX) ? (ext.minX + ext.maxX) / 2 : 168;
+        const cz = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? (ext.minY + ext.maxY) / 2 : 108;
+        const spanZ = Number.isFinite(ext.minY) && Number.isFinite(ext.maxY) ? Math.max(120, ext.maxY - ext.minY) : 216;
+        const startZ = (Number.isFinite(ext.maxY) ? ext.maxY : 216) + Math.min(180, spanZ * 0.6);
+        applyingPose = true;
+        camera.fov = 62;
+        camera.updateProjectionMatrix();
+        camera.position.set(cx - spanZ * 0.2, 64, startZ);
+        controls.target.set(cx, 64, cz);
+        controls.update();
+        applyingPose = false;
+        requestRender();
+      };
+
+      window.addEventListener('keydown', onWalkKeyDown, true);
+      window.addEventListener('keyup', onWalkKeyUp, true);
+      window.addEventListener('blur', onWalkBlur);
+      renderer.domElement.addEventListener('wheel', onWalkWheel, { passive: false, capture: true });
 
       const onContextLost = (e: Event) => {
         e.preventDefault();
@@ -3386,7 +3921,11 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       return () => {
         renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
         renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
-        window.removeEventListener('keydown', onWalkKey, true);
+        window.removeEventListener('keydown', onWalkKeyDown, true);
+        window.removeEventListener('keyup', onWalkKeyUp, true);
+        window.removeEventListener('blur', onWalkBlur);
+        renderer.domElement.removeEventListener('wheel', onWalkWheel, true);
+        stopWalkKeysLoop();
         stopWalk?.();
         resizeObserver.disconnect();
         cancelAnimationFrame(frameId);
@@ -3408,6 +3947,9 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           disposeGroupTree(siteContextGroup);
           siteContextGroup = null;
         }
+        scene.remove(skyDome.mesh);
+        skyDome.dispose();
+        for (const pl of interiorLights) scene.remove(pl);
         contactShadowGeo.dispose();
         contactShadowMat.dispose();
         clayOverrideMat.dispose();
@@ -3424,15 +3966,17 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       rebuildSceneRef.current();
     }, [model, selectedIds, darkMode, tempHiddenIds, tempIsolatedIds, discipline, viewRebar, analytical, siteContextOn]);
 
-    // Studio PBR lighting preset updates without rebuilding meshes
+    // Studio PBR & Realistic Render lighting updates without rebuilding meshes
     useEffect(() => {
       applyLightingRef.current();
-    }, [studioPreset, darkMode]);
+    }, [studioPreset, darkMode, realistic]);
 
     // CAMERA view: (re)apply the saved pose whenever the camera itself changes
     const poseSig = camPoseSig(cameraView);
     useEffect(() => {
       applyCamRef.current(camViewRef.current);
+      // Enable WASD walkthrough automatically when opening a Camera view
+      setWasdWalkMode(!!camViewRef.current);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [poseSig]);
     const liveSunSig = sunSig(effectiveCam);
@@ -3507,6 +4051,39 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
       img.src = url;
     };
 
+    const runRealisticCapture = (scale: 1 | 2 | 3 = renderScale, vignette: boolean = renderVignette) => {
+      setRenderBusy(true);
+      if (!realistic.enabled) {
+        setRealistic((prev) => ({ ...prev, enabled: true }));
+      }
+      window.requestAnimationFrame(() => {
+        const info = captureRealisticRef.current(scale, vignette);
+        setRenderBusy(false);
+        if (!info) {
+          onLog?.('Realistic render capture failed on this graphics context.', 'error');
+          return;
+        }
+        setRenderModalInfo(info);
+        onLog?.(
+          `Rendered realistic ${getMoodProfile(info.mood).label} image (${info.width} × ${info.height} px).`,
+          'result'
+        );
+      });
+    };
+
+    const selectRealisticMood = (mood: RealisticMood) => {
+      const prof = getMoodProfile(mood);
+      setRealistic((prev) => ({
+        ...prev,
+        enabled: true,
+        mood,
+        timeOfDay: prof.defaultTimeOfDay,
+        sunAzimuth: prof.defaultAzimuth,
+        exposure: prof.defaultExposure,
+        clouds: prof.defaultClouds,
+      }));
+    };
+
     if (preview) {
       return (
         <div className="relative w-full h-full overflow-hidden select-none bg-stone-900" data-testid="camera-preview-3d">
@@ -3518,6 +4095,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
     const btn = `px-2 py-1 rounded text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 ${darkMode ? 'bg-stone-800 hover:bg-stone-700 text-stone-100' : 'bg-stone-100 hover:bg-stone-200 text-stone-800'}`;
     const panel = darkMode ? 'bg-stone-900/95 border-stone-700 text-stone-100' : 'bg-white/95 border-stone-200 text-stone-800';
     const sp = effectiveCam?.sun?.enabled ? sunPosition(sun.latitude, dayOfYear(sun.month, sun.day), sun.hour) : null;
+    const activeWalkHud = !!cameraView || wasdWalkMode;
     return (
       <div className={`relative w-full h-full overflow-hidden select-none ${cameraView ? 'bg-stone-800' : ''}`}>
         {cameraView && (
@@ -3530,6 +4108,49 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
                 {cameraView.twoPoint !== false ? ' · 2-point' : ''}
               </span>
               {camDirty && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold">moved — not saved</span>}
+              <button
+                type="button"
+                data-testid="camera-walk-toggle-btn"
+                aria-pressed={wasdWalkMode}
+                className={`${btn} ${wasdWalkMode ? '!bg-emerald-600 !text-white' : ''}`}
+                title="WASD Walkthrough mode: W/A/S/D walk, Q/E height, Shift sprint, click-drag look around"
+                onClick={() => {
+                  const next = !wasdWalkMode;
+                  setWasdWalkMode(next);
+                  onLog?.(
+                    next
+                      ? 'WASD Walkthrough enabled: use W/A/S/D to walk, Q/E for height, Shift to sprint, and drag to look around.'
+                      : 'Orbit look mode enabled (WASD keys still walk through the plan).',
+                    'info'
+                  );
+                }}
+              >
+                <Footprints className="w-3.5 h-3.5" /> {wasdWalkMode ? 'Walk (WASD)' : 'Orbit'}
+              </button>
+              <select
+                aria-label="Walk speed"
+                data-testid="camera-walk-speed-select"
+                value={walkSpeed}
+                onChange={(e) => setWalkSpeed(e.target.value as WalkSpeedPreset)}
+                className={`px-1.5 py-1 rounded text-[11px] font-semibold border cursor-pointer ${
+                  darkMode
+                    ? 'bg-stone-800 border-stone-700 text-stone-100'
+                    : 'bg-stone-100 border-stone-300 text-stone-800'
+                }`}
+                title="Walking speed"
+              >
+                <option value="slow">Slow</option>
+                <option value="normal">Walk</option>
+                <option value="fast">Fast</option>
+              </select>
+              <button
+                type="button"
+                className={btn}
+                title="Reset eye height to 5'-4&quot; and level horizon (R)"
+                onClick={() => resetWalkEyeLevelRef.current()}
+              >
+                Eye 5&apos;-4&quot;
+              </button>
               <button type="button" className={btn} aria-label="Save camera view" title="Store the current position and direction in this camera" disabled={!camDirty} style={{ opacity: camDirty ? 1 : 0.5 }} onClick={saveView}>
                 <Save className="w-3.5 h-3.5" /> Save view
               </button>
@@ -3538,6 +4159,23 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               </button>
               <button type="button" className={`${btn} ${sun.enabled ? '!bg-amber-500 !text-white' : ''}`} aria-label="Sun settings" aria-pressed={!!effectiveCam?.sun?.enabled} onClick={() => setSunOpen((v) => !v)}>
                 <SunIcon className="w-3.5 h-3.5" /> Sun
+              </button>
+              <button
+                type="button"
+                data-testid="camera-render-btn"
+                aria-pressed={realistic.enabled}
+                className={`${btn} ${realistic.enabled ? '!bg-amber-600 !text-white' : ''}`}
+                title="Toggle Realistic 3D Rendering & open Render Studio"
+                onClick={() => {
+                  if (!realistic.enabled) {
+                    setRealistic((prev) => ({ ...prev, enabled: true }));
+                    setRenderStudioOpen(true);
+                  } else {
+                    setRenderStudioOpen((v) => !v);
+                  }
+                }}
+              >
+                <Sparkles className="w-3.5 h-3.5" /> Realistic
               </button>
               <div className="relative">
                 <button type="button" className={btn} aria-label="Export camera PNG" onClick={() => setExportOpen((v) => !v)}>
@@ -3761,9 +4399,251 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             </div>
           </div>
         )}
-        {cameraView && (
-          <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg border shadow-md text-[11px] whitespace-nowrap z-10 ${panel}`} data-testid="camera-walk-hint">
-            Drag = look around · ↑ ↓ walk · ← → turn · Shift+← → sidestep · PgUp / PgDn height · then <b>Save view</b>
+        {activeWalkHud && (
+          <div
+            className={`absolute ${cameraView ? 'bottom-4' : 'bottom-16'} left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg border shadow-md text-[11px] whitespace-nowrap z-20 flex items-center gap-2.5 ${panel}`}
+            data-testid="camera-walk-hint"
+          >
+            <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+              <Footprints className="w-3.5 h-3.5" />
+              WASD Walk
+            </span>
+            <span
+              ref={walkHudRef}
+              data-testid="walk-hud-readout"
+              className="font-mono text-[11px] font-semibold"
+            >
+              Eye 5&apos;-4&quot;
+            </span>
+            <span className="text-stone-500 hidden md:inline">
+              W/A/S/D move · Drag look · Q/E height · Shift sprint · R level
+            </span>
+            {!cameraView && (
+              <button
+                type="button"
+                onClick={() => setWasdWalkMode(false)}
+                className="px-2 py-0.5 rounded bg-stone-700 hover:bg-stone-600 text-white text-[10px] font-semibold cursor-pointer"
+              >
+                Exit Walk (Esc)
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Realistic Render Studio Floating Panel (accessible from both 3D Dock & Camera View) */}
+        {renderStudioOpen && (
+          <div
+            data-testid="realistic-render-studio"
+            className={`absolute bottom-16 right-3 z-30 w-72 max-h-[calc(100%-5rem)] overflow-y-auto rounded-xl border shadow-xl p-3 text-xs space-y-3 ${panel}`}
+          >
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-stone-200 dark:border-stone-800">
+              <div className="flex items-center gap-1.5 font-bold">
+                <Sparkles className="w-4 h-4 text-amber-500" />
+                <span>Realistic 3D Render</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="realistic-mode-toggle"
+                  aria-pressed={realistic.enabled}
+                  onClick={() =>
+                    setRealistic((prev) => ({ ...prev, enabled: !prev.enabled }))
+                  }
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide cursor-pointer ${
+                    realistic.enabled
+                      ? 'bg-amber-600 text-white'
+                      : darkMode
+                      ? 'bg-stone-800 text-stone-300'
+                      : 'bg-stone-200 text-stone-700'
+                  }`}
+                >
+                  {realistic.enabled ? 'On' : 'Off'}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close Realistic Render Studio"
+                  onClick={() => setRenderStudioOpen(false)}
+                  className="p-0.5 rounded hover:bg-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Atmosphere / Lighting Mood Presets */}
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                Lighting Mood &amp; Sky
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(Object.keys(REALISTIC_MOOD_PROFILES) as RealisticMood[]).map((m) => {
+                  const prof = REALISTIC_MOOD_PROFILES[m];
+                  const active = realistic.enabled && realistic.mood === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      data-testid={`realistic-mood-${m}`}
+                      onClick={() => selectRealisticMood(m)}
+                      className={`px-2 py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-amber-600 text-white'
+                          : darkMode
+                          ? 'bg-stone-800 text-stone-200 hover:bg-stone-700'
+                          : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                      }`}
+                    >
+                      {prof.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Sun Time of Day */}
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px]">
+                <span>Sun Time</span>
+                <b className="font-mono">{formatHour12(realistic.timeOfDay)}</b>
+              </div>
+              <input
+                type="range"
+                aria-label="Realistic sun time of day"
+                min={5.5}
+                max={20.5}
+                step={0.25}
+                value={realistic.timeOfDay}
+                onChange={(e) =>
+                  setRealistic((prev) => ({
+                    ...prev,
+                    enabled: true,
+                    timeOfDay: Number(e.target.value),
+                  }))
+                }
+                className="w-full accent-amber-500"
+              />
+            </div>
+
+            {/* Sun Direction / Azimuth */}
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px]">
+                <span>Sun Direction</span>
+                <b className="font-mono">{Math.round(realistic.sunAzimuth)}°</b>
+              </div>
+              <input
+                type="range"
+                aria-label="Realistic sun azimuth"
+                min={0}
+                max={360}
+                step={5}
+                value={realistic.sunAzimuth}
+                onChange={(e) =>
+                  setRealistic((prev) => ({
+                    ...prev,
+                    enabled: true,
+                    sunAzimuth: Number(e.target.value),
+                  }))
+                }
+                className="w-full accent-amber-500"
+              />
+            </div>
+
+            {/* Exposure & Interior Warm Glow */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px]">
+                  <span>Exposure</span>
+                  <b className="font-mono">{realistic.exposure.toFixed(2)}</b>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Render exposure"
+                  min={0.75}
+                  max={1.6}
+                  step={0.04}
+                  value={realistic.exposure}
+                  onChange={(e) =>
+                    setRealistic((prev) => ({
+                      ...prev,
+                      enabled: true,
+                      exposure: Number(e.target.value),
+                    }))
+                  }
+                  className="w-full accent-amber-500"
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px]">
+                  <span>Interior Glow</span>
+                  <b className="font-mono">{Math.round(realistic.interiorGlow * 100)}%</b>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Interior warm light glow"
+                  min={0}
+                  max={2}
+                  step={0.1}
+                  value={realistic.interiorGlow}
+                  onChange={(e) =>
+                    setRealistic((prev) => ({
+                      ...prev,
+                      enabled: true,
+                      interiorGlow: Number(e.target.value),
+                    }))
+                  }
+                  className="w-full accent-amber-500"
+                />
+              </div>
+            </div>
+
+            {/* Sky Clouds & Drafting Hide */}
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px]">
+                <span>Sky Clouds</span>
+                <b className="font-mono">{Math.round(realistic.clouds * 100)}%</b>
+              </div>
+              <input
+                type="range"
+                aria-label="Sky cloud cover"
+                min={0}
+                max={1}
+                step={0.05}
+                value={realistic.clouds}
+                onChange={(e) =>
+                  setRealistic((prev) => ({
+                    ...prev,
+                    enabled: true,
+                    clouds: Number(e.target.value),
+                  }))
+                }
+                className="w-full accent-amber-500"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-[11px] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={realistic.hideDrafting}
+                onChange={(e) =>
+                  setRealistic((prev) => ({
+                    ...prev,
+                    hideDrafting: e.target.checked,
+                  }))
+                }
+              />
+              <span>Hide drafting grid &amp; reference lines</span>
+            </label>
+
+            <button
+              type="button"
+              data-testid="capture-realistic-render-btn"
+              disabled={renderBusy}
+              onClick={() => runRealisticCapture(renderScale, renderVignette)}
+              className="w-full py-2 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              {renderBusy ? 'Rendering…' : 'Render Photoreal Image'}
+            </button>
           </div>
         )}
         {/* Bottom-Center Collapsible Zero-Occlusion 3D Studio Control Dock */}
@@ -3843,6 +4723,75 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
           >
             <BoxSelect className="w-3.5 h-3.5" />
             <span>Box Select</span>
+          </button>
+          <span className="w-px h-5 bg-stone-300 dark:bg-stone-700 mx-0.5" />
+          {/* Realistic 3D Render Mode & Render Studio Trigger */}
+          <button
+            type="button"
+            data-testid="realistic-render-btn"
+            aria-pressed={realistic.enabled}
+            aria-label="Realistic 3D Render"
+            onClick={() => {
+              setGroundOpen(false);
+              setIssuesOpen(false);
+              setLightingOpen(false);
+              if (!realistic.enabled) {
+                setRealistic((prev) => ({ ...prev, enabled: true }));
+                setRenderStudioOpen(true);
+                onLog?.(
+                  'Realistic 3D Render mode enabled: atmospheric sky, warm interior lighting, and realistic materials active.',
+                  'info'
+                );
+              } else {
+                setRenderStudioOpen((v) => !v);
+              }
+            }}
+            title="Enable realistic 3D architectural rendering with physical sky, sun & high-res image capture"
+            className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
+              realistic.enabled
+                ? 'bg-amber-600 text-white'
+                : darkMode
+                ? 'bg-stone-800 text-amber-300 hover:bg-stone-700'
+                : 'bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Realistic</span>
+            {realistic.enabled && <SlidersHorizontal className="w-3 h-3 opacity-80" />}
+          </button>
+          {/* WASD First-Person Walkthrough Entry */}
+          <button
+            type="button"
+            data-testid="start-wasd-walk-btn"
+            aria-pressed={wasdWalkMode}
+            aria-label="Walkthrough with WASD controls"
+            onClick={() => {
+              setRenderStudioOpen(false);
+              if (onStartWalkthrough) {
+                onStartWalkthrough();
+              } else {
+                const next = !wasdWalkMode;
+                setWasdWalkMode(next);
+                if (next) {
+                  enterFreeWalkPoseRef.current();
+                  onLog?.(
+                    'WASD Walkthrough active: use W/A/S/D to walk, Q/E for eye height, Shift to sprint, and drag to look around.',
+                    'info'
+                  );
+                }
+              }
+            }}
+            title="Walk through the floor plan in first-person with W/A/S/D keys and mouse-look"
+            className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
+              wasdWalkMode
+                ? 'bg-emerald-600 text-white'
+                : darkMode
+                ? 'bg-stone-800 text-stone-200 hover:bg-stone-700'
+                : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+            }`}
+          >
+            <Footprints className="w-3.5 h-3.5" />
+            <span>Walk</span>
           </button>
           <span className="w-px h-5 bg-stone-300 dark:bg-stone-700 mx-0.5" />
           {/* Studio PBR Lighting Preset Selector */}
@@ -4125,6 +5074,7 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
               setGroundOpen(false);
               setIssuesOpen(false);
               setLightingOpen(false);
+              setRenderStudioOpen(false);
               setDockCollapsed(true);
             }}
             className={`ml-0.5 p-1 rounded cursor-pointer ${
@@ -4136,6 +5086,20 @@ export const Canvas3D = forwardRef<Canvas3DHandle, Canvas3DProps>(
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
         </div>
+
+        {/* High-Resolution Realistic Architectural Render Preview & Download Modal */}
+        <RealisticRenderModal
+          renderInfo={renderModalInfo}
+          busy={renderBusy}
+          scale={renderScale}
+          vignette={renderVignette}
+          darkMode={darkMode}
+          projectName={model.projectName}
+          onChangeScale={setRenderScale}
+          onToggleVignette={() => setRenderVignette((v) => !v)}
+          onRerender={(s, v) => runRealisticCapture(s, v)}
+          onClose={() => setRenderModalInfo(null)}
+        />
       </div>
     );
   }

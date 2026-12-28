@@ -301,3 +301,184 @@ export function applyCameraGrip(c: CameraEntity, grip: string, p: Point): Camera
   if (grip === 'fov-left' || grip === 'fov-right') return { ...c, fov: Math.round(fovFromCursor(c.position, c.target, p)) };
   return c;
 }
+
+// ---- FIRST-PERSON WASD WALKTHROUGH -------------------------------------------------------------
+
+export type WalkSpeedPreset = 'slow' | 'normal' | 'fast';
+
+export const WALK_SPEED_IN_PER_SEC: Record<WalkSpeedPreset, number> = {
+  slow: 36,   // 3 ft/s — careful interior inspection
+  normal: 72, // 6 ft/s — natural architectural walk
+  fast: 144,  // 12 ft/s — brisk site walkthrough
+};
+
+export interface FirstPersonWalkInput {
+  /** +1 forward (W / Up), -1 backward (S / Down) */
+  forward: number;
+  /** +1 strafe right (D), -1 strafe left (A) */
+  right: number;
+  /** +1 ascend (E / PageUp), -1 descend (Q / PageDown) */
+  up: number;
+  /** Yaw turn delta in radians (+ turns right / clockwise in plan) */
+  yawDeltaRad?: number;
+  /** Pitch look delta in radians (+ looks up) */
+  pitchDeltaRad?: number;
+  /** Sprint multiplier (Shift key) */
+  sprint?: boolean;
+}
+
+export interface FirstPersonWalkOptions {
+  /** Base horizontal walk speed in inches/second (default 72 = 6 ft/s). */
+  speedInPerSec?: number;
+  /** Vertical climb/descend speed in inches/second (default 48 = 4 ft/s). */
+  verticalSpeedInPerSec?: number;
+  /** Sprint multiplier when Shift is held (default 2.2). */
+  sprintMultiplier?: number;
+  /** Minimum / maximum allowed eye elevation in inches. */
+  minEyeY?: number;
+  maxEyeY?: number;
+}
+
+export interface FirstPersonStepResult {
+  eye: Vec3;
+  look: Vec3;
+  /** Compass heading in degrees (0 = North/-Z, 90 = East/+X, 180 = South/+Z, 270 = West/-X). */
+  headingDeg: number;
+  /** Vertical pitch in degrees (-80..+80). */
+  pitchDeg: number;
+}
+
+const MAX_PITCH_RAD = (80 * Math.PI) / 180;
+
+/**
+ * Pure, frame-rate-independent first-person WASD walkthrough camera step.
+ * Coordinates use Three.js convention (x = plan X east, y = up, z = plan Y south).
+ */
+export function stepFirstPersonCamera(
+  eye: Vec3,
+  look: Vec3,
+  input: FirstPersonWalkInput,
+  dtSec: number,
+  opts: FirstPersonWalkOptions = {}
+): FirstPersonStepResult {
+  const dt = Math.max(0, Math.min(0.1, Number.isFinite(dtSec) ? dtSec : 0));
+  const speed = (opts.speedInPerSec ?? WALK_SPEED_IN_PER_SEC.normal) * (input.sprint ? opts.sprintMultiplier ?? 2.2 : 1);
+  const vSpeed = (opts.verticalSpeedInPerSec ?? 48) * (input.sprint ? 1.6 : 1);
+  const minY = opts.minEyeY ?? -240;
+  const maxY = opts.maxEyeY ?? 2400;
+
+  // Extract current view direction, yaw, pitch, and target distance
+  const dx = look.x - eye.x;
+  const dy = look.y - eye.y;
+  const dz = look.z - eye.z;
+  const horiz = Math.hypot(dx, dz);
+  const dist = Math.max(24, Math.hypot(dx, dy, dz));
+
+  // Yaw: angle in XZ plane measured clockwise from North (-Z): sin(yaw)=x, -cos(yaw)=z
+  let yaw = horiz > 1e-6 ? Math.atan2(dx, -dz) : 0;
+  let pitch = Math.atan2(dy, Math.max(1e-6, horiz));
+
+  yaw += input.yawDeltaRad ?? 0;
+  pitch = clamp(pitch + (input.pitchDeltaRad ?? 0), -MAX_PITCH_RAD, MAX_PITCH_RAD);
+
+  // Horizontal forward and right unit vectors for smooth level floor walking
+  const fwdX = Math.sin(yaw);
+  const fwdZ = -Math.cos(yaw);
+  const rightX = Math.cos(yaw);
+  const rightZ = Math.sin(yaw);
+
+  let moveF = input.forward || 0;
+  let moveR = input.right || 0;
+  const mag = Math.hypot(moveF, moveR);
+  if (mag > 1) {
+    moveF /= mag;
+    moveR /= mag;
+  }
+
+  const stepHoriz = speed * dt;
+  const nx = eye.x + (fwdX * moveF + rightX * moveR) * stepHoriz;
+  const nz = eye.z + (fwdZ * moveF + rightZ * moveR) * stepHoriz;
+  const ny = clamp(eye.y + (input.up || 0) * vSpeed * dt, minY, maxY);
+
+  const cosPitch = Math.cos(pitch);
+  const lookDirX = Math.sin(yaw) * cosPitch;
+  const lookDirY = Math.sin(pitch);
+  const lookDirZ = -Math.cos(yaw) * cosPitch;
+
+  const headingDeg = (((yaw / DEG) % 360) + 360) % 360;
+  const pitchDeg = pitch / DEG;
+
+  return {
+    eye: { x: nx, y: ny, z: nz },
+    look: {
+      x: nx + lookDirX * dist,
+      y: ny + lookDirY * dist,
+      z: nz + lookDirZ * dist,
+    },
+    headingDeg,
+    pitchDeg,
+  };
+}
+
+/**
+ * Formats compass heading degrees into short cardinal readout (e.g. "NE 42°").
+ */
+export function formatCompassHeading(deg: number): string {
+  const norm = ((Math.round(deg) % 360) + 360) % 360;
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const idx = Math.round(norm / 45) % 8;
+  return `${dirs[idx]} ${norm}°`;
+}
+
+/**
+ * Creates a smart starting eye-level Walkthrough camera for a model when the user clicks
+ * "Walk (WASD)" and no camera exists yet. Places the viewer at eye height looking into the plan.
+ */
+export function createQuickWalkthroughCamera(
+  model: Pick<ArchModel, 'entities' | 'levels'>,
+  levelId?: string
+): CameraEntity {
+  const baseZ = groundElevationAt(model, { x: 0, y: 0 }, levelId);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  for (const e of model.entities) {
+    if (e.type === 'wall') {
+      minX = Math.min(minX, e.start.x, e.end.x);
+      maxX = Math.max(maxX, e.start.x, e.end.x);
+      minY = Math.min(minY, e.start.y, e.end.y);
+      maxY = Math.max(maxY, e.start.y, e.end.y);
+    } else if (e.type === 'floor' && e.polygon.length >= 3) {
+      for (const p of e.polygon) {
+        minX = Math.min(minX, p.x);
+        maxX = Math.max(maxX, p.x);
+        minY = Math.min(minY, p.y);
+        maxY = Math.max(maxY, p.y);
+      }
+    }
+  }
+
+  const hasGeom = Number.isFinite(minX) && Number.isFinite(maxX) && Number.isFinite(minY) && Number.isFinite(maxY);
+  const cx = hasGeom ? (minX + maxX) / 2 : 168;
+  const cy = hasGeom ? (minY + maxY) / 2 : 108;
+  const spanY = hasGeom ? Math.max(120, maxY - minY) : 216;
+
+  // Start south-west of the front facade at a comfortable architectural distance looking into the building
+  const approachDist = Math.max(210, Math.min(340, spanY * 1.15));
+  const position: Point = { x: cx - spanY * 0.42, y: (hasGeom ? maxY : 216) + approachDist };
+  const target: Point = { x: cx, y: cy };
+
+  return makeCamera({
+    id: `cam-${Date.now()}`,
+    name: nextCameraName(model.entities),
+    levelId,
+    position,
+    target,
+    fov: 68,
+    baseZ,
+    eyeHeight: 64, // 5'-4" human eye height
+  });
+}
+

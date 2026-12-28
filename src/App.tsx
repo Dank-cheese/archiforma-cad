@@ -158,7 +158,7 @@ import { Canvas3D, Canvas3DHandle } from './components/Canvas3D';
 import { CameraViewsList } from './components/CameraViews';
 import { DEFAULT_GROUND_STATE, type GroundState } from './engine/view';
 import { loadViewCubeSettings, parseOnOff, saveViewCubeSettings, type Cardinal, type Hotspot } from './engine/viewCube';
-import { aspectRatio, clampFov, focalToFov, fovLabel, groundElevationAt, makeCamera, nextCameraName } from './engine/camera';
+import { aspectRatio, clampFov, createQuickWalkthroughCamera, focalToFov, fovLabel, groundElevationAt, makeCamera, nextCameraName } from './engine/camera';
 import type { CameraEntity } from './types/model';
 import { SchedulesView } from './components/SchedulesView';
 import { SheetsView } from './components/SheetsView';
@@ -2618,10 +2618,34 @@ export default function App() {
       setSelectedIds([id]);
       setActiveCameraId(id);
       setViewMode('3d');
-      logMessage(`Opened ${cam.name} (${fovLabel(cam.fov)}). Drag to look around, arrow keys to walk, then Save view.`, 'info');
+      logMessage(`Opened ${cam.name} (${fovLabel(cam.fov)}). Use W/A/S/D to walk, Q/E for height, drag to look around, then Save view.`, 'info');
     },
     [logMessage, model.entities]
   );
+
+  const startWasdWalkthrough = useCallback(() => {
+    setDrawingPoints([]);
+    setActiveTool('select');
+    if (activeCamera) {
+      setViewMode('3d');
+      logMessage(`WASD Walkthrough active in ${activeCamera.name}: W/A/S/D walk, Q/E height, Shift sprint, drag to look.`, 'info');
+      return;
+    }
+    if (cameras.length > 0) {
+      const first = cameras[0];
+      setSelectedIds([first.id]);
+      setActiveCameraId(first.id);
+      setViewMode('3d');
+      logMessage(`WASD Walkthrough active in ${first.name}: W/A/S/D walk, Q/E height, Shift sprint, drag to look.`, 'info');
+      return;
+    }
+    const quickCam = createQuickWalkthroughCamera(model, activeLevelId);
+    updateEntities([...model.entities, quickCam], `Start WASD Walkthrough (${quickCam.name})`);
+    setSelectedIds([quickCam.id]);
+    setActiveCameraId(quickCam.id);
+    setViewMode('3d');
+    logMessage(`Started WASD Walkthrough (${quickCam.name}): use W/A/S/D to walk through the plan, Q/E for eye height, Shift to sprint, and drag to look around.`, 'result');
+  }, [activeCamera, activeLevelId, cameras, logMessage, model, updateEntities]);
 
   const placeCamera = useCallback(
     (position: Point, target: Point, fov: number) => {
@@ -4208,6 +4232,7 @@ export default function App() {
                   onDelete={deleteCamera}
                   onPlayWalkthrough={runWalkthrough}
                   onNewCamera={() => handleActivateTool('camera')}
+                  onStartWasdWalk={startWasdWalkthrough}
                 />
               }
               selectedEntities={selectedEntities}
@@ -4682,6 +4707,7 @@ export default function App() {
                 }}
                 onCameraChange={updateCamera}
                 onCloseCameraView={() => setActiveCameraId(null)}
+                onStartWalkthrough={startWasdWalkthrough}
                 onLog={logMessage}
                 ground={ground3d}
                 onGroundChange={setGround3d}

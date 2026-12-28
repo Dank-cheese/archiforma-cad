@@ -388,9 +388,27 @@ export interface ElevationHit {
   target: ElevationTarget;
 }
 
+export interface ElevationLevelDatum {
+  id: string;
+  name: string;
+  elevation: number;
+  /** Elevation-space Y coordinate (= -elevation). */
+  y: number;
+  /** Left end of the dashed datum line. */
+  x0: number;
+  /** Right end of the dashed datum line (where the level bubble starts). */
+  x1: number;
+  /** Level head bubble center X and radius in elevation units. */
+  bubbleCx: number;
+  bubbleR: number;
+  /** Bounding box covering the level bubble, name, and elevation readout. */
+  headBox: { minX: number; maxX: number; minY: number; maxY: number };
+}
+
 export interface ElevationDrawing {
   prims: PlanPrim[];
   hits: ElevationHit[];
+  levelDatums: ElevationLevelDatum[];
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
   /** Converts a plan point + height into elevation coordinates. */
   project: (p: Point, z: number) => Point;
@@ -637,6 +655,7 @@ export function computeElevation(model: ArchModel, dir: ElevationDirection, opts
   const hatches = opts.hatches !== false;
   const items: Item[] = [];
   const hits: ElevationHit[] = [];
+  const levelDatums: ElevationLevelDatum[] = [];
   const visibleLayer = (ref: string) => {
     const l = model.layers.find((x) => x.id === ref) || model.layers.find((x) => x.name === ref);
     return l ? l.visible !== false : true;
@@ -1011,10 +1030,36 @@ export function computeElevation(model: ArchModel, dir: ElevationDirection, opts
       const y = -lvl.elevation;
       prims.push({ k: 'poly', pts: [{ x: x0, y }, { x: x1, y }], closed: false, stroke: '#2563eb', w: 0.18, dash: [3, 1.5] });
       const r = paper(1.6);
+      const elevText = `${lvl.elevation >= 0 ? '+' : ''}${formatLength(lvl.elevation, model.settings.units)}`;
+      const textX = x1 + 2 * r + paper(1.2);
       prims.push({ k: 'circle', c: { x: x1 + r, y }, r, fill: '#ffffff', stroke: '#2563eb', w: 0.2 });
       prims.push({ k: 'poly', pts: [{ x: x1, y }, { x: x1 + 2 * r, y }], closed: false, stroke: '#2563eb', w: 0.2 });
-      prims.push({ k: 'text', p: { x: x1 + 2 * r + paper(1.2), y: y - paper(1.6) }, text: lvl.name, size: 2.2, align: 'left', rot: 0, color: '#1e3a8a', bold: true });
-      prims.push({ k: 'text', p: { x: x1 + 2 * r + paper(1.2), y: y + paper(1.6) }, text: `${lvl.elevation >= 0 ? '+' : ''}${formatLength(lvl.elevation, model.settings.units)}`, size: 1.9, align: 'left', rot: 0, color: '#1e3a8a' });
+      prims.push({ k: 'text', p: { x: textX, y: y - paper(1.6) }, text: lvl.name, size: 2.2, align: 'left', rot: 0, color: '#1e3a8a', bold: true });
+      prims.push({ k: 'text', p: { x: textX, y: y + paper(1.6) }, text: elevText, size: 1.9, align: 'left', rot: 0, color: '#1e3a8a' });
+      const nameEm = 2.2 / 0.72 / Math.max(1e-6, opts.mmPerIn);
+      const elevEm = 1.9 / 0.72 / Math.max(1e-6, opts.mmPerIn);
+      const textW = Math.max(
+        paper(14),
+        nameEm * 0.65 * Math.max(lvl.name.length, 4),
+        elevEm * 0.65 * Math.max(elevText.length, 4)
+      );
+      const padV = Math.max(r + paper(0.8), paper(3.2));
+      levelDatums.push({
+        id: lvl.id,
+        name: lvl.name,
+        elevation: lvl.elevation,
+        y,
+        x0,
+        x1,
+        bubbleCx: x1 + r,
+        bubbleR: r,
+        headBox: {
+          minX: x1 - paper(0.8),
+          maxX: textX + textW + paper(1.6),
+          minY: y - padV,
+          maxY: y + padV,
+        },
+      });
     }
     // Reference Planes (horizontal elevation datums + perpendicular vertical planes)
     const refPlanes = (model.referencePlanes || []).filter((rp) => rp.visible !== false);
@@ -1126,7 +1171,89 @@ export function computeElevation(model: ArchModel, dir: ElevationDirection, opts
       eat({ x: x0 + w, y: p.p.y + em / 2 });
     }
   }
-  return { prims, hits, bounds: { minX, minY, maxX, maxY }, project };
+  return { prims, hits, levelDatums, bounds: { minX, minY, maxX, maxY }, project };
+}
+
+/**
+ * Updates a building level's elevation (and optionally shifts levels above by the same delta),
+ * synchronizing wall `.height` values for walls constrained via `topLevelId` so elevations,
+ * 3D views, sections, and schedules stay in lockstep.
+ */
+export function updateLevelElevationInModel(
+  model: ArchModel,
+  levelId: string,
+  newElevation: number,
+  options?: { shiftAbove?: boolean; newName?: string }
+): { nextModel: ArchModel; delta: number; updatedWallCount: number } {
+  const levels = model.levels || [];
+  const target = levels.find((l) => l.id === levelId);
+  if (!target || !Number.isFinite(newElevation)) {
+    return { nextModel: model, delta: 0, updatedWallCount: 0 };
+  }
+
+  const delta = newElevation - target.elevation;
+  const trimmedName = options?.newName?.trim();
+  const affectedIds = new Set<string>([levelId]);
+
+  const nextLevels = levels.map((lvl) => {
+    if (lvl.id === levelId) {
+      return {
+        ...lvl,
+        elevation: newElevation,
+        ...(trimmedName ? { name: trimmedName } : {}),
+      };
+    }
+    if (options?.shiftAbove && lvl.elevation > target.elevation) {
+      affectedIds.add(lvl.id);
+      return {
+        ...lvl,
+        elevation: lvl.elevation + delta,
+      };
+    }
+    return lvl;
+  });
+
+  let updatedWallCount = 0;
+  const oldElevById = new Map<string, number>();
+  for (const l of levels) oldElevById.set(l.id, l.elevation);
+
+  const nextEntities = model.entities.map((ent) => {
+    if (ent.type === 'wall') {
+      const baseId = ent.levelId || 'level-1';
+      if (ent.topLevelId && (affectedIds.has(ent.topLevelId) || affectedIds.has(baseId))) {
+        const nextHeight = effectiveWallHeight({ levels: nextLevels }, ent);
+        if (Math.abs(nextHeight - ent.height) > 1e-4) {
+          updatedWallCount++;
+          return { ...ent, height: nextHeight };
+        }
+      }
+      return ent;
+    }
+    if (ent.type === 'roof') {
+      const roofLevelId = ent.levelId || 'level-1';
+      // Roofs already hosted on an affected level move automatically via levelElevation.
+      // Roofs hosted on a lower level with a baseOffset placing their plate right on the edited level
+      // (e.g. level-1 + baseOffset 108" sitting on Level 2) should ride along with that level.
+      if (!affectedIds.has(roofLevelId)) {
+        const oldPlateZ = (oldElevById.get(roofLevelId) ?? 0) + (ent.baseOffset ?? 0);
+        if (Math.abs(oldPlateZ - target.elevation) <= 1) {
+          return { ...ent, baseOffset: (ent.baseOffset ?? 0) + delta };
+        }
+      }
+      return ent;
+    }
+    return ent;
+  });
+
+  return {
+    nextModel: {
+      ...model,
+      levels: nextLevels,
+      entities: nextEntities,
+    },
+    delta,
+    updatedWallCount,
+  };
 }
 
 /** A dimension in elevation coordinates (u, z) → primitives. */

@@ -5,12 +5,15 @@ import {
   cameraEye3D,
   cameraFromEye3D,
   cameraGrips,
+  createQuickWalkthroughCamera,
   focalToFov,
+  formatCompassHeading,
   fovFromCursor,
   fovToFocal,
   horizontalToVerticalFov,
   makeCamera,
   nextCameraName,
+  stepFirstPersonCamera,
   sunPosition,
   dayOfYear,
   twoPointShift,
@@ -20,6 +23,11 @@ import {
   FOV_MAX,
   FOV_MIN,
 } from './camera';
+import {
+  computeInteriorLightPositions,
+  getMoodProfile,
+  sunDirFromTimeAndAzimuth,
+} from './realisticRender3d';
 
 const near = (a: number, b: number, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} ≈ ${b} (±${tol})`);
 
@@ -123,3 +131,120 @@ test('walkthrough passes through every camera', () => {
   near(pm.eye.z, 0, 1e-6);
   near(pm.fov, 80, 1e-6);
 });
+
+test('first-person WASD walkthrough: forward/back, strafe, diagonal norm, sprint, height & pitch clamp', () => {
+  // Facing due North (-Z) at eye height 64"
+  const eye0 = { x: 100, y: 64, z: 200 };
+  const look0 = { x: 100, y: 64, z: 100 };
+
+  // W forward 0.1s at 100 in/s → moves 10" North (-Z)
+  const fwd = stepFirstPersonCamera(eye0, look0, { forward: 1, right: 0, up: 0 }, 0.1, { speedInPerSec: 100 });
+  near(fwd.eye.x, 100, 1e-6);
+  near(fwd.eye.z, 190, 1e-6);
+  near(fwd.eye.y, 64, 1e-6);
+  near(fwd.headingDeg, 0, 1e-4);
+
+  // D strafe right while facing North → moves +X (East)
+  const strafeR = stepFirstPersonCamera(eye0, look0, { forward: 0, right: 1, up: 0 }, 0.1, { speedInPerSec: 100 });
+  near(strafeR.eye.x, 110, 1e-6);
+  near(strafeR.eye.z, 200, 1e-6);
+
+  // Diagonal W+D is normalized so horizontal distance equals 10" (not 14.14")
+  const diag = stepFirstPersonCamera(eye0, look0, { forward: 1, right: 1, up: 0 }, 0.1, { speedInPerSec: 100 });
+  near(Math.hypot(diag.eye.x - eye0.x, diag.eye.z - eye0.z), 10, 1e-6);
+
+  // Sprint multiplies horizontal walk speed
+  const sprint = stepFirstPersonCamera(eye0, look0, { forward: 1, right: 0, up: 0, sprint: true }, 0.1, {
+    speedInPerSec: 100,
+    sprintMultiplier: 2,
+  });
+  near(sprint.eye.z, 180, 1e-6);
+
+  // Q/E vertical elevation + pitch clamping at ±80°
+  const upLook = stepFirstPersonCamera(eye0, look0, { forward: 0, right: 0, up: 1, pitchDeltaRad: 3 }, 0.1, {
+    verticalSpeedInPerSec: 50,
+  });
+  near(upLook.eye.y, 69, 1e-6);
+  near(upLook.pitchDeg, 80, 1e-3);
+
+  assert.equal(formatCompassHeading(0), 'N 0°');
+  assert.equal(formatCompassHeading(90), 'E 90°');
+  assert.equal(formatCompassHeading(225), 'SW 225°');
+});
+
+test('quick walkthrough camera places viewer at human eye height facing building center', () => {
+  const cam = createQuickWalkthroughCamera(
+    {
+      levels: [{ id: 'level-1', name: 'Level 1', elevation: 0, floorToFloorHeight: 108 }],
+      entities: [
+        {
+          id: 'w1',
+          type: 'wall',
+          layer: 'A-WALL',
+          start: { x: 0, y: 0 },
+          end: { x: 240, y: 0 },
+          thickness: 6,
+          height: 108,
+          baseOffset: 0,
+          justification: 'center',
+        },
+        {
+          id: 'w2',
+          type: 'wall',
+          layer: 'A-WALL',
+          start: { x: 240, y: 0 },
+          end: { x: 240, y: 180 },
+          thickness: 6,
+          height: 108,
+          baseOffset: 0,
+          justification: 'center',
+        },
+      ],
+    },
+    'level-1'
+  );
+  assert.equal(cam.eyeHeight, 64);
+  assert.ok(cam.position.y > 180, 'starts south of the building looking inward');
+  near(cam.target.x, 120, 1e-6);
+  near(cam.target.y, 90, 1e-6);
+});
+
+test('realistic 3D render helpers: sun direction, mood profiles & interior light placement', () => {
+  const noon = sunDirFromTimeAndAzimuth(13, 180);
+  near(noon.dir.length(), 1, 1e-6);
+  assert.ok(noon.altitudeDeg > 55, 'midday sun is high');
+  assert.ok(noon.dir.z > 0, 'azimuth 180° points due south (+Z)');
+
+  const sunset = sunDirFromTimeAndAzimuth(19.5, 270);
+  assert.ok(sunset.altitudeDeg < 20, 'late evening sun is low');
+  assert.ok(sunset.dir.x < 0, 'azimuth 270° points due west (-X)');
+
+  const twilight = getMoodProfile('twilight');
+  const daylight = getMoodProfile('daylight');
+  assert.ok(twilight.interiorLightIntensity > daylight.interiorLightIntensity, 'twilight illuminates interior strongly');
+
+  const lights = computeInteriorLightPositions({
+    levels: [{ id: 'level-1', name: 'Level 1', elevation: 0, floorToFloorHeight: 108 }],
+    entities: [
+      {
+        id: 'rm1',
+        type: 'room',
+        layer: 'A-AREA',
+        name: 'Living Room',
+        wallIds: [],
+        polygon: [
+          { x: 0, y: 0 },
+          { x: 200, y: 0 },
+          { x: 200, y: 160 },
+          { x: 0, y: 160 },
+        ],
+        labelPos: { x: 100, y: 80 },
+      },
+    ],
+  });
+  assert.equal(lights.length, 1);
+  near(lights[0].x, 100, 1e-6);
+  near(lights[0].z, 80, 1e-6);
+  near(lights[0].y, 86, 1e-6);
+});
+
